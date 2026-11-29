@@ -8,6 +8,7 @@ import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import { useData } from '../../../context/useData';
 import { getCategoryLabel } from '../../../utils/i18n';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 const formatTaka = value =>
   `৳${Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 })}`;
@@ -117,14 +118,15 @@ const DUMMY_HISTORY = [
 
 /* ---------- Small UI pieces ---------- */
 
-function StatCard({ label, value, hint }) {
+function StatCard({ label, value, hint, toneIndex = 0 }) {
+  const tone = getKpiTone(toneIndex);
   return (
-    <div className="min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5 sm:py-4">
-      <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+    <div className={`min-w-0 rounded-xl border px-4 py-3 sm:px-5 sm:py-4 ${tone.card}`}>
+      <p className={`text-xs font-medium ${tone.label}`}>{label}</p>
+      <p className={`mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl ${tone.value}`}>
         {value}
       </p>
-      {hint && <p className="mt-0.5 text-xs text-slate-400">{hint}</p>}
+      {hint && <p className={`mt-0.5 text-xs ${tone.muted}`}>{hint}</p>}
     </div>
   );
 }
@@ -256,21 +258,25 @@ function BooksView() {
             label="Total Titles"
             value={books.length}
             hint={`${categories.length} categories`}
+            toneIndex={0}
           />
           <StatCard
             label="Total Stock"
             value={stats.totalStock.toLocaleString()}
             hint="Copies"
+            toneIndex={1}
           />
           <StatCard
             label="Stock Value"
             value={formatTaka(stats.stockValue)}
             hint="Wholesale"
+            toneIndex={2}
           />
           <StatCard
             label="Low Stock"
             value={stats.lowStock}
             hint="5 or fewer"
+            toneIndex={4}
           />
         </div>
         <Link

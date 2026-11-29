@@ -22,6 +22,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../context/useAuth';
 import { addEmployeeExpense, getEmployeeExpenses } from '../../../utils/costStorage';
+import { getKpiTone } from '../../../utils/statCardTones';
 import {
   calculateShiftDuration,
   calculateTenure,
@@ -1346,51 +1347,51 @@ function EmployeeManagement() {
         <>
           {/* Summary KPI Grid */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className={`rounded-xl border p-4 ${getKpiTone(0).card}`}>
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Employees</p>
-                  <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+                  <p className={`text-xs font-semibold ${getKpiTone(0).label}`}>Employees</p>
+                  <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(0).value}`}>
                     {summary.total}
                   </p>
                 </div>
-                <FiUsers className="text-base text-slate-600" />
+                <FiUsers className={`text-base ${getKpiTone(0).iconPlain}`} />
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className={`rounded-xl border p-4 ${getKpiTone(1).card}`}>
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Present Today</p>
-                  <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+                  <p className={`text-xs font-semibold ${getKpiTone(1).label}`}>Present Today</p>
+                  <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(1).value}`}>
                     {summary.onDutyToday} / {summary.total}
                   </p>
                 </div>
-                <FiClock className="text-base text-emerald-600" />
+                <FiClock className={`text-base ${getKpiTone(1).iconPlain}`} />
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className={`rounded-xl border p-4 ${getKpiTone(2).card}`}>
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Salary Paid</p>
-                  <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+                  <p className={`text-xs font-semibold ${getKpiTone(2).label}`}>Salary Paid</p>
+                  <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(2).value}`}>
                     {formatCurrency(summary.totalSalaryPaid)}
                   </p>
                 </div>
-                <FiDollarSign className="text-base text-amber-600" />
+                <FiDollarSign className={`text-base ${getKpiTone(2).iconPlain}`} />
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className={`rounded-xl border p-4 ${getKpiTone(3).card}`}>
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Activity Logs</p>
-                  <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+                  <p className={`text-xs font-semibold ${getKpiTone(3).label}`}>Activity Logs</p>
+                  <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(3).value}`}>
                     {summary.totalActivities}
                   </p>
                 </div>
-                <FiActivity className="text-base text-blue-600" />
+                <FiActivity className={`text-base ${getKpiTone(3).iconPlain}`} />
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Route } from 'react-router-dom';
+import { Navigate, Route } from 'react-router-dom';
 import ProtectedRoute from '../common/ProtectedRoute';
 
 const BooksView = lazy(
@@ -15,9 +15,6 @@ const CounterOrderEntry = lazy(
 );
 const StockManagement = lazy(
   () => import('../../pages/dashboard/employee/StockManagement'),
-);
-const CustomerMessages = lazy(
-  () => import('../../pages/dashboard/employee/CustomerMessages'),
 );
 const AddBook = lazy(
   () => import('../../pages/dashboard/employee/AddBook'),
@@ -129,7 +126,7 @@ export const employeeRoutes = (
       path="/dashboard/messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          <CustomerMessages />
+          <Navigate to="/dashboard/live-chat" replace />
         </ProtectedRoute>
       }
     />
@@ -137,7 +134,7 @@ export const employeeRoutes = (
       path="/dashboard/customer-messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          <CustomerMessages />
+          <Navigate to="/dashboard/live-chat" replace />
         </ProtectedRoute>
       }
     />

@@ -29,6 +29,7 @@ import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
 import { formatCurrency, toEnglishDigits } from '../../../utils/format';
 import { ROLES } from '../../../utils/roles';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ------------------------------------------------------------------ */
 /* Config                                                              */
@@ -2389,8 +2390,9 @@ function Orders() {
 
       {/* Summary cards */}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-        {cards.map(card => {
+        {cards.map((card, idx) => {
           const Icon = card.icon;
+          const tone = getKpiTone(idx);
           const t = card.trend ? trend(card.id) : null;
           const pct =
             t && t.prev > 0
@@ -2405,22 +2407,22 @@ function Orders() {
                 setQuick(active && card.id !== 'all' ? 'all' : card.id)
               }
               aria-pressed={active}
-              className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-blue-300 ${active ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200'}`}
+              className={`rounded-xl border p-3.5 text-left transition ${tone.card} ${active ? 'ring-2 ring-dark ring-offset-1' : 'hover:opacity-95'}`}
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+              <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${tone.icon}`}>
                 <Icon size={15} />
               </span>
-              <p className="mt-2 text-xs text-slate-500">{card.label}</p>
-              <p className="truncate text-lg font-bold text-slate-900">
+              <p className={`mt-2 text-xs font-medium ${tone.label}`}>{card.label}</p>
+              <p className={`truncate text-lg font-bold ${tone.value}`}>
                 {card.value}
               </p>
               {t && (
-                <p className="mt-0.5 text-[11px] text-slate-400">
+                <p className={`mt-0.5 text-[11px] ${tone.muted}`}>
                   {t.cur} in last 7 days
                   {pct !== null && (
                     <span
                       className={
-                        pct >= 0 ? ' text-emerald-600' : ' text-rose-600'
+                        pct >= 0 ? ' text-emerald-200' : ' text-rose-200'
                       }
                     >{` · ${pct >= 0 ? '+' : ''}${pct}%`}</span>
                   )}

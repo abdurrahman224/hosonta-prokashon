@@ -14,6 +14,7 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import { useData } from '../../../context/useData';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -727,17 +728,20 @@ export default function PublishersManagement() {
           { label: 'Publishers', value: overall.publishers },
           { label: 'Books', value: overall.books },
           { label: 'Total Stock', value: overall.stock.toLocaleString() },
-        ].map(s => (
-          <div
-            key={s.label}
-            className="min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3.5"
-          >
-            <p className="truncate text-xs font-medium text-slate-500">
-              {s.label}
-            </p>
-            <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
-          </div>
-        ))}
+        ].map((s, idx) => {
+          const tone = getKpiTone(idx);
+          return (
+            <div
+              key={s.label}
+              className={`min-w-0 rounded-xl border px-4 py-3.5 ${tone.card}`}
+            >
+              <p className={`truncate text-xs font-medium ${tone.label}`}>
+                {s.label}
+              </p>
+              <p className={`mt-1 text-xl font-bold ${tone.value}`}>{s.value}</p>
+            </div>
+          );
+        })}
       </div>
 
       {/* Publishers list */}

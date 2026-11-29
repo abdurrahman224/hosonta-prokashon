@@ -33,6 +33,7 @@ import {
   getAuthorApplications,
   saveAuthorApplications,
 } from '../../../utils/userStorage';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 function toNumber(value) {
   const bengaliDigits = '০১২৩৪৫৬৭৮৯';
@@ -1748,34 +1749,34 @@ export default function AuthorManagement() {
       <div className="flex flex-wrap items-center gap-2.5">
         <div
           onClick={() => handleTabChange('directory')}
-          className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition ${
-            activeTab === 'directory' ? 'border-slate-400' : 'border-slate-200'
+          className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border px-3.5 py-2.5 transition ${getKpiTone(0).card} ${
+            activeTab === 'directory' ? 'ring-2 ring-dark ring-offset-1' : ''
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs font-medium text-slate-500 truncate">
+            <span className={`text-xs font-medium truncate ${getKpiTone(0).label}`}>
               Authors
             </span>
-            <FiUsers size={14} className="text-blue-600 shrink-0" />
+            <FiUsers size={14} className={`${getKpiTone(0).iconPlain} shrink-0`} />
           </div>
-          <span className="mt-1 block font-heading text-lg font-bold text-slate-900">
+          <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(0).value}`}>
             {visibleAuthors.length}
           </span>
         </div>
 
         <div
           onClick={() => handleTabChange('applications')}
-          className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition ${
-            activeTab === 'applications' ? 'border-slate-400' : 'border-slate-200'
+          className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border px-3.5 py-2.5 transition ${getKpiTone(1).card} ${
+            activeTab === 'applications' ? 'ring-2 ring-dark ring-offset-1' : ''
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs font-medium text-slate-500 truncate">
+            <span className={`text-xs font-medium truncate ${getKpiTone(1).label}`}>
               Applications
             </span>
-            <FiFileText size={14} className="text-amber-600 shrink-0" />
+            <FiFileText size={14} className={`${getKpiTone(1).iconPlain} shrink-0`} />
           </div>
-          <span className="mt-1 block font-heading text-lg font-bold text-amber-600">
+          <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(1).value}`}>
             {pendingAppsCount}
           </span>
         </div>
@@ -1783,17 +1784,17 @@ export default function AuthorManagement() {
         {canViewPayouts && (
           <div
             onClick={() => handleTabChange('payouts')}
-            className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border bg-white px-3 py-2.5 transition ${
-              activeTab === 'payouts' ? 'border-slate-400' : 'border-slate-200'
+            className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border px-3.5 py-2.5 transition ${getKpiTone(2).card} ${
+              activeTab === 'payouts' ? 'ring-2 ring-dark ring-offset-1' : ''
             }`}
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-xs font-medium text-slate-500 truncate">
+              <span className={`text-xs font-medium truncate ${getKpiTone(2).label}`}>
                 Pending Payouts
               </span>
-              <FiClock size={14} className="text-amber-600 shrink-0" />
+              <FiClock size={14} className={`${getKpiTone(2).iconPlain} shrink-0`} />
             </div>
-            <span className="mt-1 block font-heading text-lg font-bold text-slate-900">
+            <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(2).value}`}>
               {formatTaka(payoutStats.pendingTotal)}
             </span>
           </div>
@@ -1802,15 +1803,15 @@ export default function AuthorManagement() {
         {canViewPayouts && (
           <div
             onClick={() => handleTabChange('payouts')}
-            className="w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 transition"
+            className={`w-[calc(50%-6px)] sm:w-48 cursor-pointer rounded-xl border px-3.5 py-2.5 transition ${getKpiTone(3).card}`}
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-xs font-medium text-slate-500 truncate">
+              <span className={`text-xs font-medium truncate ${getKpiTone(3).label}`}>
                 Settled
               </span>
-              <FiCheckCircle size={14} className="text-emerald-600 shrink-0" />
+              <FiCheckCircle size={14} className={`${getKpiTone(3).iconPlain} shrink-0`} />
             </div>
-            <span className="mt-1 block font-heading text-lg font-bold text-emerald-600">
+            <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(3).value}`}>
               {formatTaka(payoutStats.paidTotal)}
             </span>
           </div>

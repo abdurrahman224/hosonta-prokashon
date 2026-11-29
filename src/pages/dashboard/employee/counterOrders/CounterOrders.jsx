@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import DataTable from '../../../../components/dashboard/DataTable';
 import { useData } from '../../../../context/useData';
 import { formatCurrency, toEnglishDigits } from '../../../../utils/format';
+import { getKpiTone } from '../../../../utils/statCardTones';
 import CashMemoModal from './CashMemoModal';
 import { initialCounterOrders } from './dummyData';
 import OrderDetailsModal from './OrderDetailsModal';
@@ -384,53 +385,53 @@ export default function CounterOrders() {
         <>
           {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <span className="text-xs font-medium text-slate-500 block">
+        <div className={`rounded-2xl border p-4 ${getKpiTone(0).card}`}>
+          <span className={`block text-xs font-medium ${getKpiTone(0).label}`}>
             Today's Sales
           </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <span className="font-heading text-xl font-bold text-slate-900">
+            <span className={`font-heading text-xl font-bold ${getKpiTone(0).value}`}>
               {formatCurrency(stats.todaySales)}
             </span>
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
               {stats.todayCount} memos
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <span className="text-xs font-medium text-slate-500 block">
+        <div className={`rounded-2xl border p-4 ${getKpiTone(1).card}`}>
+          <span className={`block text-xs font-medium ${getKpiTone(1).label}`}>
             Today's Commission
           </span>
           <div className="mt-1">
-            <span className="font-heading text-xl font-bold text-amber-600">
+            <span className={`font-heading text-xl font-bold ${getKpiTone(1).value}`}>
               {formatCurrency(stats.todayCommission)}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <span className="text-xs font-medium text-slate-500 block">
+        <div className={`rounded-2xl border p-4 ${getKpiTone(2).card}`}>
+          <span className={`block text-xs font-medium ${getKpiTone(2).label}`}>
             Total Counter Orders
           </span>
           <div className="mt-1">
-            <span className="font-heading text-xl font-bold text-slate-900">
+            <span className={`font-heading text-xl font-bold ${getKpiTone(2).value}`}>
               {stats.totalCount}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <span className="text-xs font-medium text-slate-500 block">
+        <div className={`rounded-2xl border p-4 ${getKpiTone(3).card}`}>
+          <span className={`block text-xs font-medium ${getKpiTone(3).label}`}>
             POS Desk
           </span>
           <div className="mt-1 flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-600">
+            <span className="text-xs font-semibold text-emerald-200">
               ● Active
             </span>
             <Link
               to="/dashboard/counter-orders/new"
-              className="text-xs font-semibold text-amber-700 hover:underline"
+              className="text-xs font-semibold text-white hover:underline"
             >
               + Create Entry
             </Link>

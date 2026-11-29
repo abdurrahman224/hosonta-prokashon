@@ -28,6 +28,7 @@ import {
   getStoredMagazines,
   saveStoredMagazines,
 } from '../../../utils/moderationStorage';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 const DEFAULT_IMAGE =
   'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=900&q=80';
@@ -481,28 +482,34 @@ function MagazineManagement() {
         </button>
       </div>
 
-      {/* Clean plain summary strip */}
+      {/* Summary strip with unified KPI tones */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Total', value: counts.all },
           { label: 'Published', value: counts.published },
           { label: 'Pending', value: counts.pending },
           { label: 'Draft', value: counts.draft },
-        ].map(card => (
-          <div
-            key={card.label}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3"
-          >
-            <p className="text-xs font-medium text-slate-500">{card.label}</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
-              {card.value}
-            </p>
-          </div>
-        ))}
+        ].map((card, idx) => {
+          const tone = getKpiTone(idx);
+          return (
+            <div
+              key={card.label}
+              className={`rounded-xl border px-4 py-3 ${tone.card}`}
+            >
+              <p className={`text-xs font-medium ${tone.label}`}>{card.label}</p>
+              <p className={`mt-1 text-xl font-bold ${tone.value}`}>
+                {card.value}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
+      {/* Filter Tabs (Always English & Brand Color) */}
+      <div
+        data-no-translate="true"
+        className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3"
+      >
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -510,7 +517,7 @@ function MagazineManagement() {
             onClick={() => setTab(id)}
             className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               tab === id
-                ? 'bg-blue-600 text-white shadow-xs'
+                ? 'bg-primary font-bold text-dark shadow-2xs'
                 : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >

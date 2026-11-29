@@ -18,6 +18,7 @@ import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
 import { getCategoryLabel } from '../../../utils/i18n';
 import { PERMISSIONS } from '../../../utils/roles';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ---------- helpers ---------- */
 
@@ -463,32 +464,32 @@ function StockManagement() {
               icon={FiBox}
               label="Total Titles"
               value={summary.titles}
-              tone="text-blue-600 bg-blue-50"
+              toneIndex={0}
             />
             <SummaryCard
               icon={FiBox}
               label="Total Units"
               value={summary.units}
-              tone="text-slate-700 bg-slate-100"
+              toneIndex={1}
             />
             <SummaryCard
               icon={FiBox}
               label="Inventory Value"
               value={money(summary.value)}
-              tone="text-emerald-600 bg-emerald-50"
+              toneIndex={2}
             />
             <SummaryCard
               icon={FiAlertTriangle}
               label="Low Stock"
               value={summary.low}
-              tone="text-amber-600 bg-amber-50"
+              toneIndex={3}
               onClick={() => setActiveTab('low')}
             />
             <SummaryCard
               icon={FiXCircle}
               label="Out of Stock"
               value={summary.out}
-              tone="text-rose-600 bg-rose-50"
+              toneIndex={4}
               onClick={() => setActiveTab('out')}
             />
           </div>
@@ -808,20 +809,21 @@ function StockManagement() {
 
 /* ---------- small components ---------- */
 
-function SummaryCard({ icon: Icon, label, value, tone, onClick }) {
+function SummaryCard({ icon: Icon, label, value, toneIndex = 0, onClick }) {
   const Wrapper = onClick ? 'button' : 'div';
+  const kpiTone = getKpiTone(toneIndex);
   return (
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-xs"
+      className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${kpiTone.card} ${onClick ? 'hover:opacity-95' : ''}`}
     >
-      <span className={tone}>
-        <Icon size={20} />
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${kpiTone.icon}`}>
+        <Icon size={18} />
       </span>
       <span>
-        <span className="block text-xs text-slate-400">{label}</span>
-        <span className="block font-heading text-lg font-bold text-slate-900">
+        <span className={`block text-xs font-medium ${kpiTone.label}`}>{label}</span>
+        <span className={`block font-heading text-lg font-bold ${kpiTone.value}`}>
           {value}
         </span>
       </span>

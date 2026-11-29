@@ -9,6 +9,9 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  Line,
+  LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -16,6 +19,7 @@ import {
 } from 'recharts';
 import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
+import { getKpiTone } from '../../../utils/statCardTones';
 import AuthorDashboard from '../author/AuthorDashboard';
 import EmployeeDashboard from '../employee/EmployeeDashboard';
 import ModeratorDashboard from '../moderator/ModeratorDashboard';
@@ -37,9 +41,7 @@ const LAST_MONTH = toMonthString(
   new Date(now.getFullYear(), now.getMonth() - 1, 1),
 );
 
-/* ---------- Demo data generators ----------
-   Replace these three functions with real data computed from your
-   orders (filter by the selected date / month). */
+/* ---------- Demo data generators ---------- */
 
 const BOOK_NAMES = [
   'The Alchemist',
@@ -48,6 +50,57 @@ const BOOK_NAMES = [
   'Psychology of Money',
   'Sapiens',
 ];
+
+const MONTHLY_LEDGER_2026 = [
+  { month: 'Jan', revenue: 640000, expense: 390000 },
+  { month: 'Feb', revenue: 590000, expense: 375000 },
+  { month: 'Mar', revenue: 720000, expense: 410000 },
+  { month: 'Apr', revenue: 815000, expense: 445000 },
+  { month: 'May', revenue: 760000, expense: 430000 },
+  { month: 'Jun', revenue: 890000, expense: 465000 },
+  { month: 'Jul', revenue: 845000, expense: 455000 },
+  { month: 'Aug', revenue: 970000, expense: 495000 },
+  { month: 'Sep', revenue: 1090000, expense: 530000 },
+  { month: 'Oct', revenue: 1015000, expense: 515000 },
+  { month: 'Nov', revenue: 1185000, expense: 560000 },
+  { month: 'Dec', revenue: 1248000, expense: 585000 },
+];
+
+const MONTHLY_LEDGER_2025 = [
+  { month: 'Jan', revenue: 480000, expense: 310000 },
+  { month: 'Feb', revenue: 515000, expense: 325000 },
+  { month: 'Mar', revenue: 495000, expense: 320000 },
+  { month: 'Apr', revenue: 565000, expense: 345000 },
+  { month: 'May', revenue: 610000, expense: 365000 },
+  { month: 'Jun', revenue: 585000, expense: 358000 },
+  { month: 'Jul', revenue: 645000, expense: 380000 },
+  { month: 'Aug', revenue: 710000, expense: 405000 },
+  { month: 'Sep', revenue: 690000, expense: 395000 },
+  { month: 'Oct', revenue: 755000, expense: 425000 },
+  { month: 'Nov', revenue: 810000, expense: 445000 },
+  { month: 'Dec', revenue: 865000, expense: 465000 },
+];
+
+function buildMonthlySeries(year) {
+  const base = year === '2025' ? MONTHLY_LEDGER_2025 : MONTHLY_LEDGER_2026;
+  const baselinePrev = year === '2025' ? 460000 : 865000;
+
+  return base.map((item, idx) => {
+    const prevRevenue = idx === 0 ? baselinePrev : base[idx - 1].revenue;
+    const growthPct = Number(
+      (((item.revenue - prevRevenue) / prevRevenue) * 100).toFixed(1),
+    );
+    return {
+      month: item.month,
+      revenue: item.revenue,
+      expense: item.expense,
+      profit: item.revenue - item.expense,
+      currentSales: item.revenue,
+      previousSales: prevRevenue,
+      growthPct,
+    };
+  });
+}
 
 function seededNumber(seed, index, max) {
   let hash = 0;
@@ -79,9 +132,13 @@ function getProfitByMonth(month) {
   }));
 }
 
-const formatTaka = value => `৳${Number(value).toLocaleString('en-IN')}`;
-const formatK = value =>
-  value >= 1000 ? `${(value / 1000).toFixed(0)}k` : String(value);
+const formatTaka = value => `৳${Number(value || 0).toLocaleString('en-IN')}`;
+const formatK = value => {
+  const abs = Math.abs(Number(value || 0));
+  if (abs >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
+  if (abs >= 1000) return `${Math.round(value / 1000)}k`;
+  return String(value);
+};
 
 const monthLabel = month => {
   const [year, m] = month.split('-').map(Number);
@@ -96,13 +153,16 @@ const previousMonth = month => {
   return toMonthString(new Date(year, m - 2, 1));
 };
 
-/* ---------- Chart colors ---------- */
+/* ---------- Clean Minimalist Palette ---------- */
 
-const BRAND = '#465FFF';
-const GRID = '#EEF0F4';
-const AXIS = '#6B7280';
+const INK = '#111827';
+const MUTED = '#CBD5E1';
+const SLATE = '#64748B';
+const GRID = '#F1F5F9';
+const UP = '#16A34A';
+const DOWN = '#DC2626';
 
-/* ---------- Dashboard ---------- */
+/* ---------- Dashboard Router ---------- */
 
 function Dashboard() {
   const { currentUser } = useAuth();
@@ -110,15 +170,12 @@ function Dashboard() {
   if (currentUser?.role === 'user') {
     return <Navigate to="/dashboard/my-orders" replace />;
   }
-
   if (currentUser?.role === 'employee') {
     return <EmployeeDashboard />;
   }
-
   if (currentUser?.role === 'author') {
     return <AuthorDashboard />;
   }
-
   if (currentUser?.role === 'moderator') {
     return <ModeratorDashboard />;
   }
@@ -126,12 +183,22 @@ function Dashboard() {
   return <DashboardContent />;
 }
 
+/* ---------- Admin Dashboard Content ---------- */
+
 function DashboardContent() {
   const { books, orders } = useData();
 
+  const [ledgerYear, setLedgerYear] = useState('2026');
   const [bestDate, setBestDate] = useState(TODAY);
   const [bestMonth, setBestMonth] = useState(THIS_MONTH);
   const [profitMonth, setProfitMonth] = useState(LAST_MONTH);
+
+  const monthlySeries = useMemo(
+    () => buildMonthlySeries(ledgerYear),
+    [ledgerYear],
+  );
+  const latestMonth = monthlySeries[monthlySeries.length - 1];
+  const latestGrowth = latestMonth?.growthPct ?? 0;
 
   const dailyBest = useMemo(() => getBestSellersByDate(bestDate), [bestDate]);
   const monthlyBest = useMemo(
@@ -157,29 +224,216 @@ function DashboardContent() {
 
   const stats = [
     { title: 'Total Books', value: books?.length ?? 0 },
-    { title: 'Total Users', value: 2845 },
+    { title: 'Total Users', value: '2,845' },
     { title: 'Total Sales', value: orders?.length ?? 0 },
     { title: 'Total Revenue', value: formatTaka(1248000) },
-    { title: "This Month's Expense", value: formatTaka(312000) },
+    { title: "This Month's Expense", value: formatTaka(585000) },
     { title: 'Total Authors', value: 48 },
   ];
 
   return (
     <div className="space-y-4">
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {stats.map(stat => (
-          <div
-            key={stat.title}
-            className="rounded-lg border border-dark/10 bg-white p-3.5 sm:p-4"
-          >
-            <p className="truncate text-xs text-dark-muted">{stat.title}</p>
-            <p className="mt-1 truncate font-heading text-lg font-bold text-dark sm:text-xl">
-              {stat.value}
-            </p>
-          </div>
-        ))}
+        {stats.map((stat, idx) => {
+          const tone = getKpiTone(idx);
+          return (
+            <div
+              key={stat.title}
+              className={`rounded-xl border p-3.5 sm:p-4 ${tone.card}`}
+            >
+              <p className={`truncate text-xs font-medium ${tone.label}`}>
+                {stat.title}
+              </p>
+              <p className={`mt-1 truncate font-heading text-lg font-bold sm:text-xl ${tone.value}`}>
+                {stat.value}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
+      {/* 1. Monthly Revenue & Expense */}
+      <ChartCard
+        title="Monthly Revenue & Expense"
+        subtitle="Revenue vs. expense by month"
+        filter={
+          <div className="flex items-center gap-3">
+            <div className="hidden items-center gap-3 text-xs text-slate-500 sm:flex">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-gray-900" />
+                Revenue
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-slate-300" />
+                Expense
+              </span>
+            </div>
+            <select
+              value={ledgerYear}
+              onChange={e => setLedgerYear(e.target.value)}
+              aria-label="Select year"
+              className={filterClass}
+            >
+              <option value="2026">2026</option>
+              <option value="2025">2025</option>
+            </select>
+          </div>
+        }
+      >
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={monthlySeries}
+              margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              barGap={4}
+            >
+              <CartesianGrid stroke={GRID} vertical={false} />
+              <XAxis
+                dataKey="month"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 12, fill: SLATE }}
+                tickMargin={8}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                width={48}
+                tick={{ fontSize: 11, fill: SLATE }}
+                tickFormatter={v => `৳${formatK(v)}`}
+              />
+              <Tooltip
+                cursor={{ fill: '#F8FAFC' }}
+                content={<RevenueExpenseTooltip />}
+              />
+              <Bar
+                dataKey="revenue"
+                fill={INK}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={20}
+              />
+              <Bar
+                dataKey="expense"
+                fill={MUTED}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={20}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </ChartCard>
+
+      {/* 2. Two Comparison Charts: Up & Down */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard
+          title="Sales vs. Previous Month"
+          subtitle="Current month vs. prior month trend"
+          filter={
+            latestMonth && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  latestGrowth >= 0
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-red-50 text-red-700'
+                }`}
+              >
+                {latestGrowth >= 0 ? <FiTrendingUp /> : <FiTrendingDown />}
+                {latestGrowth >= 0 ? '+' : ''}
+                {latestGrowth}%
+              </span>
+            )
+          }
+        >
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={monthlySeries}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: SLATE }}
+                  tickMargin={8}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  width={48}
+                  tick={{ fontSize: 11, fill: SLATE }}
+                  tickFormatter={v => `৳${formatK(v)}`}
+                />
+                <Tooltip content={<ComparisonTooltip />} />
+                <Line
+                  type="monotone"
+                  dataKey="previousSales"
+                  stroke={MUTED}
+                  strokeWidth={2}
+                  strokeDasharray="4 4"
+                  dot={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="currentSales"
+                  stroke={INK}
+                  strokeWidth={2.2}
+                  dot={{ r: 3, fill: '#fff', stroke: INK, strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: INK }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </ChartCard>
+
+        <ChartCard
+          title="Monthly Growth & Loss (%)"
+          subtitle="Percentage change from previous month"
+        >
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlySeries}
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: SLATE }}
+                  tickMargin={8}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  width={46}
+                  tick={{ fontSize: 11, fill: SLATE }}
+                  tickFormatter={v => `${v > 0 ? '+' : ''}${v}%`}
+                />
+                <ReferenceLine y={0} stroke="#CBD5E1" />
+                <Tooltip
+                  cursor={{ fill: '#F8FAFC' }}
+                  content={<GrowthTooltip />}
+                />
+                <Bar dataKey="growthPct" maxBarSize={24} radius={[4, 4, 4, 4]}>
+                  {monthlySeries.map(entry => (
+                    <Cell
+                      key={entry.month}
+                      fill={entry.growthPct >= 0 ? UP : DOWN}
+                      fillOpacity={0.82}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </ChartCard>
+      </div>
+
+      {/* 3. Best Selling Books */}
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title={
@@ -224,6 +478,7 @@ function DashboardContent() {
         </ChartCard>
       </div>
 
+      {/* 4. Profit Overview */}
       <ProfitCard
         month={profitMonth}
         data={profitData}
@@ -245,18 +500,18 @@ function DashboardContent() {
 }
 
 const filterClass =
-  'rounded-md border border-dark/10 bg-white px-2.5 py-1.5 text-xs text-dark outline-none focus:border-blue-500 sm:text-sm';
+  'rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-dark outline-none focus:border-slate-400';
 
 function ChartCard({ title, subtitle, filter, children }) {
   return (
-    <section className="min-w-0 rounded-lg border border-dark/10 bg-white p-4">
+    <section className="min-w-0 rounded-lg border border-slate-200/80 bg-white p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-heading text-sm font-bold text-dark sm:text-base">
             {title}
           </h2>
           {subtitle && (
-            <p className="mt-0.5 text-xs text-dark-muted">{subtitle}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
           )}
         </div>
         {filter}
@@ -265,8 +520,6 @@ function ChartCard({ title, subtitle, filter, children }) {
     </section>
   );
 }
-
-/* ---------- Profit card ---------- */
 
 function ProfitCard({ month, data, total, change, filter }) {
   const isUp = change >= 0;
@@ -288,10 +541,10 @@ function ProfitCard({ month, data, total, change, filter }) {
   ];
 
   return (
-    <section className="min-w-0 rounded-lg border border-dark/10 bg-white p-4">
+    <section className="min-w-0 rounded-lg border border-slate-200/80 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-dark-muted">
+          <p className="text-xs text-slate-500">
             Profit overview · {monthLabel(month)}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
@@ -300,16 +553,14 @@ function ProfitCard({ month, data, total, change, filter }) {
             </p>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                isUp
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-red-50 text-red-700'
+                isUp ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
               }`}
             >
               {isUp ? <FiTrendingUp /> : <FiTrendingDown />}
               {Math.abs(change).toFixed(1)}%
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-dark-muted">vs previous month</p>
+          <p className="mt-0.5 text-xs text-slate-500">vs previous month</p>
         </div>
         {filter}
       </div>
@@ -318,14 +569,14 @@ function ProfitCard({ month, data, total, change, filter }) {
         <ProfitAreaChart data={data} />
       </div>
 
-      <dl className="mt-3 grid grid-cols-3 divide-x divide-dark/10 border-t border-dark/10 pt-3">
+      <dl className="mt-3 grid grid-cols-3 divide-x divide-slate-100 border-t border-slate-100 pt-3">
         {summary.map(item => (
           <div key={item.label} className="px-2 first:pl-0 last:pr-0 sm:px-4">
-            <dt className="truncate text-xs text-dark-muted">{item.label}</dt>
+            <dt className="truncate text-xs text-slate-500">{item.label}</dt>
             <dd className="mt-0.5 truncate text-sm font-bold text-dark sm:text-base">
               {item.value}
             </dd>
-            <p className="truncate text-xs text-dark-muted">{item.note}</p>
+            <p className="truncate text-xs text-slate-500">{item.note}</p>
           </div>
         ))}
       </dl>
@@ -333,95 +584,122 @@ function ProfitCard({ month, data, total, change, filter }) {
   );
 }
 
-/* ---------- Charts ---------- */
+/* ---------- Clean Minimal Tooltips ---------- */
+
+function RevenueExpenseTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+      <p className="font-semibold text-dark">{label}</p>
+      <p className="mt-1 text-slate-600">
+        Revenue: <span className="font-semibold text-dark">{formatTaka(row.revenue)}</span>
+      </p>
+      <p className="text-slate-600">
+        Expense: <span className="font-semibold text-dark">{formatTaka(row.expense)}</span>
+      </p>
+      <p className="mt-1 border-t border-slate-100 pt-1 text-slate-600">
+        Profit: <span className="font-semibold text-dark">{formatTaka(row.profit)}</span>
+      </p>
+    </div>
+  );
+}
+
+function ComparisonTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const isUp = row.growthPct >= 0;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+      <p className="font-semibold text-dark">{label}</p>
+      <p className="mt-1 text-slate-600">
+        This Month: <span className="font-semibold text-dark">{formatTaka(row.currentSales)}</span>
+      </p>
+      <p className="text-slate-600">
+        Previous: <span className="font-medium text-dark">{formatTaka(row.previousSales)}</span>
+      </p>
+      <p className={`mt-1 font-semibold ${isUp ? 'text-emerald-700' : 'text-red-600'}`}>
+        {isUp ? '+' : ''}
+        {row.growthPct}%
+      </p>
+    </div>
+  );
+}
+
+function GrowthTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const isUp = row.growthPct >= 0;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+      <p className="font-semibold text-dark">{label}</p>
+      <p className={`mt-0.5 font-semibold ${isUp ? 'text-emerald-700' : 'text-red-600'}`}>
+        {isUp ? '+' : ''}
+        {row.growthPct}% ({isUp ? 'Growth' : 'Loss'})
+      </p>
+      <p className="mt-0.5 text-slate-500">
+        {formatTaka(row.previousSales)} → {formatTaka(row.currentSales)}
+      </p>
+    </div>
+  );
+}
 
 function ChartTooltip({ active, payload, label, money }) {
   if (!active || !payload?.length) return null;
   const value = payload[0].value;
   return (
-    <div className="rounded-md border border-dark/10 bg-white px-3 py-2 text-xs shadow-md">
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
       <p className="font-semibold text-dark">{label}</p>
-      <p className="mt-0.5 text-dark-muted">
+      <p className="mt-0.5 text-slate-600">
         {money ? formatTaka(value) : `${value} copies`}
       </p>
     </div>
   );
 }
 
-/* Wraps long book names onto up to 2 lines under each bar */
-function BookTick({ x, y, payload }) {
-  const words = String(payload.value).split(' ');
-  const lines = [];
-  let current = '';
-  words.forEach(word => {
-    if ((current + ' ' + word).trim().length <= 11) {
-      current = (current + ' ' + word).trim();
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  });
-  if (current) lines.push(current);
+/* ---------- Ranked Horizontal Bar Chart ---------- */
 
-  return (
-    <text x={x} y={y + 12} textAnchor="middle" fill={AXIS} fontSize={11}>
-      {lines.slice(0, 2).map((line, i) => (
-        <tspan key={line} x={x} dy={i === 0 ? 0 : 13}>
-          {line}
-        </tspan>
-      ))}
-    </text>
-  );
-}
-
-/* Vertical bars with Y axis, grid, gradient fill, top seller highlighted */
 function RankedBarChart({ data }) {
   return (
-    <div className="h-64 w-full">
+    <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}
-          margin={{ top: 18, right: 8, left: 0, bottom: 0 }}
-          barCategoryGap="22%"
+          layout="vertical"
+          margin={{ top: 4, right: 32, left: 4, bottom: 4 }}
+          barCategoryGap="24%"
         >
-          <defs>
-            <linearGradient id="barFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={BRAND} stopOpacity={1} />
-              <stop offset="100%" stopColor={BRAND} stopOpacity={0.55} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke={GRID} strokeDasharray="4 4" vertical={false} />
+          <CartesianGrid stroke={GRID} horizontal={false} />
           <XAxis
-            dataKey="name"
-            axisLine={{ stroke: GRID }}
-            tickLine={false}
-            interval={0}
-            height={40}
-            tick={<BookTick />}
-          />
-          <YAxis
+            type="number"
             axisLine={false}
             tickLine={false}
-            width={32}
             allowDecimals={false}
-            tick={{ fontSize: 12, fill: AXIS }}
+            tick={{ fontSize: 11, fill: SLATE }}
+          />
+          <YAxis
+            type="category"
+            dataKey="name"
+            axisLine={false}
+            tickLine={false}
+            width={130}
+            tick={{ fontSize: 12, fill: '#334155' }}
           />
           <Tooltip
-            cursor={{ fill: 'rgba(70,95,255,0.06)' }}
+            cursor={{ fill: '#F8FAFC' }}
             content={<ChartTooltip />}
           />
-          <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={44}>
-            {data.map((entry, index) => (
-              <Cell
-                key={entry.name}
-                fill={index === 0 ? BRAND : 'url(#barFill)'}
-                fillOpacity={index === 0 ? 1 : 0.8}
-              />
-            ))}
+          <Bar
+            dataKey="value"
+            fill={INK}
+            radius={[0, 4, 4, 0]}
+            maxBarSize={20}
+            background={{ fill: '#F8FAFC', radius: 4 }}
+          >
             <LabelList
               dataKey="value"
-              position="top"
-              style={{ fontSize: 12, fontWeight: 600, fill: '#111827' }}
+              position="right"
+              style={{ fontSize: 11, fontWeight: 600, fill: '#334155' }}
             />
           </Bar>
         </BarChart>
@@ -430,10 +708,11 @@ function RankedBarChart({ data }) {
   );
 }
 
-/* Smooth area chart with gradient fill and visible money axis */
+/* ---------- Profit Area Chart ---------- */
+
 function ProfitAreaChart({ data }) {
   return (
-    <div className="h-64 w-full">
+    <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={data}
@@ -441,37 +720,37 @@ function ProfitAreaChart({ data }) {
         >
           <defs>
             <linearGradient id="profitFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={BRAND} stopOpacity={0.28} />
-              <stop offset="100%" stopColor={BRAND} stopOpacity={0.02} />
+              <stop offset="0%" stopColor={INK} stopOpacity={0.14} />
+              <stop offset="100%" stopColor={INK} stopOpacity={0.01} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke={GRID} strokeDasharray="4 4" vertical={false} />
+          <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis
             dataKey="name"
             axisLine={false}
             tickLine={false}
-            tick={{ fontSize: 12, fill: AXIS }}
+            tick={{ fontSize: 12, fill: SLATE }}
             tickMargin={8}
           />
           <YAxis
             axisLine={false}
             tickLine={false}
-            width={44}
-            tick={{ fontSize: 12, fill: AXIS }}
+            width={48}
+            tick={{ fontSize: 11, fill: SLATE }}
             tickFormatter={value => `৳${formatK(value)}`}
           />
           <Tooltip
-            cursor={{ stroke: BRAND, strokeDasharray: '4 4' }}
+            cursor={{ stroke: '#CBD5E1', strokeDasharray: '4 4' }}
             content={<ChartTooltip money />}
           />
           <Area
             type="monotone"
             dataKey="value"
-            stroke={BRAND}
-            strokeWidth={2.5}
+            stroke={INK}
+            strokeWidth={2}
             fill="url(#profitFill)"
-            dot={{ r: 4, fill: '#fff', stroke: BRAND, strokeWidth: 2 }}
-            activeDot={{ r: 6, fill: BRAND, stroke: '#fff', strokeWidth: 2 }}
+            dot={{ r: 3.5, fill: '#fff', stroke: INK, strokeWidth: 2 }}
+            activeDot={{ r: 5, fill: INK }}
           />
         </AreaChart>
       </ResponsiveContainer>

@@ -147,7 +147,7 @@ function ReviewModeration() {
 
       {/* Tabs + Bulk actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" data-no-translate="true">
           {TABS.map(([id, label]) => (
             <button
               key={id}
@@ -158,7 +158,7 @@ function ReviewModeration() {
               }}
               className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 tab === id
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'bg-primary font-bold text-dark shadow-2xs'
                   : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >

@@ -6,7 +6,6 @@ import {
   FiFileText,
   FiGrid,
   FiMessageCircle,
-  FiMessageSquare,
   FiPackage,
   FiPhoneCall,
   FiSettings,
@@ -133,12 +132,6 @@ export const sidebarConfig = {
       permission: PERMISSIONS.LIVE_CHAT_ACCESS,
     },
     {
-      label: 'Messages',
-      path: '/dashboard/messages',
-      icon: FiMessageSquare,
-      permission: PERMISSIONS.SUPPORT_READ,
-    },
-    {
       label: 'Reports',
       path: '/dashboard/reports',
       icon: FiFileText,
@@ -182,12 +175,6 @@ export const sidebarConfig = {
       path: '/dashboard/live-chat',
       icon: FiMessageCircle,
       permission: PERMISSIONS.LIVE_CHAT_ACCESS,
-    },
-    {
-      label: 'Message Moderation',
-      path: '/dashboard/message-moderation',
-      icon: FiMessageSquare,
-      permission: PERMISSIONS.MESSAGES_MODERATE,
     },
     {
       label: 'Authors',

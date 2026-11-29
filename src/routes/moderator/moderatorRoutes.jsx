@@ -7,7 +7,6 @@ const ManuscriptReview = lazy(() => import('../../pages/dashboard/moderator/Manu
 const ReviewQueue = lazy(() => import('../../pages/dashboard/moderator/ReviewQueue'))
 const ReviewModeration = lazy(() => import('../../pages/dashboard/moderator/ReviewModeration'))
 const MagazineReview = lazy(() => import('../../pages/dashboard/moderator/MagazineReview'))
-const MessageModeration = lazy(() => import('../../pages/dashboard/moderator/MessageModeration'))
 const UserFollowUps = lazy(() => import('../../pages/dashboard/moderator/UserFollowUps'))
 
 export const moderatorRoutes = (
@@ -72,7 +71,7 @@ export const moderatorRoutes = (
       path="/dashboard/message-moderation"
       element={
         <ProtectedRoute allowedRoles={['admin', 'moderator']}>
-          <MessageModeration />
+          <Navigate to="/dashboard/live-chat" replace />
         </ProtectedRoute>
       }
     />

@@ -31,6 +31,7 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
+import { getKpiTone } from '../../../utils/statCardTones';
 import {
   assignDailyFollowUpBatch,
   assignUserFollowUp,
@@ -1757,42 +1758,42 @@ function UsersManagement() {
 
       {/* 4 Summary Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className={`rounded-xl border p-4 ${getKpiTone(0).card}`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Total Users</span>
-            <FiUsers className="text-base text-blue-600" />
+            <span className={`text-xs font-semibold ${getKpiTone(0).label}`}>Total Users</span>
+            <FiUsers className={`text-base ${getKpiTone(0).iconPlain}`} />
           </div>
-          <p className="mt-2 text-xl font-bold text-slate-900">
+          <p className={`mt-2 text-xl font-bold ${getKpiTone(0).value}`}>
             {totalUsersCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className={`rounded-xl border p-4 ${getKpiTone(1).card}`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Total Orders</span>
-            <FiPackage className="text-base text-amber-600" />
+            <span className={`text-xs font-semibold ${getKpiTone(1).label}`}>Total Orders</span>
+            <FiPackage className={`text-base ${getKpiTone(1).iconPlain}`} />
           </div>
-          <p className="mt-2 text-xl font-bold text-slate-900">
+          <p className={`mt-2 text-xl font-bold ${getKpiTone(1).value}`}>
             {totalOrdersCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className={`rounded-xl border p-4 ${getKpiTone(2).card}`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Total Sales</span>
-            <FiTrendingUp className="text-base text-emerald-600" />
+            <span className={`text-xs font-semibold ${getKpiTone(2).label}`}>Total Sales</span>
+            <FiTrendingUp className={`text-base ${getKpiTone(2).iconPlain}`} />
           </div>
-          <p className="mt-2 text-xl font-bold text-slate-900">
+          <p className={`mt-2 text-xl font-bold ${getKpiTone(2).value}`}>
             {formatCurrency(totalSpentAll)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className={`rounded-xl border p-4 ${getKpiTone(3).card}`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Delivery Rate</span>
-            <FiTruck className="text-base text-indigo-600" />
+            <span className={`text-xs font-semibold ${getKpiTone(3).label}`}>Delivery Rate</span>
+            <FiTruck className={`text-base ${getKpiTone(3).iconPlain}`} />
           </div>
-          <p className="mt-2 text-xl font-bold text-slate-900">
+          <p className={`mt-2 text-xl font-bold ${getKpiTone(3).value}`}>
             {avgDeliveryRate}%
           </p>
         </div>

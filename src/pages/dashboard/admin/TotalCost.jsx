@@ -54,6 +54,7 @@ import {
   syncCostToExpenseProfile,
 } from '../../../utils/costProfilesStorage';
 import { formatCurrency } from '../../../utils/format';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 export default function TotalCost() {
   const { currentUser, users } = useAuth();
@@ -332,54 +333,54 @@ export default function TotalCost() {
         </div>
       </div>
 
-      {/* Summary Cards Grid (Clean white, no clutter) */}
+      {/* Summary Cards Grid (Unified KPI Tones) */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Book Production</p>
-          <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+        <div className={`rounded-xl border p-4 ${getKpiTone(0).card}`}>
+          <p className={`text-xs font-medium ${getKpiTone(0).label}`}>Book Production</p>
+          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(0).value}`}>
             {formatCurrency(summary.bookCostTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className={`mt-1 text-xs ${getKpiTone(0).muted}`}>
             {summary.bookCount} entries
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Author Royalty</p>
-          <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+        <div className={`rounded-xl border p-4 ${getKpiTone(1).card}`}>
+          <p className={`text-xs font-medium ${getKpiTone(1).label}`}>Author Royalty</p>
+          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(1).value}`}>
             {formatCurrency(summary.authorCommissionTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className={`mt-1 text-xs ${getKpiTone(1).muted}`}>
             {summary.commissionCount} entries
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Staff &amp; Office</p>
-          <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+        <div className={`rounded-xl border p-4 ${getKpiTone(2).card}`}>
+          <p className={`text-xs font-medium ${getKpiTone(2).label}`}>Staff &amp; Office</p>
+          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(2).value}`}>
             {formatCurrency(summary.employeeExpenseTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className={`mt-1 text-xs ${getKpiTone(2).muted}`}>
             {summary.employeeCount} entries
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Marketing</p>
-          <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+        <div className={`rounded-xl border p-4 ${getKpiTone(3).card}`}>
+          <p className={`text-xs font-medium ${getKpiTone(3).label}`}>Marketing</p>
+          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(3).value}`}>
             {formatCurrency(summary.marketingCostTotal)}
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className={`mt-1 text-xs ${getKpiTone(3).muted}`}>
             {summary.marketingCount} entries
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-300 bg-white p-4">
-          <p className="text-xs font-semibold text-slate-700">Grand Total</p>
-          <p className="mt-1 font-heading text-xl font-bold text-slate-900">
+        <div className={`rounded-xl border p-4 ${getKpiTone(4).card}`}>
+          <p className={`text-xs font-semibold ${getKpiTone(4).label}`}>Grand Total</p>
+          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(4).value}`}>
             {formatCurrency(summary.grandTotal)}
           </p>
-          <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
+          <p className={`mt-1 inline-flex items-center gap-1 text-xs ${getKpiTone(4).muted}`}>
             {summary.percentageChange > 0 ? (
               <FiTrendingUp size={12} />
             ) : (

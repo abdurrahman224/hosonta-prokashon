@@ -26,6 +26,7 @@ import {
   getStoredManuscripts,
   saveStoredManuscripts,
 } from '../../../utils/moderationStorage';
+import { getKpiTone } from '../../../utils/statCardTones';
 
 const STATUS = {
   SUBMITTED: 'submitted',
@@ -788,32 +789,31 @@ function ManuscriptReview() {
 
       {/* Clickable Summary Stat Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {STAT_CARDS.map(card => {
+        {STAT_CARDS.map((card, idx) => {
           const Icon = card.icon;
           const count = items.filter(card.match).length;
           const isActive = statusFilter === card.key;
+          const tone = getKpiTone(idx);
           return (
             <button
               key={card.key}
               type="button"
               onClick={() => setStatusFilter(card.key)}
-              className={`rounded-2xl border bg-white p-4 text-left shadow-xs transition ${
-                isActive
-                  ? 'border-primary ring-2 ring-primary/30'
-                  : 'border-slate-200/80 hover:border-slate-300'
+              className={`rounded-2xl border p-4 text-left transition ${tone.card} ${
+                isActive ? 'ring-2 ring-dark ring-offset-1' : 'hover:opacity-95'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">
+                  <p className={`text-xs font-semibold ${tone.label}`}>
                     {card.label}
                   </p>
-                  <p className="mt-1 font-heading text-2xl font-bold text-slate-900">
+                  <p className={`mt-1 font-heading text-2xl font-bold ${tone.value}`}>
                     {count}
                   </p>
                 </div>
                 <span
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${card.iconBg}`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${tone.icon}`}
                 >
                   <Icon size={18} />
                 </span>

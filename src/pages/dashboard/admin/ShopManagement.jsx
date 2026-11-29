@@ -26,6 +26,7 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
 import { ROLES } from '../../../utils/roles';
+import { getKpiTone } from '../../../utils/statCardTones';
 import {
   getStoredShops,
 } from '../../../data/shops';
@@ -1833,44 +1834,44 @@ export default function ShopManagement({ embedded = false }) {
         />
       )}
 
-      {/* Top 4 KPI Metrics Cards (Plain white, no colored icon backgrounds) */}
+      {/* Top 4 KPI Metrics Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Wholesale</span>
-            <FiShoppingBag className="text-base text-slate-600" />
+        <div className={`rounded-xl border p-4 ${getKpiTone(0).card}`}>
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-semibold ${getKpiTone(0).label}`}>Wholesale</span>
+            <FiShoppingBag className={`text-base ${getKpiTone(0).iconPlain}`} />
           </div>
-          <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
+          <p className={`mt-1.5 font-heading text-xl font-bold ${getKpiTone(0).value}`}>
             {totalShopsCount}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Total Sales</span>
-            <FiTrendingUp className="text-base text-emerald-600" />
+        <div className={`rounded-xl border p-4 ${getKpiTone(1).card}`}>
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-semibold ${getKpiTone(1).label}`}>Total Sales</span>
+            <FiTrendingUp className={`text-base ${getKpiTone(1).iconPlain}`} />
           </div>
-          <p className="mt-1.5 font-heading text-xl font-bold text-emerald-700">
+          <p className={`mt-1.5 font-heading text-xl font-bold ${getKpiTone(1).value}`}>
             {formatCurrency(totalSalesAll)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Paid</span>
-            <FiDollarSign className="text-base text-blue-600" />
+        <div className={`rounded-xl border p-4 ${getKpiTone(2).card}`}>
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-semibold ${getKpiTone(2).label}`}>Paid</span>
+            <FiDollarSign className={`text-base ${getKpiTone(2).iconPlain}`} />
           </div>
-          <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
+          <p className={`mt-1.5 font-heading text-xl font-bold ${getKpiTone(2).value}`}>
             {formatCurrency(totalPaidAll)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-semibold">Total Due</span>
-            <FiAlertTriangle className={`text-base ${totalDueAll > 0 ? 'text-rose-600' : 'text-emerald-600'}`} />
+        <div className={`rounded-xl border p-4 ${getKpiTone(4).card}`}>
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-semibold ${getKpiTone(4).label}`}>Total Due</span>
+            <FiAlertTriangle className={`text-base ${getKpiTone(4).iconPlain}`} />
           </div>
-          <p className={`mt-1.5 font-heading text-xl font-bold ${totalDueAll > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+          <p className={`mt-1.5 font-heading text-xl font-bold ${getKpiTone(4).value}`}>
             {formatCurrency(totalDueAll)}
           </p>
         </div>
