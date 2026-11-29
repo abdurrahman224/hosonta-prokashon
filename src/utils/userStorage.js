@@ -4,6 +4,7 @@ import initialReviews from '../data/reviews'
 const APPLICATIONS_KEY = 'hosonta_author_applications'
 const ADDRESSES_KEY = 'hosonta_user_addresses'
 const REVIEWS_KEY = 'hosonta_user_reviews'
+const ORDER_ISSUES_KEY = 'hosonta_user_order_issues'
 
 function readStorage(key, fallback) {
   try {
@@ -37,4 +38,26 @@ export function getReviews() {
 
 export function saveReviews(reviews) {
   localStorage.setItem(REVIEWS_KEY, JSON.stringify(reviews))
+}
+
+export function getOrderIssues(userId) {
+  const all = readStorage(ORDER_ISSUES_KEY, {})
+  return all[userId] ?? {}
+}
+
+export function saveOrderIssue(userId, orderId, issue) {
+  const all = readStorage(ORDER_ISSUES_KEY, {})
+  const userIssues = all[userId] ?? {}
+  const nextUserIssues = {
+    ...userIssues,
+    [orderId]: {
+      ...issue,
+      submittedAt: issue.submittedAt || new Date().toISOString(),
+    },
+  }
+  localStorage.setItem(
+    ORDER_ISSUES_KEY,
+    JSON.stringify({ ...all, [userId]: nextUserIssues }),
+  )
+  return nextUserIssues
 }

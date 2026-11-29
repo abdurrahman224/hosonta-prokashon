@@ -293,7 +293,6 @@ export const sidebarConfig = {
     },
   ],
   [ROLES.USER]: [
-    commonOverview,
     {
       label: 'My Orders',
       path: '/dashboard/my-orders',

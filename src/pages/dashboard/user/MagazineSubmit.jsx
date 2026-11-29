@@ -44,7 +44,6 @@ const formatDate = value => {
   });
 };
 
-// ফোনের বড় ছবি ছোট করে JPEG বানায়, যাতে স্টোরেজ ভরে না যায়
 const compressImage = file =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -70,19 +69,6 @@ const compressImage = file =>
     };
     reader.readAsDataURL(file);
   });
-
-function Header({ title, description }) {
-  return (
-    <div className="min-w-0">
-      <h1 className="font-heading text-base font-bold text-dark sm:text-xl">
-        {title}
-      </h1>
-      <p className="mt-1 text-xs leading-5 text-dark-muted sm:text-base">
-        {description}
-      </p>
-    </div>
-  );
-}
 
 function MagazineSubmit() {
   const { currentUser, can } = useAuth();
@@ -170,219 +156,192 @@ function MagazineSubmit() {
     toast.success('Magazine submitted for review.');
   };
 
-  /* ───────────── Form ───────────── */
+  /* ───────────── Simple Single-Column Form ───────────── */
   if (view === 'form') {
     return (
-      <>
+      <div className="max-w-2xl">
         <button
           type="button"
           onClick={closeForm}
-          className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-dark-muted transition hover:text-dark sm:mb-4 sm:gap-2 sm:text-sm"
+          className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-dark-muted hover:text-dark"
         >
-          <FiArrowLeft /> Back to list
+          <FiArrowLeft size={13} /> Back to list
         </button>
-        <div className="mb-4 sm:mb-6">
-          <Header
-            title="New Magazine"
-            description="Submit an article for editorial approval."
-          />
+
+        <div className="mb-4">
+          <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
+            Add Magazine
+          </h1>
+          <p className="mt-0.5 text-xs text-dark-muted">
+            Submit an article for review.
+          </p>
         </div>
 
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="grid items-start gap-3 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_340px]"
+          className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5"
         >
-          {/* Left: Article fields */}
-          <section className="rounded-xl border border-slate-200 bg-white p-4 sm:rounded-2xl sm:p-5">
-            <h2 className="mb-3 font-heading text-sm font-bold text-dark sm:mb-5 sm:text-lg">
-              Article Details
-            </h2>
-            <div className="space-y-2.5 sm:space-y-3.5">
-              <Field
-                label="Title"
-                value={form.title}
-                error={errors.title}
-                onChange={v => update('title', v)}
-                placeholder="Enter magazine title"
-              />
-              <SelectField
-                value={form.category}
-                error={errors.category}
-                onChange={v => update('category', v)}
-              />
-              <Field
-                label="Summary / Excerpt"
-                value={form.excerpt}
-                error={errors.excerpt}
-                onChange={v => update('excerpt', v)}
-                placeholder="Write a 1-2 line summary for readers"
-                textarea
-                rows={2}
-                min={20}
-              />
-              <Field
-                label="Article Content"
-                value={form.content}
-                error={errors.content}
-                onChange={v => update('content', v)}
-                placeholder="Write each paragraph on a new line"
-                textarea
-                rows={5}
-                min={80}
-              />
-            </div>
-          </section>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Title"
+              value={form.title}
+              error={errors.title}
+              onChange={v => update('title', v)}
+              placeholder="Article title"
+            />
+            <SelectField
+              value={form.category}
+              error={errors.category}
+              onChange={v => update('category', v)}
+            />
+          </div>
 
-          {/* Right: Cover & Submit */}
-          <aside className="space-y-3 sm:space-y-5 lg:sticky lg:top-6">
-            <section className="rounded-xl border border-dark/10 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-5">
-              <h2 className="font-heading text-sm font-bold text-dark sm:text-lg">
-                Cover Image
-              </h2>
-              <p className="mb-3 mt-0.5 text-xs text-dark-muted sm:mb-4 sm:text-sm">
-                Optional. A default cover will be used if left empty.
-              </p>
+          <Field
+            label="Summary"
+            value={form.excerpt}
+            error={errors.excerpt}
+            onChange={v => update('excerpt', v)}
+            placeholder="Short 1-2 line summary"
+            textarea
+            rows={2}
+            min={20}
+          />
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFile}
-                className="sr-only"
-                tabIndex={-1}
-              />
+          <Field
+            label="Content"
+            value={form.content}
+            error={errors.content}
+            onChange={v => update('content', v)}
+            placeholder="Write article content..."
+            textarea
+            rows={4}
+            min={80}
+          />
 
-              {form.image ? (
-                <div>
-                  <div className="aspect-[16/9] overflow-hidden rounded-lg border border-dark/10 bg-cream sm:rounded-xl">
-                    <img
-                      src={form.image}
-                      alt="Cover preview"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-dark/15 px-3 py-2 text-xs font-semibold text-dark transition hover:bg-cream sm:text-sm"
-                    >
-                      <FiRefreshCw /> Replace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => update('image', '')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 sm:text-sm"
-                    >
-                      <FiTrash2 /> Remove
-                    </button>
-                  </div>
+          {/* Compact Cover Row */}
+          <div>
+            <span className="mb-1 block text-xs font-semibold text-dark">
+              Cover Image (Optional)
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFile}
+              className="sr-only"
+              tabIndex={-1}
+            />
+            {form.image ? (
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 p-2">
+                <img
+                  src={form.image}
+                  alt="Cover preview"
+                  className="h-12 w-16 rounded object-cover"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-dark hover:bg-slate-50"
+                  >
+                    <FiRefreshCw size={12} /> Replace
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => update('image', '')}
+                    className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                  >
+                    <FiTrash2 size={12} /> Remove
+                  </button>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={processingImage}
-                  className="flex h-28 w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-dark/20 bg-cream/60 px-3 text-center transition hover:border-primary hover:bg-cream disabled:opacity-60 sm:aspect-video sm:h-auto sm:gap-2 sm:rounded-xl"
-                >
-                  {processingImage ? (
-                    <span className="text-xs font-semibold text-dark sm:text-sm">
-                      Processing image...
-                    </span>
-                  ) : (
-                    <>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-base text-dark shadow-sm sm:h-11 sm:w-11 sm:text-xl">
-                        <FiUploadCloud />
-                      </span>
-                      <span className="text-xs font-semibold text-dark sm:text-sm">
-                        Upload Cover Image
-                      </span>
-                      <span className="text-[11px] text-dark-muted sm:text-xs">
-                        JPG or PNG up to {MAX_FILE_MB} MB
-                      </span>
-                    </>
-                  )}
-                </button>
-              )}
-            </section>
-
-            <div className="flex flex-row gap-2 rounded-xl border border-dark/10 bg-white p-3 shadow-sm sm:gap-3 sm:rounded-2xl sm:p-5">
-              <button
-                type="submit"
-                disabled={processingImage}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-primary-hover disabled:opacity-60 sm:gap-2 sm:rounded-lg sm:py-3.5 sm:text-base"
-              >
-                <FiSend /> Submit
-              </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={closeForm}
-                className="w-full rounded-md border border-dark/15 px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-cream sm:rounded-lg sm:py-3 sm:text-base"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={processingImage}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-dark transition hover:border-primary hover:bg-white disabled:opacity-60"
               >
-                Cancel
+                <FiUploadCloud size={15} />
+                {processingImage ? 'Processing image...' : 'Upload cover image'}
               </button>
-            </div>
-          </aside>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={processingImage}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
+            >
+              <FiSend size={13} /> Submit
+            </button>
+          </div>
         </form>
-      </>
+      </div>
     );
   }
 
   /* ───────────── List ───────────── */
   return (
     <>
-      <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <Header
-          title="My Magazines"
-          description="Track your submitted magazine articles and review status."
-        />
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
+            My Magazines
+          </h1>
+          <p className="mt-0.5 text-xs text-dark-muted">
+            Your submitted magazine articles.
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => setView('form')}
-          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-2 text-sm font-semibold text-dark shadow-sm transition hover:bg-primary-hover sm:w-auto sm:gap-2 sm:rounded-lg sm:px-3.5 sm:py-2"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover sm:w-auto"
         >
-          <FiPlus /> Add Magazine
+          <FiPlus size={14} /> Add Magazine
         </button>
       </div>
 
       {ownMagazines.length ? (
-        <section className="overflow-hidden rounded-xl border border-dark/10 bg-white shadow-sm sm:rounded-2xl">
-          <div className="border-b border-dark/10 px-3 py-2.5 sm:px-5 sm:py-3">
-            <p className="text-xs font-semibold text-dark sm:text-sm">
-              Total {ownMagazines.length} article{ownMagazines.length === 1 ? '' : 's'}
-            </p>
-          </div>
-
-          <div className="hidden grid-cols-[minmax(0,1fr)_140px_130px_130px] gap-4 border-b border-dark/10 bg-cream/60 px-5 py-2.5 text-xs font-semibold text-dark-muted md:grid">
+        <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+          <div className="hidden grid-cols-[minmax(0,1fr)_130px_115px_115px] gap-4 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs font-semibold text-dark-muted md:grid">
             <span>Article</span>
             <span>Category</span>
             <span>Date</span>
             <span>Status</span>
           </div>
 
-          <ul className="divide-y divide-dark/10">
+          <ul className="divide-y divide-slate-100">
             {ownMagazines.map(magazine => (
-              <li key={magazine.id} className="px-3 py-3 sm:px-5 sm:py-4">
-                <div className="md:grid md:grid-cols-[minmax(0,1fr)_140px_130px_130px] md:items-center md:gap-4">
-                  <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+              <li key={magazine.id} className="px-4 py-3">
+                <div className="md:grid md:grid-cols-[minmax(0,1fr)_130px_115px_115px] md:items-center md:gap-4">
+                  <div className="flex min-w-0 items-center gap-3">
                     {magazine.image ? (
                       <img
                         src={magazine.image}
                         alt=""
                         loading="lazy"
-                        className="h-12 w-16 shrink-0 rounded-md bg-cream object-cover sm:h-16 sm:w-20 sm:rounded-lg"
+                        className="h-11 w-14 shrink-0 rounded bg-slate-100 object-cover"
                       />
                     ) : (
-                      <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-cream text-dark-muted sm:h-16 sm:w-20 sm:rounded-lg">
-                        <FiImage />
+                      <span className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-slate-100 text-dark-muted">
+                        <FiImage size={15} />
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
-                      <h3 className="line-clamp-2 font-heading text-sm font-bold leading-snug text-dark sm:text-base">
+                      <h3 className="line-clamp-1 font-heading text-xs font-bold text-dark sm:text-sm">
                         {getLocalizedValue(magazine.title)}
                       </h3>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-dark-muted sm:mt-1 sm:text-sm">
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
                         {getLocalizedValue(magazine.excerpt)}
                       </p>
                     </div>
@@ -390,17 +349,16 @@ function MagazineSubmit() {
 
                   <div className="mt-2 flex items-center justify-between gap-2 md:hidden">
                     <span className="min-w-0 truncate text-[11px] text-dark-muted">
-                      {getMagazineCategoryLabel(magazine.category)} · {formatDate(magazine.date)}
+                      {getMagazineCategoryLabel(magazine.category)} ·{' '}
+                      {formatDate(magazine.date)}
                     </span>
-                    <span className="shrink-0 origin-right scale-90">
-                      <StatusBadge status={magazine.status} />
-                    </span>
+                    <StatusBadge status={magazine.status} />
                   </div>
 
-                  <span className="hidden text-sm text-dark md:block">
+                  <span className="hidden text-xs text-dark md:block">
                     {getMagazineCategoryLabel(magazine.category)}
                   </span>
-                  <span className="hidden text-sm text-dark-muted md:block">
+                  <span className="hidden text-xs text-dark-muted md:block">
                     {formatDate(magazine.date)}
                   </span>
                   <span className="hidden md:block">
@@ -409,7 +367,7 @@ function MagazineSubmit() {
                 </div>
 
                 {magazine.reviewComment && (
-                  <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 sm:mt-3 sm:px-3 sm:py-2 sm:text-sm">
+                  <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
                     {magazine.reviewComment}
                   </p>
                 )}
@@ -418,22 +376,22 @@ function MagazineSubmit() {
           </ul>
         </section>
       ) : (
-        <div className="rounded-xl border border-dashed border-dark/20 bg-white px-4 py-10 text-center sm:rounded-2xl sm:py-16">
-          <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-cream text-lg text-dark-muted sm:h-12 sm:w-12 sm:text-xl">
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
+          <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
             <FiImage />
           </span>
-          <p className="mt-3 text-sm font-semibold text-dark sm:mt-4 sm:text-base">
-            No magazines submitted yet
+          <p className="mt-2.5 text-sm font-semibold text-dark">
+            No magazines yet
           </p>
-          <p className="mt-0.5 text-xs text-dark-muted sm:mt-1 sm:text-sm">
-            Submit your first article to get started.
+          <p className="mt-0.5 text-xs text-dark-muted">
+            Submit your first article.
           </p>
           <button
             type="button"
             onClick={() => setView('form')}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-primary-hover sm:mt-5 sm:gap-2 sm:rounded-lg sm:px-5 sm:py-3 sm:text-base"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
           >
-            <FiPlus /> Add Magazine
+            <FiPlus size={14} /> Add Magazine
           </button>
         </div>
       )}
@@ -442,7 +400,9 @@ function MagazineSubmit() {
 }
 
 const inputClass = error =>
-  `magazine-field w-full rounded-md border bg-white px-3 py-2 text-base text-dark outline-none transition placeholder:text-dark-muted/60 sm:rounded-lg sm:px-4 sm:py-3 ${error ? 'magazine-field-error border-red-500' : 'border-dark/15'}`;
+  `magazine-field w-full rounded-lg border bg-white px-3 py-1.5 text-xs text-dark outline-none transition placeholder:text-dark-muted/60 focus:border-primary sm:text-sm ${
+    error ? 'magazine-field-error border-red-500' : 'border-slate-200'
+  }`;
 
 function Field({
   label,
@@ -457,11 +417,11 @@ function Field({
   const Element = textarea ? 'textarea' : 'input';
   return (
     <label className="block">
-      <span className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-dark sm:mb-2 sm:text-sm">
+      <span className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold text-dark">
         {label}
         {min && (
-          <span className="text-[11px] font-normal text-dark-muted sm:text-xs">
-            {value.trim().length} / min {min}
+          <span className="text-[10px] font-normal text-dark-muted">
+            {value.trim().length} / {min}
           </span>
         )}
       </span>
@@ -471,12 +431,10 @@ function Field({
         onChange={event => onChange(event.target.value)}
         placeholder={placeholder}
         rows={textarea ? rows : undefined}
-        className={`${inputClass(error)} ${textarea ? 'resize-y leading-6 sm:leading-7' : ''}`}
+        className={`${inputClass(error)} ${textarea ? 'resize-y leading-5' : ''}`}
       />
       {error && (
-        <span className="mt-1 block text-xs text-red-600 sm:text-sm">
-          {error}
-        </span>
+        <span className="mt-0.5 block text-[11px] text-red-600">{error}</span>
       )}
     </label>
   );
@@ -485,7 +443,7 @@ function Field({
 function SelectField({ value, error, onChange }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-semibold text-dark sm:mb-2 sm:text-sm">
+      <span className="mb-1 block text-xs font-semibold text-dark">
         Category
       </span>
       <select
@@ -501,9 +459,7 @@ function SelectField({ value, error, onChange }) {
         ))}
       </select>
       {error && (
-        <span className="mt-1 block text-xs text-red-600 sm:text-sm">
-          {error}
-        </span>
+        <span className="mt-0.5 block text-[11px] text-red-600">{error}</span>
       )}
     </label>
   );

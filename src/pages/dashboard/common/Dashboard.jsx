@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FiTrendingDown, FiTrendingUp } from 'react-icons/fi';
+import { Navigate } from 'react-router-dom';
 import {
   Area,
   AreaChart,
@@ -15,7 +16,9 @@ import {
 } from 'recharts';
 import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
+import AuthorDashboard from '../author/AuthorDashboard';
 import EmployeeDashboard from '../employee/EmployeeDashboard';
+import ModeratorDashboard from '../moderator/ModeratorDashboard';
 
 /* ---------- Date helpers ---------- */
 
@@ -104,8 +107,20 @@ const AXIS = '#6B7280';
 function Dashboard() {
   const { currentUser } = useAuth();
 
-  if (currentUser.role === 'employee') {
+  if (currentUser?.role === 'user') {
+    return <Navigate to="/dashboard/my-orders" replace />;
+  }
+
+  if (currentUser?.role === 'employee') {
     return <EmployeeDashboard />;
+  }
+
+  if (currentUser?.role === 'author') {
+    return <AuthorDashboard />;
+  }
+
+  if (currentUser?.role === 'moderator') {
+    return <ModeratorDashboard />;
   }
 
   return <DashboardContent />;

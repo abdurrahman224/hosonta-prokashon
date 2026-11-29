@@ -15,7 +15,6 @@ import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import { useAuth } from '../../../context/useAuth';
 import { getAddresses, saveAddresses } from '../../../utils/userStorage';
 
-/* ───────── বাংলাদেশের বিভাগ ও জেলা ───────── */
 const locations = {
   ঢাকা: [
     'ঢাকা',
@@ -115,7 +114,6 @@ const normalizeDigits = value =>
 const isValidPhone = value =>
   /^01[3-9]\d{8}$/.test(normalizeDigits(value).replace(/[\s-]/g, ''));
 
-// পুরনো ঠিকানায় শুধু `address` টেক্সট থাকে, নতুনে আলাদা আলাদা ফিল্ড
 const fullAddress = address =>
   address.detail || address.area || address.district || address.division
     ? [address.detail, address.area, address.district, address.division]
@@ -191,7 +189,7 @@ function Addresses() {
     if (!form.district) nextErrors.district = 'জেলা নির্বাচন করুন।';
     if (!form.area.trim()) nextErrors.area = 'উপজেলা/থানা বা এলাকা লিখুন।';
     if (form.detail.trim().length < 5)
-      nextErrors.detail = 'বাসা, রোড ও ল্যান্ডমার্কসহ ঠিকানা লিখুন।';
+      nextErrors.detail = 'বিস্তারিত ঠিকানা লিখুন।';
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
       return;
@@ -204,7 +202,7 @@ function Addresses() {
       area: form.area.trim(),
       detail: form.detail.trim(),
     };
-    cleaned.address = fullAddress(cleaned); // আগের ডেটার সাথে সামঞ্জস্যের জন্য
+    cleaned.address = fullAddress(cleaned);
 
     let next = editingId
       ? addresses.map(item =>
@@ -247,28 +245,26 @@ function Addresses() {
 
   return (
     <>
-      {/* হেডার */}
-      <div className="mb-4 flex items-center justify-between gap-3 sm:mb-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-heading text-lg font-bold text-dark sm:text-3xl">
+          <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
             আমার ঠিকানা
           </h1>
-          <p className="mt-0.5 truncate text-xs text-dark-muted sm:mt-1 sm:text-base">
-            ডেলিভারির ঠিকানা যোগ ও পরিচালনা করুন।
+          <p className="mt-0.5 text-xs text-dark-muted">
+            ডেলিভারির ঠিকানা পরিচালনা করুন।
           </p>
         </div>
         <button
           type="button"
           onClick={openAdd}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-dark shadow-sm transition hover:bg-primary-hover sm:px-5 sm:py-3 sm:text-base"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-primary-hover"
         >
-          <FiPlus className="text-sm sm:text-lg" /> নতুন ঠিকানা
+          <FiPlus size={14} /> নতুন ঠিকানা
         </button>
       </div>
 
-      {/* ঠিকানার তালিকা */}
       {addresses.length ? (
-        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {addresses.map(address => {
             const Icon =
               address.label === 'অফিস'
@@ -279,52 +275,49 @@ function Addresses() {
             return (
               <article
                 key={address.id}
-                className={`flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm sm:rounded-2xl ${
-                  address.isDefault ? 'border-primary' : 'border-dark/10'
+                className={`flex flex-col overflow-hidden rounded-xl border bg-white ${
+                  address.isDefault ? 'border-primary/70' : 'border-slate-200/80'
                 }`}
               >
-                <div className="flex-1 p-3.5 sm:p-5">
+                <div className="flex-1 p-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream text-base text-dark sm:h-10 sm:w-10 sm:text-lg">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm text-dark">
                       <Icon />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-sm font-bold text-dark sm:text-base">
+                      <h2 className="truncate text-xs font-bold text-dark sm:text-sm">
                         {address.name}
                       </h2>
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-dark-muted sm:text-sm">
-                        <FiPhone
-                          className="shrink-0 text-[11px] sm:text-xs"
-                          aria-hidden="true"
-                        />
+                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-dark-muted">
+                        <FiPhone className="shrink-0" size={11} />
                         {address.phone}
                       </p>
                     </div>
                     {address.label && (
-                      <span className="shrink-0 rounded-full bg-dark/5 px-2.5 py-0.5 text-[11px] font-semibold text-dark-muted sm:text-xs">
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-dark-muted">
                         {address.label}
                       </span>
                     )}
                   </div>
-                  <p className="mt-3 line-clamp-2 text-xs leading-5 text-dark-muted sm:line-clamp-3 sm:text-sm sm:leading-6">
+                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-dark-muted">
                     {fullAddress(address)}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-dark/10 bg-cream/50 px-3.5 py-2 sm:px-5 sm:py-2.5">
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-3.5 py-2">
                   {address.isDefault ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-dark sm:text-sm">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-dark">
                       <FiCheck
-                        className="rounded-full bg-primary p-0.5 text-base"
+                        className="rounded-full bg-primary p-0.5 text-xs"
                         aria-hidden="true"
                       />
-                      ডিফল্ট ঠিকানা
+                      ডিফল্ট
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => makeDefault(address.id)}
-                      className="text-xs font-semibold text-dark-muted underline-offset-2 transition hover:text-dark hover:underline sm:text-sm"
+                      className="text-[11px] font-semibold text-dark-muted underline-offset-2 hover:text-dark hover:underline"
                     >
                       ডিফল্ট করুন
                     </button>
@@ -335,7 +328,7 @@ function Addresses() {
                       onClick={() => openEdit(address)}
                       aria-label="ঠিকানা এডিট করুন"
                       title="এডিট"
-                      className="flex h-8 w-8 items-center justify-center rounded-md border border-dark/15 bg-white text-sm text-dark transition hover:bg-cream"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50"
                     >
                       <FiEdit2 />
                     </button>
@@ -344,7 +337,7 @@ function Addresses() {
                       onClick={() => setDeleteTarget(address)}
                       aria-label="ঠিকানা ডিলিট করুন"
                       title="ডিলিট"
-                      className="flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-white text-sm text-red-600 transition hover:bg-red-50"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50"
                     >
                       <FiTrash2 />
                     </button>
@@ -354,49 +347,47 @@ function Addresses() {
             );
           })}
 
-          {/* নতুন ঠিকানা কার্ড (ডেস্কটপ) */}
           <button
             type="button"
             onClick={openAdd}
-            className="hidden min-h-[9rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-dark/20 bg-white/60 text-sm font-semibold text-dark-muted transition hover:border-primary hover:bg-white hover:text-dark md:flex"
+            className="hidden min-h-[7.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-white/70 text-xs font-semibold text-dark-muted transition hover:border-primary hover:bg-white hover:text-dark md:flex"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-cream text-lg">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm">
               <FiPlus />
             </span>
             নতুন ঠিকানা যোগ করুন
           </button>
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-dark/20 bg-white px-4 py-10 text-center sm:rounded-2xl sm:py-16">
-          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-cream text-lg text-dark-muted sm:h-14 sm:w-14 sm:text-2xl">
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
+          <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
             <FiMapPin aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-dark sm:text-base">
+          <p className="mt-2.5 text-sm font-semibold text-dark">
             কোনো ঠিকানা সংরক্ষিত নেই
           </p>
-          <p className="mt-0.5 text-xs text-dark-muted sm:text-sm">
-            দ্রুত অর্ডারের জন্য একটি ডেলিভারি ঠিকানা যোগ করুন।
+          <p className="mt-0.5 text-xs text-dark-muted">
+            ডেলিভারির জন্য একটি ঠিকানা যোগ করুন।
           </p>
           <button
             type="button"
             onClick={openAdd}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-primary-hover sm:px-5 sm:py-3 sm:text-base"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-dark transition hover:bg-primary-hover"
           >
-            <FiPlus /> নতুন ঠিকানা যোগ করুন
+            <FiPlus size={14} /> নতুন ঠিকানা যোগ করুন
           </button>
         </div>
       )}
 
-      {/* ঠিকানা মডাল */}
       {modalOpen && (
         <AddressModal
-          title={editingId ? 'ঠিকানা এডিট করুন' : 'নতুন ঠিকানা যোগ করুন'}
+          title={editingId ? 'ঠিকানা এডিট' : 'নতুন ঠিকানা'}
           form={form}
           errors={errors}
           update={update}
           onSubmit={handleSubmit}
           onClose={closeModal}
-          submitLabel={editingId ? 'আপডেট করুন' : 'ঠিকানা সংরক্ষণ করুন'}
+          submitLabel={editingId ? 'আপডেট' : 'সংরক্ষণ'}
           defaultLocked={addresses.length === 0 || editingIsDefault}
         />
       )}
@@ -413,7 +404,6 @@ function Addresses() {
   );
 }
 
-/* ───────── মডাল: মোবাইলে নিচ থেকে ওঠা শিট, ডেস্কটপে মাঝখানে ───────── */
 function AddressModal({
   title,
   form,
@@ -450,98 +440,95 @@ function AddressModal({
         type="button"
         aria-label="বন্ধ করুন"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-dark/60"
+        className="absolute inset-0 cursor-default bg-dark/55"
         tabIndex={-1}
       />
 
       <form
         onSubmit={onSubmit}
         noValidate
-        className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-h-[90dvh] sm:max-w-xl sm:rounded-2xl"
+        className="relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:max-w-md sm:rounded-xl"
       >
-        {/* হেডার */}
-        <div className="flex items-center justify-between border-b border-dark/10 px-4 py-3 sm:px-6 sm:py-4">
-          <h2 className="font-heading text-base font-bold text-dark sm:text-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <h2 className="font-heading text-sm font-bold text-dark sm:text-base">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-lg text-dark-muted transition hover:bg-cream hover:text-dark"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-sm text-dark-muted hover:bg-slate-100 hover:text-dark"
           >
             <FiX />
           </button>
         </div>
 
-        {/* বডি (স্ক্রল হয়) */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
-          <Section title="যোগাযোগের তথ্য">
-            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <Field
+              label="পূর্ণ নাম"
+              value={form.name}
+              error={errors.name}
+              onChange={v => update('name', v)}
+              placeholder="প্রাপকের নাম"
+              autoComplete="name"
+            />
+            <Field
+              label="মোবাইল নম্বর"
+              value={form.phone}
+              error={errors.phone}
+              onChange={v => update('phone', v)}
+              placeholder="01XXXXXXXXX"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Select
+              label="বিভাগ"
+              value={form.division}
+              error={errors.division}
+              onChange={v => update('division', v)}
+              placeholder="বিভাগ"
+              options={divisions}
+            />
+            <Select
+              label="জেলা"
+              value={form.district}
+              error={errors.district}
+              onChange={v => update('district', v)}
+              placeholder={form.division ? 'জেলা' : 'আগে বিভাগ'}
+              options={locations[form.division] ?? []}
+              disabled={!form.division}
+            />
+            <div className="col-span-2">
               <Field
-                label="পূর্ণ নাম"
-                value={form.name}
-                error={errors.name}
-                onChange={v => update('name', v)}
-                placeholder="প্রাপকের নাম"
-                autoComplete="name"
-              />
-              <Field
-                label="মোবাইল নম্বর"
-                value={form.phone}
-                error={errors.phone}
-                onChange={v => update('phone', v)}
-                placeholder="01XXXXXXXXX"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
+                label="এলাকা / থানা"
+                value={form.area}
+                error={errors.area}
+                onChange={v => update('area', v)}
+                placeholder="যেমন: মিরপুর, ধানমন্ডি"
               />
             </div>
-          </Section>
-
-          <Section title="ডেলিভারি ঠিকানা">
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
-              <Select
-                label="বিভাগ"
-                value={form.division}
-                error={errors.division}
-                onChange={v => update('division', v)}
-                placeholder="বিভাগ"
-                options={divisions}
+            <div className="col-span-2">
+              <Field
+                label="বিস্তারিত ঠিকানা"
+                value={form.detail}
+                error={errors.detail}
+                onChange={v => update('detail', v)}
+                placeholder="বাসা/ফ্ল্যাট নম্বর, রোড"
+                textarea
+                rows={2}
               />
-              <Select
-                label="জেলা"
-                value={form.district}
-                error={errors.district}
-                onChange={v => update('district', v)}
-                placeholder={form.division ? 'জেলা' : 'আগে বিভাগ'}
-                options={locations[form.division] ?? []}
-                disabled={!form.division}
-              />
-              <div className="col-span-2">
-                <Field
-                  label="উপজেলা / থানা / এলাকা"
-                  value={form.area}
-                  error={errors.area}
-                  onChange={v => update('area', v)}
-                  placeholder="যেমন: মিরপুর, ধানমন্ডি"
-                />
-              </div>
-              <div className="col-span-2">
-                <Field
-                  label="বিস্তারিত ঠিকানা"
-                  value={form.detail}
-                  error={errors.detail}
-                  onChange={v => update('detail', v)}
-                  placeholder="বাসা/ফ্ল্যাট নম্বর, রোড, ল্যান্ডমার্ক"
-                  textarea
-                  rows={2}
-                />
-              </div>
             </div>
-          </Section>
+          </div>
 
-          <Section title="ঠিকানার ধরন">
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold text-dark-muted">
+              ঠিকানার ধরন
+            </p>
             <div className="grid grid-cols-3 gap-2">
               {labels.map(({ value, icon: Icon }) => {
                 const active = form.label === value;
@@ -551,24 +538,23 @@ function AddressModal({
                     type="button"
                     onClick={() => update('label', value)}
                     aria-pressed={active}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition sm:py-2.5 sm:text-sm ${
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
                       active
                         ? 'border-dark bg-dark text-white'
-                        : 'border-dark/15 bg-white text-dark hover:bg-cream'
+                        : 'border-slate-200 bg-white text-dark hover:bg-slate-50'
                     }`}
                   >
-                    <Icon /> {value}
+                    <Icon size={12} /> {value}
                   </button>
                 );
               })}
             </div>
-          </Section>
+          </div>
 
-          {/* ডিফল্ট সুইচ */}
           <label
-            className={`flex items-center justify-between gap-3 rounded-lg border border-dark/10 bg-cream/50 px-3 py-2.5 ${defaultLocked ? 'opacity-60' : 'cursor-pointer'}`}
+            className={`flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 ${defaultLocked ? 'opacity-60' : 'cursor-pointer'}`}
           >
-            <span className="text-xs font-semibold text-dark sm:text-sm">
+            <span className="text-xs font-medium text-dark">
               ডিফল্ট ঠিকানা হিসেবে সেট করুন
             </span>
             <input
@@ -580,24 +566,23 @@ function AddressModal({
               className="peer sr-only"
             />
             <span
-              className="relative h-5 w-9 shrink-0 rounded-full bg-dark/20 transition peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/50 after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-4"
+              className="relative h-5 w-9 shrink-0 rounded-full bg-dark/20 transition peer-checked:bg-primary after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-4"
               aria-hidden="true"
             />
           </label>
         </div>
 
-        {/* ফুটার */}
-        <div className="flex gap-2 border-t border-dark/10 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-end sm:gap-3 sm:px-6 sm:py-4">
+        <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-4 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-lg border border-dark/15 px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-cream sm:flex-none sm:px-6 sm:py-3 sm:text-base"
+            className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50"
           >
             বাতিল
           </button>
           <button
             type="submit"
-            className="flex-[2] rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-primary-hover sm:flex-none sm:px-8 sm:py-3 sm:text-base"
+            className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover"
           >
             {submitLabel}
           </button>
@@ -607,21 +592,9 @@ function AddressModal({
   );
 }
 
-function Section({ title, children }) {
-  return (
-    <fieldset>
-      <legend className="mb-2 text-[11px] font-semibold text-dark-muted sm:text-xs">
-        {title}
-      </legend>
-      {children}
-    </fieldset>
-  );
-}
-
-// ইনপুটের ফন্ট ১৬px রাখা হয়েছে, নইলে iPhone-এ ফোকাস করলে পেজ অটো-জুম হয়
 const inputClass = error =>
-  `w-full rounded-lg border bg-white px-3 py-2 text-base text-dark outline-none transition placeholder:text-dark-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:bg-cream disabled:text-dark-muted sm:px-3.5 sm:py-2.5 ${
-    error ? 'border-red-500' : 'border-dark/15'
+  `w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs text-dark outline-none transition placeholder:text-dark-muted/60 focus:border-primary disabled:bg-slate-50 disabled:text-dark-muted sm:text-sm ${
+    error ? 'border-red-500' : 'border-slate-200'
   }`;
 
 function Field({
@@ -638,7 +611,7 @@ function Field({
   const Element = textarea ? 'textarea' : 'input';
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-dark sm:text-sm">
+      <span className="mb-1 block text-[11px] font-semibold text-dark">
         {label}
       </span>
       <Element
@@ -647,11 +620,11 @@ function Field({
         onChange={event => onChange(event.target.value)}
         placeholder={placeholder}
         rows={textarea ? rows : undefined}
-        className={`${inputClass(error)} ${textarea ? 'resize-none leading-6' : ''}`}
+        className={`${inputClass(error)} ${textarea ? 'resize-none leading-5' : ''}`}
         {...rest}
       />
       {error && (
-        <span className="mt-1 block text-xs text-red-600">{error}</span>
+        <span className="mt-0.5 block text-[11px] text-red-600">{error}</span>
       )}
     </label>
   );
@@ -668,7 +641,7 @@ function Select({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-semibold text-dark sm:text-sm">
+      <span className="mb-1 block text-[11px] font-semibold text-dark">
         {label}
       </span>
       <select
@@ -685,7 +658,7 @@ function Select({
         ))}
       </select>
       {error && (
-        <span className="mt-1 block text-xs text-red-600">{error}</span>
+        <span className="mt-0.5 block text-[11px] text-red-600">{error}</span>
       )}
     </label>
   );

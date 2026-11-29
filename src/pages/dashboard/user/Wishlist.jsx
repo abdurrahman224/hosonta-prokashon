@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { FiHeart } from 'react-icons/fi';
+import { FiBookOpen, FiHeart, FiSearch, FiX } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
 import BookCard from '../../../components/books/BookCard';
 import Pagination, { paginateItems } from '../../../components/common/Pagination';
-import PageHeader from '../../../components/dashboard/PageHeader';
 import { useWishlist } from '../../../context/useWishlist';
 import { getLocalizedValue } from '../../../utils/i18n';
 
@@ -13,9 +13,10 @@ function textValue(value) {
 }
 
 function Wishlist() {
-  const [query] = useState('');
+  const [query, setQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const { wishlistBooks } = useWishlist();
+
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     if (!normalizedQuery) return wishlistBooks;
@@ -39,13 +40,57 @@ function Wishlist() {
 
   return (
     <>
-      <PageHeader
-        title="Wishlist"
-        description="Your saved books in one place."
-      />
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
+              Wishlist
+            </h1>
+            {wishlistBooks.length > 0 && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                {wishlistBooks.length}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-xs text-dark-muted">
+            Your saved books.
+          </p>
+        </div>
+
+        {wishlistBooks.length > 0 && (
+          <div className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 transition focus-within:border-primary sm:w-64">
+            <FiSearch className="shrink-0 text-sm text-dark-muted" />
+            <input
+              type="text"
+              value={query}
+              onChange={e => {
+                setQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search saved books..."
+              aria-label="Search wishlist"
+              className="min-w-0 flex-1 border-0 bg-transparent py-1.5 text-xs text-dark outline-none placeholder:text-dark-muted/60 sm:text-sm"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setCurrentPage(1);
+                }}
+                aria-label="Clear search"
+                className="rounded-full p-0.5 text-dark-muted hover:bg-slate-100 hover:text-dark"
+              >
+                <FiX size={14} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {filtered.length ? (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visibleBooks.map(book => (
               <BookCard key={book.id} book={book} compact />
             ))}
@@ -59,14 +104,24 @@ function Wishlist() {
           />
         </>
       ) : (
-        <div className="rounded-xl border border-dashed border-dark/20 bg-white px-6 py-20 text-center">
-          <FiHeart className="mx-auto text-5xl text-primary-hover" />
-          <h2 className="mt-4 font-heading text-2xl font-bold text-dark">
-            Wishlist is empty
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center">
+          <FiHeart className="mx-auto text-3xl text-primary-shade" />
+          <h2 className="mt-3 font-heading text-base font-bold text-dark">
+            {wishlistBooks.length ? 'No matching books' : 'Wishlist is empty'}
           </h2>
-          <p className="mt-2 text-dark-muted">
-            Browse books and add favorites to your wishlist.
+          <p className="mt-1 text-xs text-dark-muted">
+            {wishlistBooks.length
+              ? 'Try searching with another book title.'
+              : 'Browse books and save your favorites here.'}
           </p>
+          {!wishlistBooks.length && (
+            <Link
+              to="/books"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+            >
+              <FiBookOpen size={14} /> Browse Books
+            </Link>
+          )}
         </div>
       )}
     </>

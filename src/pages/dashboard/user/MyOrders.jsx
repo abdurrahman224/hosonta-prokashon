@@ -14,6 +14,7 @@ import { useAuth } from '../../../context/useAuth';
 import { useData } from '../../../context/useData';
 import books from '../../../data/books';
 import { getBookPath } from '../../../utils/bookSlug';
+import { getOrderIssues, saveOrderIssue } from '../../../utils/userStorage';
 
 const statusTabs = [
   { value: '', label: 'All' },
@@ -22,6 +23,15 @@ const statusTabs = [
   { value: 'shipped', label: 'In Transit' },
   { value: 'delivered', label: 'Delivered' },
   { value: 'cancelled', label: 'Canceled' },
+];
+
+const ISSUE_REASONS = [
+  'Damaged book received',
+  'Wrong book delivered',
+  'Missing item in parcel',
+  'Delivery delayed',
+  'Payment or billing issue',
+  'Other',
 ];
 
 const formatDate = value => {
@@ -35,7 +45,6 @@ const formatDate = value => {
   });
 };
 
-// আইটেমে ছবি/লেখক/দাম না থাকলে books ডেটা থেকে নেওয়া হয়
 const resolveItem = item => {
   const book = books.find(entry => String(entry.id) === String(item.bookId));
   return {
@@ -47,7 +56,6 @@ const resolveItem = item => {
       book?.cover ||
       book?.coverImage ||
       '',
-    author: item.author || book?.author || '',
     qty: item.quantity ?? item.qty ?? 1,
     price: item.price ?? book?.price ?? 0,
   };
@@ -59,6 +67,10 @@ function MyOrders() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [issuesMap, setIssuesMap] = useState(() => getOrderIssues(currentUser.id));
+  const [issueOrder, setIssueOrder] = useState(null);
+  const [issueReason, setIssueReason] = useState(ISSUE_REASONS[0]);
+  const [issueNote, setIssueNote] = useState('');
 
   const mine = useMemo(
     () =>
@@ -108,41 +120,60 @@ function MyOrders() {
     }
   };
 
+  const openIssueModal = order => {
+    const existing = issuesMap[order.id];
+    setIssueReason(existing?.reason || ISSUE_REASONS[0]);
+    setIssueNote(existing?.note || '');
+    setIssueOrder(order);
+  };
+
+  const handleIssueSubmit = event => {
+    event.preventDefault();
+    if (!issueOrder) return;
+    const next = saveOrderIssue(currentUser.id, issueOrder.id, {
+      reason: issueReason,
+      note: issueNote.trim(),
+    });
+    setIssuesMap(next);
+    setIssueOrder(null);
+    setIssueNote('');
+    toast.success('Issue submitted.');
+  };
+
   return (
     <>
-      {/* Header */}
-      <div className="mb-3 sm:mb-6">
-        <h1 className="font-heading text-lg font-bold text-dark sm:text-3xl">
+      <div className="mb-4">
+        <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
           My Orders
         </h1>
-        <p className="mt-0.5 truncate text-xs text-dark-muted sm:mt-1 sm:text-base">
-          Track your order status and shipment details.
+        <p className="mt-0.5 text-xs text-dark-muted">
+          Track orders and shipment updates.
         </p>
       </div>
 
-      {/* Search + filter */}
-      <div className="mb-3 space-y-2 sm:mb-5 sm:space-y-3">
-        <div className="flex w-full items-center gap-2 rounded-lg border border-dark/15 bg-white px-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30 md:max-w-md">
+      {/* Search + English status filter */}
+      <div className="mb-4 space-y-2.5">
+        <div className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 transition focus-within:border-primary md:max-w-sm">
           <FiSearch
-            className="shrink-0 text-base text-dark-muted"
+            className="shrink-0 text-sm text-dark-muted"
             aria-hidden="true"
           />
           <input
             type="text"
             value={query}
             onChange={event => setQuery(event.target.value)}
-            placeholder="Search order ID or book title..."
+            placeholder="Search order ID or book..."
             aria-label="Search orders"
-            className="min-w-0 flex-1 appearance-none border-0 bg-transparent py-2 text-base text-dark shadow-none outline-none ring-0 placeholder:text-dark-muted/60 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0 sm:py-2.5"
+            className="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm text-dark outline-none placeholder:text-dark-muted/60"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="shrink-0 rounded-full p-1 text-dark-muted transition hover:bg-cream hover:text-dark"
+              className="shrink-0 rounded-full p-1 text-dark-muted hover:bg-slate-100 hover:text-dark"
             >
-              <FiX />
+              <FiX size={14} />
             </button>
           )}
         </div>
@@ -150,7 +181,8 @@ function MyOrders() {
         <div
           role="tablist"
           aria-label="Order status filter"
-          className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+          data-no-translate="true"
+          className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {statusTabs.map(tab => {
             const active = status === tab.value;
@@ -161,16 +193,16 @@ function MyOrders() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setStatus(tab.value)}
-                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition sm:gap-1.5 sm:px-4 sm:py-2 sm:text-sm ${
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'border-dark bg-dark text-white'
-                    : 'border-dark/15 bg-white text-dark hover:bg-cream'
+                    : 'border-slate-200 bg-white text-dark hover:bg-slate-50'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
                 <span
-                  className={`rounded-full px-1.5 text-[10px] sm:text-xs ${
-                    active ? 'bg-white/20' : 'bg-dark/5 text-dark-muted'
+                  className={`rounded-full px-1.5 text-[10px] ${
+                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                   }`}
                 >
                   {counts[tab.value] ?? 0}
@@ -182,22 +214,22 @@ function MyOrders() {
       </div>
 
       {/* Order cards */}
-      <div className="space-y-3 sm:space-y-5">
+      <div className="space-y-3">
         {visible.map(order => {
           const itemCount = order.items.reduce(
             (sum, item) => sum + Number(item.qty || 1),
             0,
           );
+          const submittedIssue = issuesMap[order.id];
           return (
             <article
               key={order.id}
-              className="overflow-hidden rounded-xl border border-dark/10 bg-white shadow-sm sm:rounded-2xl"
+              className="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
             >
-              {/* Order header */}
-              <div className="flex items-start justify-between gap-3 px-3.5 py-3 sm:px-6 sm:py-4">
+              <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h2 className="truncate text-sm font-bold text-dark sm:text-base">
+                    <h2 className="truncate text-sm font-bold text-dark">
                       Order #{order.id}
                     </h2>
                     <button
@@ -205,13 +237,13 @@ function MyOrders() {
                       onClick={() => copyId(order.id)}
                       aria-label="Copy order ID"
                       title="Copy order ID"
-                      className="shrink-0 rounded p-1 text-xs text-dark-muted transition hover:bg-cream hover:text-dark sm:text-sm"
+                      className="shrink-0 rounded p-1 text-xs text-dark-muted hover:bg-slate-100 hover:text-dark"
                     >
                       <FiCopy />
                     </button>
                   </div>
                   {order.date && (
-                    <p className="mt-0.5 text-[11px] text-dark-muted sm:text-sm">
+                    <p className="mt-0.5 text-[11px] text-dark-muted">
                       Placed on {formatDate(order.date)}
                     </p>
                   )}
@@ -221,16 +253,16 @@ function MyOrders() {
                 </span>
               </div>
 
-              {/* Items */}
-              <ul className="divide-y divide-dark/10 border-t border-dark/10">
+              {/* Items (Book title + Qty below, no author) */}
+              <ul className="divide-y divide-slate-100 border-t border-slate-100">
                 {order.items.map(item => (
                   <li
                     key={`${order.id}-${item.bookId}`}
-                    className="flex gap-3 px-3.5 py-3 sm:gap-4 sm:px-6 sm:py-4"
+                    className="flex gap-3 px-4 py-3 sm:px-5"
                   >
                     <Link
                       to={getBookPath(item.bookId, books)}
-                      className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dark/10 bg-cream sm:h-20 sm:w-16"
+                      className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200/70 bg-slate-50"
                       aria-label={item.title}
                     >
                       {item.image ? (
@@ -250,17 +282,16 @@ function MyOrders() {
                     <div className="min-w-0 flex-1">
                       <Link
                         to={getBookPath(item.bookId, books)}
-                        className="line-clamp-2 text-[13px] font-semibold leading-snug text-dark hover:underline sm:text-base"
+                        className="line-clamp-2 text-xs font-semibold leading-snug text-dark hover:underline sm:text-sm"
                       >
                         {item.title}
                       </Link>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted sm:text-sm">
-                        {item.author && <>Author: {item.author} · </>}Qty:{' '}
-                        {item.qty}
+                      <p className="mt-1 text-[11px] text-dark-muted">
+                        Qty: {item.qty}
                       </p>
                       <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-dark sm:text-base">
-                          Tk {item.price}
+                        <p className="text-xs font-bold text-dark">
+                          ৳{item.price}
                         </p>
                         {order.status === 'delivered' && (
                           <button
@@ -268,7 +299,7 @@ function MyOrders() {
                             onClick={() =>
                               navigate(`${getBookPath(item.bookId, books)}#reviews`)
                             }
-                            className="text-[11px] font-semibold text-blue-600 hover:underline sm:text-sm"
+                            className="text-[11px] font-semibold text-primary-shade hover:underline"
                           >
                             {hasReview(item) ? 'View Review' : 'Write Review'}
                           </button>
@@ -279,34 +310,39 @@ function MyOrders() {
                 ))}
               </ul>
 
-              {/* Footer */}
-              <div className="flex flex-col gap-2.5 border-t border-dark/10 bg-cream/60 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-3.5">
-                <p className="text-xs text-dark-muted sm:text-sm">
+              {submittedIssue && (
+                <div className="border-t border-slate-100 bg-amber-50/60 px-4 py-2 text-[11px] text-amber-900 sm:px-5">
+                  <span className="font-semibold">Issue:</span> {submittedIssue.reason}
+                  {submittedIssue.note ? ` — ${submittedIssue.note}` : ''}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <p className="text-xs text-dark-muted">
                   {itemCount} {itemCount === 1 ? 'item' : 'items'}
-                  <span className="mx-2 text-dark/20">|</span>
+                  <span className="mx-2 text-slate-300">|</span>
                   Total{' '}
-                  <span className="font-bold text-dark">Tk {order.total}</span>
+                  <span className="font-bold text-dark">৳{order.total}</span>
                 </p>
                 <div className="grid grid-cols-2 gap-2 sm:flex">
                   {order.status !== 'cancelled' && (
                     <button
                       type="button"
-                      onClick={() =>
-                        navigate(`/dashboard/my-orders/${order.id}#issue`)
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 sm:px-4 sm:text-sm"
+                      onClick={() => openIssueModal(order)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
                     >
-                      <FiAlertCircle /> Submit Issue
+                      <FiAlertCircle size={13} />
+                      {submittedIssue ? 'Update Issue' : 'Submit Issue'}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => navigate(`/dashboard/my-orders/${order.id}`)}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-dark/15 bg-white px-3 py-2 text-xs font-semibold text-dark transition hover:bg-cream sm:px-4 sm:text-sm ${
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-slate-100 ${
                       order.status === 'cancelled' ? 'col-span-2' : ''
                     }`}
                   >
-                    <FiTruck /> Track Order
+                    <FiTruck size={13} /> Track Order
                   </button>
                 </div>
               </div>
@@ -315,21 +351,101 @@ function MyOrders() {
         })}
 
         {visible.length === 0 && (
-          <div className="rounded-xl border border-dashed border-dark/20 bg-white px-4 py-10 text-center sm:rounded-2xl sm:py-16">
-            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-cream text-lg text-dark-muted sm:h-12 sm:w-12 sm:text-xl">
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
+            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
               <FiSearch aria-hidden="true" />
             </span>
-            <p className="mt-3 text-sm font-semibold text-dark sm:text-base">
+            <p className="mt-2.5 text-sm font-semibold text-dark">
               No orders found
             </p>
-            <p className="mt-0.5 text-xs text-dark-muted sm:text-sm">
+            <p className="mt-0.5 text-xs text-dark-muted">
               {mine.length
-                ? 'Try a different search or status.'
+                ? 'Try another search or filter.'
                 : 'Your orders will appear here.'}
             </p>
           </div>
         )}
       </div>
+
+      {/* Submit Issue Modal */}
+      {issueOrder && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-dark/55 p-4 backdrop-blur-xs"
+          onClick={() => setIssueOrder(null)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <div>
+                <h2 className="font-heading text-sm font-bold text-dark">
+                  Submit Order Issue
+                </h2>
+                <p className="text-[11px] text-dark-muted">
+                  Order #{issueOrder.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIssueOrder(null)}
+                className="rounded-lg p-1 text-dark-muted hover:bg-slate-100 hover:text-dark"
+                aria-label="Close"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleIssueSubmit} className="space-y-3 p-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-dark">
+                  Issue Reason
+                </label>
+                <select
+                  value={issueReason}
+                  onChange={e => setIssueReason(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
+                >
+                  {ISSUE_REASONS.map(reason => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-dark">
+                  Details (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={issueNote}
+                  onChange={e => setIssueNote(e.target.value)}
+                  placeholder="Briefly describe the issue..."
+                  className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIssueOrder(null)}
+                  className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-dark-muted hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover"
+                >
+                  Submit Issue
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }
