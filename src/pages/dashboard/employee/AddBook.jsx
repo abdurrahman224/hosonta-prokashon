@@ -2,18 +2,23 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import {
   FiArrowLeft,
   FiCalendar,
-  FiClock,
   FiFileText,
   FiMinus,
   FiPlus,
   FiTrash2,
   FiUploadCloud,
-  FiCheck,
-  FiAlertCircle,
-  FiImage,
 } from 'react-icons/fi';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import toast from 'react-hot-toast';
+import ReactQuill from 'react-quill-new';
+import DatePicker from 'react-datepicker';
+import 'react-quill-new/dist/quill.snow.css';
+import 'react-datepicker/dist/react-datepicker.css';
 import { useData } from '../../../context/useData';
 
 const DEFAULT_CATEGORIES = [
@@ -31,7 +36,74 @@ const DEFAULT_CATEGORIES = [
   'Essays & Articles',
 ];
 
-const DEFAULT_PUBLISHERS = ['হসন্ত প্রকাশন', 'সেরা পাবলিকেশন', 'Hosonta Prokashon'];
+// Suggestions for the sub-category field (user can still type anything)
+const SUB_CATEGORY_SUGGESTIONS = {
+  Novel: ['Romance', 'Historical', 'Social', 'Detective'],
+  Poetry: ['Modern', 'Classical', 'Ghazal'],
+  'Islamic Books': ['Tafsir', 'Hadith', 'Seerah', 'Fiqh'],
+  'Self-Development & Marriage': ['Motivation', 'Parenting', 'Marriage'],
+  'History & Research': ['Bangladesh', 'World History', 'Biography'],
+  'Philosophy & Thought': ['Western', 'Islamic', 'Contemporary'],
+  'Thriller & Mystery': ['Crime', 'Suspense', 'Horror'],
+  'Science Fiction': ['Space', 'Dystopian', 'Time Travel'],
+  'Children & Young Adult': ['Picture Books', 'Adventure', 'Fairy Tales'],
+};
+
+const DEFAULT_PUBLISHERS = [
+  'হসন্ত প্রকাশন',
+  'সেরা পাবলিকেশন',
+  'Hosonta Prokashon',
+];
+
+const QUILL_MODULES = {
+  toolbar: [
+    [{ header: [2, 3, false] }],
+    ['bold', 'italic', 'underline'],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    ['link', 'clean'],
+  ],
+};
+
+const pad = n => String(n).padStart(2, '0');
+const toLocalIso = d =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours(),
+  )}:${pad(d.getMinutes())}:00`;
+const formatNice = d =>
+  d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+const toDateOnly = d =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const formatDay = d =>
+  d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+
+const inputCls =
+  'h-10 w-full rounded-lg border border-dark/15 bg-white px-3 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition';
+const labelCls = 'block text-xs font-semibold text-dark/80 mb-1.5';
+
+/* Section wrapper: title sits OUTSIDE, fields sit INSIDE the card */
+function Section({ title, children }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 font-heading text-base font-bold text-dark">
+        {title}
+      </h2>
+      <div className="rounded-xl border border-dark/10 bg-white p-4 shadow-xs sm:p-5">
+        {children}
+      </div>
+    </section>
+  );
+}
 
 export default function AddBook() {
   const { addBook, updateBook, books = [], publishers = [] } = useData();
@@ -43,18 +115,25 @@ export default function AddBook() {
   const isEditMode = Boolean(editBookId);
   const existingBook = useMemo(() => {
     if (!editBookId) return null;
-    return books.find((b) => String(b.id) === String(editBookId)) || null;
+    return books.find(b => String(b.id) === String(editBookId)) || null;
   }, [books, editBookId]);
 
   const categoryOptions = useMemo(() => {
-    const set = new Set([...DEFAULT_CATEGORIES, ...books.map(b => b.category).filter(Boolean)]);
+    const set = new Set([
+      ...DEFAULT_CATEGORIES,
+      ...books.map(b => b.category).filter(Boolean),
+    ]);
     if (existingBook?.category) set.add(existingBook.category);
     return Array.from(set);
   }, [books, existingBook]);
 
   const publisherOptions = useMemo(() => {
     const fromContext = (publishers || []).map(p => p.name);
-    const set = new Set([...fromContext, ...DEFAULT_PUBLISHERS, ...books.map(b => b.publisher).filter(Boolean)]);
+    const set = new Set([
+      ...fromContext,
+      ...DEFAULT_PUBLISHERS,
+      ...books.map(b => b.publisher).filter(Boolean),
+    ]);
     if (existingBook?.publisher) set.add(existingBook.publisher);
     if (urlPublisher) set.add(urlPublisher);
     return Array.from(set);
@@ -63,180 +142,185 @@ export default function AddBook() {
   const fileInputRef = useRef(null);
   const pdfInputRef = useRef(null);
 
-  // Form state matching Image 1: Products Description
+  // Tab: 'book' (normal) or 'preorder'
+  const [mode, setMode] = useState('book');
+  const isPreOrder = mode === 'preorder';
+  const [releaseDate, setReleaseDate] = useState(() => {
+    const d = new Date(Date.now() + 10 * 86400000);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
+
+  // Description section
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('Novel');
-  const [extraCategories, setExtraCategories] = useState([]);
   const [customCategory, setCustomCategory] = useState('');
+  const [subCategory, setSubCategory] = useState('');
   const [publisher, setPublisher] = useState(urlPublisher || 'হসন্ত প্রকাশন');
   const [customPublisher, setCustomPublisher] = useState('');
   const [authorName, setAuthorName] = useState('');
+  const [translatorName, setTranslatorName] = useState('');
   const [totalPages, setTotalPages] = useState('150');
   const [coverType, setCoverType] = useState('Paperback');
   const [publishingYear, setPublishingYear] = useState('2026');
+  const [isbn, setIsbn] = useState('');
   const [description, setDescription] = useState('');
 
   useEffect(() => {
-    if (urlPublisher && !isEditMode) {
-      setPublisher(urlPublisher);
-    }
+    if (urlPublisher && !isEditMode) setPublisher(urlPublisher);
   }, [urlPublisher, isEditMode]);
 
-  // Form state matching Image 2: Pricing & Availability
+  // Pricing section
   const [price, setPrice] = useState('350.00');
   const [discount, setDiscount] = useState('25');
   const [stockQuantity, setStockQuantity] = useState(25);
   const [availabilityStatus, setAvailabilityStatus] = useState('In Stock');
 
-  // Form state matching Image 3: Products Images, Sample PDF & Schedule Post
+  // Images / PDF / schedule
   const [imagePreview, setImagePreview] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
   const [samplePdfFile, setSamplePdfFile] = useState(null);
   const [samplePdfUrl, setSamplePdfUrl] = useState('');
+  const [samplePdfName, setSamplePdfName] = useState('');
   const [isScheduled, setIsScheduled] = useState(false);
-  const [publishDate, setPublishDate] = useState(
-    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-  );
-  const [publishTime, setPublishTime] = useState('10:00');
+  const [scheduleAt, setScheduleAt] = useState(() => {
+    const d = new Date(Date.now() + 86400000);
+    d.setHours(10, 0, 0, 0);
+    return d;
+  });
 
-  // UI state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  // Pre-fill existing book data in edit mode
+  // Pre-fill in edit mode
   useEffect(() => {
-    if (existingBook) {
-      setProductName(existingBook.title || '');
-      const existingCats = Array.isArray(existingBook.categories)
-        ? existingBook.categories
-        : [existingBook.category].filter(Boolean);
-      setCategory(existingCats[0] || 'Novel');
-      setExtraCategories(existingCats.slice(1));
-      setPublisher(existingBook.publisher || 'Hosonta Prokashon');
-      setAuthorName(existingBook.author || '');
-      setTotalPages(String(existingBook.pages || '150'));
-      setCoverType(existingBook.coverType || 'Paperback');
-      setPublishingYear(String(existingBook.publishedYear || '2026'));
-      setDescription(existingBook.description || '');
+    if (!existingBook) return;
+    setProductName(existingBook.title || '');
+    const existingCats = Array.isArray(existingBook.categories)
+      ? existingBook.categories
+      : [existingBook.category].filter(Boolean);
+    setCategory(existingCats[0] || 'Novel');
+    setSubCategory(existingBook.subCategory || '');
+    setPublisher(existingBook.publisher || 'Hosonta Prokashon');
+    setAuthorName(existingBook.author || '');
+    setTranslatorName(existingBook.translator || '');
+    setTotalPages(String(existingBook.pages || '150'));
+    setCoverType(existingBook.coverType || 'Paperback');
+    setPublishingYear(String(existingBook.publishedYear || '2026'));
+    setIsbn(existingBook.isbn || '');
+    setDescription(existingBook.description || '');
 
-      const regularPrice =
-        existingBook.price ?? existingBook.regularPrice ?? existingBook.retailPrice ?? '350.00';
-      setPrice(String(regularPrice));
+    const regularPrice =
+      existingBook.price ??
+      existingBook.regularPrice ??
+      existingBook.retailPrice ??
+      '350.00';
+    setPrice(String(regularPrice));
+    setDiscount(String(existingBook.discount ?? existingBook.offer ?? '0'));
+    setStockQuantity(Number(existingBook.stock ?? 25));
+    setAvailabilityStatus(existingBook.availability || 'In Stock');
 
-      const disc = existingBook.discount ?? existingBook.offer ?? '0';
-      setDiscount(String(disc));
+    setImagePreview(existingBook.cover || existingBook.image || '');
+    setSamplePdfUrl(existingBook.samplePdfUrl || '');
+    setSamplePdfName(existingBook.samplePdfName || '');
 
-      setStockQuantity(Number(existingBook.stock ?? 25));
-      setAvailabilityStatus(existingBook.availability || 'In Stock');
+    if (existingBook.isPreOrder && existingBook.releaseDate) {
+      setMode('preorder');
+      setReleaseDate(new Date(`${existingBook.releaseDate}T00:00:00`));
+    }
 
-      setImagePreview(existingBook.cover || existingBook.image || '');
-      setImageUrl(existingBook.cover || existingBook.image || '');
-      setSamplePdfUrl(existingBook.samplePdfUrl || '');
-
-      if (existingBook.isScheduled && existingBook.scheduledAt) {
-        setIsScheduled(true);
-        setPublishDate(existingBook.scheduledAt.slice(0, 10));
-        setPublishTime(existingBook.scheduledAt.slice(11, 16));
-      }
+    if (existingBook.isScheduled && existingBook.scheduledAt) {
+      setIsScheduled(true);
+      setScheduleAt(new Date(existingBook.scheduledAt));
     }
   }, [existingBook]);
 
-  // Auto-calculated Selling Price matching Image 2
   const sellingPrice = useMemo(() => {
     const p = parseFloat(price) || 0;
     const d = parseFloat(discount) || 0;
     if (p <= 0) return '0.00';
-    const finalPrice = Math.max(0, p * (1 - d / 100));
-    return finalPrice.toFixed(2);
+    return Math.max(0, p * (1 - d / 100)).toFixed(2);
   }, [price, discount]);
 
-  // Handle Cover Image Upload
-  const handleImageFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please upload an image file (PNG, JPG, SVG, WebP)');
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error('Image size must be less than 5MB');
-        return;
-      }
+  // ---------- Uploads ----------
+  const processImageFile = file => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please upload an image file (PNG, JPG, SVG, WebP)');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image size must be less than 5MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setImagePreview(reader.result);
+    reader.readAsDataURL(file);
+  };
+
+  const processPdfFile = file => {
+    if (!file) return;
+    if (file.type !== 'application/pdf') {
+      toast.error('Please upload a PDF file');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error('PDF file size must be less than 25MB');
+      return;
+    }
+    setSamplePdfFile(file);
+    setSamplePdfName(file.name);
+    if (file.size <= 2 * 1024 * 1024) {
       const reader = new FileReader();
-      reader.onload = () => {
-        setImagePreview(reader.result);
-      };
+      reader.onload = () => setSamplePdfUrl(String(reader.result || ''));
       reader.readAsDataURL(file);
     }
+    toast.success(`PDF selected: ${file.name}`);
   };
 
-  // Handle Sample PDF Upload
-  const handlePdfFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.type !== 'application/pdf') {
-        toast.error('Please upload a PDF file');
-        return;
-      }
-      if (file.size > 25 * 1024 * 1024) {
-        toast.error('PDF file size must be less than 25MB');
-        return;
-      }
-      setSamplePdfFile(file);
-      if (file.size <= 2 * 1024 * 1024) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          setSamplePdfUrl(String(reader.result || ''));
-        };
-        reader.readAsDataURL(file);
-      }
-      toast.success(`PDF selected: ${file.name}`);
-    }
+  const removePdf = () => {
+    setSamplePdfFile(null);
+    setSamplePdfUrl('');
+    setSamplePdfName('');
   };
 
-  // Stepper handlers matching Image 2
-  const handleDecrementStock = () => {
-    setStockQuantity((prev) => Math.max(0, Number(prev || 0) - 1));
-  };
+  const hasPdf = Boolean(samplePdfFile || samplePdfUrl);
 
-  const handleIncrementStock = () => {
-    setStockQuantity((prev) => Number(prev || 0) + 1);
-  };
+  // ---------- Stock stepper ----------
+  const handleDecrementStock = () =>
+    setStockQuantity(prev => Math.max(0, Number(prev || 0) - 1));
+  const handleIncrementStock = () =>
+    setStockQuantity(prev => Number(prev || 0) + 1);
 
-  // Validation
+  // ---------- Validation ----------
   const validateForm = () => {
     const errs = {};
-    if (!productName.trim()) {
-      errs.productName = 'Product name is required';
-    }
-    if (!authorName.trim()) {
-      errs.authorName = 'Author name is required';
-    }
-    if (!price || parseFloat(price) <= 0) {
+    if (!productName.trim()) errs.productName = 'Product name is required';
+    if (!authorName.trim()) errs.authorName = 'Author name is required';
+    if (!price || parseFloat(price) <= 0)
       errs.price = 'Please enter a valid price';
+    if (isPreOrder) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (releaseDate <= today)
+        errs.releaseDate = 'Release date must be after today';
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
-  // Submit Handler: Draft or Publish/Schedule
-  const handleSave = async (targetStatus) => {
+  // ---------- Submit ----------
+  const handleSave = async targetStatus => {
     if (targetStatus !== 'draft' && !validateForm()) {
       toast.error('Please fill in the required fields highlighted in red');
       return;
     }
 
     setIsSubmitting(true);
-
     try {
       const selectedCategory =
         category === 'Other' && customCategory.trim()
           ? customCategory.trim()
           : category;
-      const selectedCategories = [
-        selectedCategory,
-        ...extraCategories.filter(cat => cat && cat !== selectedCategory),
-      ].filter(Boolean);
 
       const selectedPublisher =
         publisher === 'Other Publisher' && customPublisher.trim()
@@ -245,26 +329,32 @@ export default function AddBook() {
 
       const coverImg =
         imagePreview ||
-        imageUrl.trim() ||
         'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=700&q=80';
 
       const finalStatus =
         targetStatus === 'draft'
           ? 'draft'
-          : isScheduled
-          ? 'scheduled'
-          : 'published';
+          : !isPreOrder && isScheduled
+            ? 'scheduled'
+            : 'published';
+
+      // Quill returns "<p><br></p>" when empty
+      const cleanDescription =
+        description.replace(/<(.|\n)*?>/g, '').trim() === '' ? '' : description;
 
       const payload = {
         title: productName.trim() || 'Untitled Book',
         author: authorName.trim() || 'Unknown Author',
+        translator: translatorName.trim(),
         publisher: selectedPublisher,
-        category: selectedCategories[0] || selectedCategory,
-        categories: selectedCategories,
+        category: selectedCategory,
+        categories: [selectedCategory],
+        subCategory: subCategory.trim(),
         pages: parseInt(totalPages, 10) || 0,
         coverType,
         publishedYear: parseInt(publishingYear, 10) || new Date().getFullYear(),
-        description: description.trim(),
+        isbn: isbn.trim(),
+        description: cleanDescription,
         price: parseFloat(price) || 0,
         regularPrice: parseFloat(price) || 0,
         discount: parseFloat(discount) || 0,
@@ -272,30 +362,31 @@ export default function AddBook() {
         salePrice: parseFloat(sellingPrice) || 0,
         offerPrice: parseFloat(sellingPrice) || 0,
         stock: parseInt(stockQuantity, 10) || 0,
-        availability: availabilityStatus,
+        availability: isPreOrder ? 'Pre-Order' : availabilityStatus,
         status: finalStatus,
-        isScheduled: Boolean(isScheduled),
-        scheduledAt: isScheduled ? `${publishDate}T${publishTime}:00` : null,
+        isPreOrder,
+        releaseDate: isPreOrder ? toDateOnly(releaseDate) : null,
+        isScheduled: !isPreOrder && Boolean(isScheduled),
+        scheduledAt: !isPreOrder && isScheduled ? toLocalIso(scheduleAt) : null,
         cover: coverImg,
         image: coverImg,
-        samplePdfName: samplePdfFile?.name || (samplePdfUrl ? 'sample-preview.pdf' : null),
-        samplePdfUrl: samplePdfUrl.trim() || null,
+        samplePdfName: hasPdf ? samplePdfName || 'sample-preview.pdf' : null,
+        samplePdfUrl: samplePdfUrl || null,
         isNew: true,
         featured: false,
       };
 
       if (isEditMode) {
-        if (typeof updateBook === 'function') {
-          updateBook(editBookId, payload);
-        }
+        if (typeof updateBook === 'function') updateBook(editBookId, payload);
         toast.success(`Book "${payload.title}" updated successfully!`);
       } else {
-        if (typeof addBook === 'function') {
-          addBook(payload);
-        }
-
-        if (finalStatus === 'scheduled') {
-          toast.success(`Book scheduled for publication on ${publishDate} at ${publishTime}!`);
+        if (typeof addBook === 'function') addBook(payload);
+        if (finalStatus === 'published' && isPreOrder) {
+          toast.success(
+            `Pre-order opened — releases on ${formatDay(releaseDate)}!`,
+          );
+        } else if (finalStatus === 'scheduled') {
+          toast.success(`Book scheduled for ${formatNice(scheduleAt)}!`);
         } else if (finalStatus === 'draft') {
           toast.success('Book saved as draft successfully!');
         } else {
@@ -312,33 +403,68 @@ export default function AddBook() {
     }
   };
 
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(startOfToday.getTime() + 86400000);
+  const daysLeft = Math.round((releaseDate - startOfToday) / 86400000);
+
+  const publishLabel = isEditMode
+    ? 'Update Book'
+    : isPreOrder
+      ? 'Open Pre-Order'
+      : isScheduled
+        ? 'Schedule Book'
+        : 'Publish Product';
+
+  const subCategoryHints = SUB_CATEGORY_SUGGESTIONS[category] || [];
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6 pb-16 font-sans">
-      {/* Top Header & Breadcrumbs */}
+    <div className="mx-auto max-w-5xl space-y-4 pb-12 font-sans">
+      {/* Scoped styling for the editor and the calendar */}
+      <style>{`
+        .book-editor .ql-toolbar { border-radius: 0.5rem 0.5rem 0 0; border-color: rgb(0 0 0 / 0.15); background: #fafafa; }
+        .book-editor .ql-container { border-radius: 0 0 0.5rem 0.5rem; border-color: rgb(0 0 0 / 0.15); font-size: 0.875rem; min-height: 140px; }
+        .book-editor .ql-editor { min-height: 140px; }
+        .book-input { height: 2.5rem; width: 100%; border-radius: 0.5rem; border: 1px solid rgb(0 0 0 / 0.15); background: #fff; padding: 0 0.75rem 0 2.25rem; font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+        .book-input:focus { outline: none; border-color: var(--color-primary, #f5c542); }
+        .react-datepicker-popper { z-index: 50; }
+        .react-datepicker { font-family: inherit; border: 1px solid rgb(0 0 0 / 0.1); border-radius: 0.75rem; box-shadow: 0 12px 32px rgb(0 0 0 / 0.14); overflow: hidden; }
+        .react-datepicker__triangle { display: none; }
+        .react-datepicker__header { background: #fff; border-bottom: 1px solid rgb(0 0 0 / 0.06); padding-top: 0.75rem; }
+        .react-datepicker__current-month, .react-datepicker-time__header { font-size: 0.875rem; font-weight: 700; }
+        .react-datepicker__day-name { color: rgb(0 0 0 / 0.45); font-size: 0.7rem; width: 2rem; margin: 0.1rem; }
+        .react-datepicker__day { width: 2rem; line-height: 2rem; margin: 0.1rem; border-radius: 0.5rem; }
+        .react-datepicker__day:hover { background: rgb(0 0 0 / 0.06); }
+        .react-datepicker__day--today { font-weight: 700; }
+        .react-datepicker__day--disabled { opacity: 0.3; }
+        .react-datepicker__day--selected, .react-datepicker__day--keyboard-selected, .react-datepicker__time-list-item--selected { background-color: var(--color-primary, #f5c542) !important; color: var(--color-dark, #111) !important; font-weight: 700; }
+        .react-datepicker__navigation-icon::before { border-color: rgb(0 0 0 / 0.5); }
+        .react-datepicker__time-container { border-left: 1px solid rgb(0 0 0 / 0.08); width: 90px; }
+        .react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box { width: 100%; }
+      `}</style>
+
+      {/* Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
             to="/dashboard/books"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-dark/60 transition hover:text-dark"
+            className="sm:hidden inline-flex items-center gap-1.5 text-xs font-semibold text-dark/60 transition hover:text-dark"
           >
-            <FiArrowLeft size={14} /> Back to Catalog
+            <FiArrowLeft size={18} />
           </Link>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-dark sm:text-3xl mt-1">
-            {isEditMode ? `Edit Book: ${existingBook?.title || ''}` : 'Add New Book'}
-          </h1>
-          <p className="text-xs text-dark/60">
+          <h1 className="mt-0.5 font-heading text-md font-bold tracking-tight text-dark sm:text-xl">
             {isEditMode
-              ? 'Update book specifications, pricing, stock, or cover media'
-              : 'Create and publish a new book in Hosonta Prokashon collection'}
-          </p>
+              ? `Edit Book: ${existingBook?.title || ''}`
+              : 'Add New Book'}
+          </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSave('draft')}
-            className="rounded-xl border border-dark/20 bg-white px-5 py-2.5 text-xs font-bold text-dark shadow-2xs transition hover:bg-cream disabled:opacity-50"
+            className="rounded-lg border border-dark/20 bg-white px-4 py-2 text-xs font-bold text-dark transition hover:bg-cream disabled:opacity-50"
           >
             Save Draft
           </button>
@@ -346,30 +472,46 @@ export default function AddBook() {
             type="button"
             disabled={isSubmitting}
             onClick={() => handleSave('publish')}
-            className="rounded-xl bg-primary px-6 py-2.5 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-lg bg-primary px-5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
           >
-            {isEditMode
-              ? 'Update Book'
-              : isScheduled
-              ? 'Schedule Book'
-              : 'Publish Product'}
+            {publishLabel}
           </button>
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* CARD 1: Products Description (Matching Image 1)                     */}
-      {/* =================================================================== */}
-      <div className="rounded-2xl border border-dark/10 bg-white p-6 shadow-xs sm:p-8">
-        <h2 className="font-heading text-lg font-bold text-dark sm:text-xl mb-6">
-          Products Description
-        </h2>
+      {/* Tabs */}
+      <div
+        role="tablist"
+        className="inline-flex rounded-xl border border-dark/10 bg-white p-1 shadow-sm"
+      >
+        {[
+          ['book', 'Add Book'],
+          ['preorder', 'Pre Order'],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mode === key}
+            onClick={() => setMode(key)}
+            className={`rounded-lg px-5 py-1.5 text-sm font-semibold transition ${
+              mode === key
+                ? 'bg-primary text-dark'
+                : 'text-dark/60 hover:text-dark'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <div className="space-y-5">
-          {/* Row 1: Product Name & Category */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      {/* ============ Products Description ============ */}
+      <Section title="Products Description">
+        <div className="space-y-4">
+          {/* Name | Category + Sub category */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
+              <label className={labelCls}>
                 Product Name <span className="text-red-500">*</span>
               </label>
               <input
@@ -381,11 +523,7 @@ export default function AddBook() {
                   if (errors.productName)
                     setErrors({ ...errors, productName: null });
                 }}
-                className={`h-11 w-full rounded-xl border bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:outline-none transition ${
-                  errors.productName
-                    ? 'border-red-500 focus:border-red-500'
-                    : 'border-dark/15 focus:border-primary'
-                }`}
+                className={`${inputCls} ${errors.productName ? 'border-red-500 focus:border-red-500' : ''}`}
               />
               {errors.productName && (
                 <span className="mt-1 block text-xs text-red-500">
@@ -394,76 +532,61 @@ export default function AddBook() {
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={e => setCategory(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none transition"
-              >
-                {categoryOptions.map(cat => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-                <option value="Other">Other Category...</option>
-              </select>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Category</label>
+                <select
+                  value={category}
+                  onChange={e => {
+                    setCategory(e.target.value);
+                    setSubCategory('');
+                  }}
+                  className={inputCls}
+                >
+                  {categoryOptions.map(cat => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  <option value="Other">Other Category...</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Sub Category</label>
+                <input
+                  type="text"
+                  list="sub-category-list"
+                  placeholder="Select or type"
+                  value={subCategory}
+                  onChange={e => setSubCategory(e.target.value)}
+                  className={inputCls}
+                />
+                <datalist id="sub-category-list">
+                  {subCategoryHints.map(s => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </div>
               {category === 'Other' && (
                 <input
                   type="text"
                   placeholder="Enter custom category"
                   value={customCategory}
                   onChange={e => setCustomCategory(e.target.value)}
-                  className="mt-2 h-10 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none"
+                  className={`${inputCls} col-span-2`}
                 />
               )}
-              <div className="mt-2">
-                <p className="text-[11px] font-medium text-dark/60 mb-1.5">
-                  Additional Categories (optional)
-                </p>
-                <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-                  {categoryOptions
-                    .filter(cat => cat !== category)
-                    .map(cat => {
-                      const active = extraCategories.includes(cat);
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() =>
-                            setExtraCategories(prev =>
-                              prev.includes(cat)
-                                ? prev.filter(item => item !== cat)
-                                : [...prev, cat],
-                            )
-                          }
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                            active
-                              ? 'bg-primary text-dark'
-                              : 'border border-dark/15 bg-white text-dark/70 hover:border-primary'
-                          }`}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
             </div>
           </div>
 
-          {/* Row 2: Publisher (Brand replacement) & Author Name (Color replacement) */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          {/* Publisher | Author | Translator */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Publisher
-              </label>
+              <label className={labelCls}>Publisher</label>
               <select
                 value={publisher}
                 onChange={e => setPublisher(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none transition"
+                className={inputCls}
               >
                 {publisherOptions.map(pub => (
                   <option key={pub} value={pub}>
@@ -478,13 +601,13 @@ export default function AddBook() {
                   placeholder="Enter publisher name"
                   value={customPublisher}
                   onChange={e => setCustomPublisher(e.target.value)}
-                  className="mt-2 h-10 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none"
+                  className={`${inputCls} mt-2`}
                 />
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
+              <label className={labelCls}>
                 Author Name <span className="text-red-500">*</span>
               </label>
               <input
@@ -496,11 +619,7 @@ export default function AddBook() {
                   if (errors.authorName)
                     setErrors({ ...errors, authorName: null });
                 }}
-                className={`h-11 w-full rounded-xl border bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:outline-none transition ${
-                  errors.authorName
-                    ? 'border-red-500 focus:border-red-500'
-                    : 'border-dark/15 focus:border-primary'
-                }`}
+                className={`${inputCls} ${errors.authorName ? 'border-red-500 focus:border-red-500' : ''}`}
               />
               {errors.authorName && (
                 <span className="mt-1 block text-xs text-red-500">
@@ -508,42 +627,45 @@ export default function AddBook() {
                 </span>
               )}
             </div>
+
+            <div>
+              <label className={labelCls}>Translator Name</label>
+              <input
+                type="text"
+                placeholder="If translated"
+                value={translatorName}
+                onChange={e => setTranslatorName(e.target.value)}
+                className={inputCls}
+              />
+            </div>
           </div>
 
-          {/* Row 3: Total Pages (Weight kg replacement), Cover Type (Length cm replacement), Publishing Year (Width cm replacement) */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+          {/* Pages | Cover | Year | ISBN */}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Total Pages
-              </label>
+              <label className={labelCls}>Total Pages</label>
               <input
                 type="number"
                 min="1"
                 placeholder="150"
                 value={totalPages}
                 onChange={e => setTotalPages(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition"
+                className={inputCls}
               />
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Cover Type
-              </label>
+              <label className={labelCls}>Cover Type</label>
               <select
                 value={coverType}
                 onChange={e => setCoverType(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none transition"
+                className={inputCls}
               >
-                <option value="Paperback">পেপারব্যাক </option>
-                <option value="Hardcover">হার্ডকভার </option>
+                <option value="Paperback">পেপারব্যাক</option>
+                <option value="Hardcover">হার্ডকভার</option>
               </select>
             </div>
-
             <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Publishing Year
-              </label>
+              <label className={labelCls}>Publishing Year</label>
               <input
                 type="number"
                 min="1950"
@@ -551,159 +673,139 @@ export default function AddBook() {
                 placeholder="2026"
                 value={publishingYear}
                 onChange={e => setPublishingYear(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>ISBN</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="978-984-..."
+                value={isbn}
+                onChange={e =>
+                  setIsbn(e.target.value.replace(/[^0-9Xx-]/g, ''))
+                }
+                className={inputCls}
               />
             </div>
           </div>
 
-          {/* Row 4: Description */}
+          {/* Rich text description */}
           <div>
-            <label className="block text-xs font-semibold text-dark/80 mb-2">
-              Description
+            <label className={labelCls}>Description</label>
+            <div className="book-editor">
+              <ReactQuill
+                theme="snow"
+                value={description}
+                onChange={setDescription}
+                modules={QUILL_MODULES}
+                placeholder="Write a description for readers..."
+              />
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      {/* ============ Pricing & Availability ============ */}
+      <Section title="Pricing & Availability">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div>
+            <label className={labelCls}>
+              Price <span className="text-red-500">*</span>
             </label>
-            <textarea
-              rows={5}
-              placeholder="Enter your description"
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              className="w-full rounded-xl border border-dark/15 bg-white p-4 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition"
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={price}
+              onChange={e => setPrice(e.target.value)}
+              className={`${inputCls} ${errors.price ? 'border-red-500' : ''}`}
             />
           </div>
-        </div>
-      </div>
 
-      {/* =================================================================== */}
-      {/* CARD 2: Pricing & Availability (Matching Image 2)                   */}
-      {/* =================================================================== */}
-      <div className="rounded-2xl border border-dark/10 bg-white p-6 shadow-xs sm:p-8">
-        <h2 className="font-heading text-lg font-bold text-dark sm:text-xl mb-6">
-          Pricing & Availability
-        </h2>
-
-        <div className="space-y-5">
-          {/* Row 1: Price, Discount, Selling Price */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Price <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={price}
-                  onChange={e => setPrice(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Discount
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="0%"
-                  value={discount ? `${discount}%` : ''}
-                  onChange={e => {
-                    const raw = e.target.value.replace(/%/g, '').trim();
-                    setDiscount(raw);
-                  }}
-                  className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Selling Price
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  readOnly
-                  placeholder="0.00"
-                  value={sellingPrice}
-                  className="h-11 w-full rounded-xl border border-dark/10 bg-cream/50 px-4 text-sm font-semibold text-dark focus:outline-none cursor-default"
-                />
-              </div>
-            </div>
+          <div>
+            <label className={labelCls}>Discount</label>
+            <input
+              type="text"
+              placeholder="0%"
+              value={discount ? `${discount}%` : ''}
+              onChange={e =>
+                setDiscount(e.target.value.replace(/%/g, '').trim())
+              }
+              className={inputCls}
+            />
           </div>
 
-          {/* Row 2: Stock Quantity (Stepper matching Image 2) & Availability Status */}
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Stock Quantity
-              </label>
-              <div className="flex h-11 w-full items-center justify-between rounded-xl border border-dark/15 bg-white overflow-hidden shadow-2xs">
-                <button
-                  type="button"
-                  onClick={handleDecrementStock}
-                  className="flex h-full w-12 items-center justify-center text-dark/70 hover:bg-cream transition border-r border-dark/10"
-                  aria-label="Decrease quantity"
-                >
-                  <FiMinus size={15} />
-                </button>
-                <input
-                  type="number"
-                  min="0"
-                  value={stockQuantity}
-                  onChange={e =>
-                    setStockQuantity(
-                      Math.max(0, parseInt(e.target.value, 10) || 0),
-                    )
-                  }
-                  className="h-full w-full text-center text-sm font-semibold text-dark focus:outline-none bg-transparent"
-                />
-                <button
-                  type="button"
-                  onClick={handleIncrementStock}
-                  className="flex h-full w-12 items-center justify-center text-dark/70 hover:bg-cream transition border-l border-dark/10"
-                  aria-label="Increase quantity"
-                >
-                  <FiPlus size={15} />
-                </button>
-              </div>
-            </div>
+          <div>
+            <label className={labelCls}>Selling Price</label>
+            <input
+              type="text"
+              readOnly
+              value={sellingPrice}
+              className="h-10 w-full cursor-default rounded-lg border border-dark/10 bg-cream/50 px-3 text-sm font-semibold text-dark focus:outline-none"
+            />
+          </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-dark/80 mb-2">
-                Availability Status
-              </label>
-              <select
-                value={availabilityStatus}
-                onChange={e => setAvailabilityStatus(e.target.value)}
-                className="h-11 w-full rounded-xl border border-dark/15 bg-white px-4 text-sm text-dark focus:border-primary focus:outline-none transition"
+          <div>
+            <label className={labelCls}>Stock Quantity</label>
+            <div className="flex h-10 w-full items-center overflow-hidden rounded-lg border border-dark/15 bg-white">
+              <button
+                type="button"
+                onClick={handleDecrementStock}
+                className="flex h-full w-9 shrink-0 items-center justify-center border-r border-dark/10 text-dark/70 transition hover:bg-cream"
+                aria-label="Decrease quantity"
               >
-                <option value="In Stock">In Stock</option>
-                <option value="Out of Stock">Out of Stock</option>
-                <option value="Pre-Order">Pre-Order</option>
-                <option value="Upcoming">Upcoming</option>
-              </select>
+                <FiMinus size={14} />
+              </button>
+              <input
+                type="number"
+                min="0"
+                value={stockQuantity}
+                onChange={e =>
+                  setStockQuantity(
+                    Math.max(0, parseInt(e.target.value, 10) || 0),
+                  )
+                }
+                className="h-full w-full min-w-0 bg-transparent text-center text-sm font-semibold text-dark focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleIncrementStock}
+                className="flex h-full w-9 shrink-0 items-center justify-center border-l border-dark/10 text-dark/70 transition hover:bg-cream"
+                aria-label="Increase quantity"
+              >
+                <FiPlus size={14} />
+              </button>
             </div>
           </div>
+
+          <div>
+            <label className={labelCls}>Availability</label>
+            <select
+              value={isPreOrder ? 'Pre-Order' : availabilityStatus}
+              onChange={e => setAvailabilityStatus(e.target.value)}
+              disabled={isPreOrder}
+              className={`${inputCls} disabled:cursor-not-allowed disabled:bg-cream/50`}
+            >
+              <option value="In Stock">In Stock</option>
+              <option value="Out of Stock">Out of Stock</option>
+              <option value="Pre-Order">Pre-Order</option>
+              <option value="Upcoming">Upcoming</option>
+            </select>
+          </div>
         </div>
-      </div>
+      </Section>
 
-      {/* =================================================================== */}
-      {/* CARD 3: Products Images, Sample PDF & Schedule Post (Matching Image 3)*/}
-      {/* =================================================================== */}
-      <div className="rounded-2xl border border-dark/10 bg-white p-6 shadow-xs sm:p-8">
-        <h2 className="font-heading text-lg font-bold text-dark sm:text-xl mb-6">
-          Products Images
-        </h2>
-
-        {/* Section 1: Book Cover Upload Area matching Image 3 */}
-        <div>
+      {/* ============ Products Images (left) + Sample PDF (right) ============ */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {/* Product image */}
+        <Section title="Products Image">
           <input
             type="file"
             ref={fileInputRef}
-            onChange={handleImageFileChange}
+            onChange={e => processImageFile(e.target.files?.[0])}
             accept="image/png, image/jpeg, image/jpg, image/svg+xml, image/gif, image/webp"
             className="hidden"
           />
@@ -711,44 +813,44 @@ export default function AddBook() {
           {!imagePreview ? (
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-dark/20 bg-cream/20 p-8 sm:p-12 text-center transition cursor-pointer hover:border-primary hover:bg-cream/50"
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                processImageFile(e.dataTransfer.files?.[0]);
+              }}
+              className="flex h-52 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
             >
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white shadow-2xs border border-dark/10 text-dark/70 mb-3">
-                <FiUploadCloud size={24} />
+              <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-dark/10 bg-white text-dark/70">
+                <FiUploadCloud size={20} />
               </div>
               <p className="text-sm font-semibold text-dark">
                 Click to upload or drag and drop
               </p>
-              <p className="text-xs text-dark/50 mt-1">
-                SVG, PNG, JPG or GIF (MAX. 800x400px)
+              <p className="mt-1 text-xs text-dark/50">
+                PNG, JPG, SVG, WebP — max 5MB
               </p>
             </div>
           ) : (
-            <div className="relative rounded-2xl border border-dark/15 p-4 bg-cream/20 flex flex-col sm:flex-row items-center gap-5">
+            <div className="flex h-52 items-center gap-4 rounded-xl border border-dark/15 bg-cream/20 p-3">
               <img
                 src={imagePreview}
                 alt="Book cover preview"
-                className="h-44 w-32 rounded-xl object-cover shadow-sm border border-dark/10 shrink-0"
+                className="h-full w-32 shrink-0 rounded-lg border border-dark/10 object-cover"
               />
-              <div className="space-y-2 text-center sm:text-left flex-1">
-                <h4 className="font-heading text-base font-bold text-dark">
-                  Cover Image Selected
-                </h4>
-                <p className="text-xs text-dark/60">
-                  Image ready for publication. You can replace or remove it.
-                </p>
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-2">
+              <div className="flex-1 space-y-2">
+                <p className="text-sm font-bold text-dark">Cover selected</p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="rounded-lg border border-dark/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-dark hover:bg-cream transition shadow-2xs"
+                    className="rounded-lg border border-dark/20 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-cream"
                   >
-                    Change Image
+                    Change
                   </button>
                   <button
                     type="button"
                     onClick={() => setImagePreview('')}
-                    className="rounded-lg bg-red-50 text-red-600 px-3.5 py-1.5 text-xs font-semibold hover:bg-red-100 transition inline-flex items-center gap-1"
+                    className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
                   >
                     <FiTrash2 size={13} /> Remove
                   </button>
@@ -756,203 +858,188 @@ export default function AddBook() {
               </div>
             </div>
           )}
+        </Section>
 
-          {/* Image URL fallback */}
-          <div className="mt-4 flex items-center gap-2">
-            <span className="text-xs text-dark/50 whitespace-nowrap">
-              Or Image URL:
-            </span>
-            <input
-              type="url"
-              placeholder="https://example.com/cover.jpg"
-              value={imageUrl}
-              onChange={e => {
-                setImageUrl(e.target.value);
-                if (e.target.value) setImagePreview(e.target.value);
-              }}
-              className="h-9 w-full rounded-xl border border-dark/15 bg-white px-3 text-xs text-dark focus:border-primary focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Section 2: Sample PDF (Short Preview) */}
-        <div className="mt-8 border-t border-dark/10 pt-6">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="font-heading text-base font-bold text-dark flex items-center gap-2">
-                <FiFileText className="text-primary text-lg" /> Sample PDF
-                (Short Preview)
-              </h3>
-              <p className="text-xs text-dark/60">
-                Upload a preview sample PDF for readers (e.g. Table of Contents,
-                First Chapter)
-              </p>
-            </div>
-          </div>
-
+        {/* Sample PDF */}
+        <Section title="Sample PDF">
           <input
             type="file"
             ref={pdfInputRef}
-            onChange={handlePdfFileChange}
+            onChange={e => processPdfFile(e.target.files?.[0])}
             accept="application/pdf"
             className="hidden"
           />
 
-          {!samplePdfFile ? (
+          {!hasPdf ? (
             <div
               onClick={() => pdfInputRef.current?.click()}
-              className="flex items-center justify-between rounded-xl border border-dashed border-dark/20 bg-cream/20 p-4 transition cursor-pointer hover:border-primary hover:bg-cream/40"
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => {
+                e.preventDefault();
+                processPdfFile(e.dataTransfer.files?.[0]);
+              }}
+              className="flex h-52 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
             >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white border border-dark/10 text-dark/60 shadow-2xs">
-                  <FiFileText size={18} />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-dark">
-                    Upload Short PDF Sample
-                  </p>
-                  <p className="text-[11px] text-dark/50">
-                    PDF files only, maximum 25MB
-                  </p>
-                </div>
+              <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-dark/10 bg-white text-dark/70">
+                <FiFileText size={20} />
               </div>
-
-              <button
-                type="button"
-                className="rounded-lg bg-white border border-dark/15 px-3 py-1.5 text-xs font-semibold text-dark shadow-2xs hover:bg-cream"
-              >
-                Browse PDF
-              </button>
+              <p className="text-sm font-semibold text-dark">
+                Upload a short preview PDF
+              </p>
+              <p className="mt-1 text-xs text-dark/50">
+                Table of contents or first chapter — max 25MB
+              </p>
             </div>
           ) : (
-            <div className="flex items-center justify-between rounded-xl border border-dark/15 bg-emerald-50/60 p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
-                  <FiFileText size={20} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-dark truncate max-w-xs sm:max-w-md">
-                    {samplePdfFile.name}
-                  </p>
-                  <p className="text-[11px] text-emerald-700">
-                    {(samplePdfFile.size / (1024 * 1024)).toFixed(2)} MB • PDF
-                    ready
-                  </p>
-                </div>
+            <div className="flex h-52 flex-col items-center justify-center gap-3 rounded-xl border border-dark/15 bg-emerald-50/60 p-4 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
+                <FiFileText size={22} />
               </div>
-
-              <button
-                type="button"
-                onClick={() => setSamplePdfFile(null)}
-                className="rounded-lg p-1.5 text-red-500 hover:bg-red-100 transition"
-                title="Remove PDF"
-              >
-                <FiTrash2 size={16} />
-              </button>
+              <div>
+                <p className="max-w-[16rem] truncate text-sm font-bold text-dark">
+                  {samplePdfName || 'sample-preview.pdf'}
+                </p>
+                {samplePdfFile && (
+                  <p className="text-xs text-emerald-700">
+                    {(samplePdfFile.size / (1024 * 1024)).toFixed(2)} MB — ready
+                  </p>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="rounded-lg border border-dark/20 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-cream"
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  onClick={removePdf}
+                  className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                >
+                  <FiTrash2 size={13} /> Remove
+                </button>
+              </div>
             </div>
           )}
+        </Section>
+      </div>
 
-          {/* Sample PDF URL fallback */}
-          <div className="mt-3 flex items-center gap-2">
-            <span className="text-xs text-dark/50 whitespace-nowrap">
-              Or PDF URL:
-            </span>
-            <input
-              type="url"
-              placeholder="https://example.com/sample-chapter.pdf"
-              value={samplePdfUrl}
-              onChange={e => setSamplePdfUrl(e.target.value)}
-              className="h-9 w-full rounded-xl border border-dark/15 bg-white px-3 text-xs text-dark focus:border-primary focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Section 3: Schedule Post */}
-        <div className="mt-8 border-t border-dark/10 pt-6">
-          <div className="rounded-xl border border-dark/15 bg-cream/40 p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-heading text-sm font-bold text-dark block flex items-center gap-2">
-                  <FiCalendar className="text-primary" /> Schedule Post
-                </span>
-                <span className="text-xs text-dark/60">
-                  Publish this book automatically at a specified date and time
-                </span>
-              </div>
-
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isScheduled}
-                  onChange={e => setIsScheduled(e.target.checked)}
-                  className="sr-only peer"
+      {/* ============ Release Date (Pre Order tab) ============ */}
+      {isPreOrder ? (
+        <Section title="Release Date">
+          <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+            <div>
+              <label className={labelCls}>Book releases on</label>
+              <div className="relative">
+                <FiCalendar
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-dark/50"
                 />
-                <div className="w-11 h-6 bg-dark/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-              </label>
+                <DatePicker
+                  selected={releaseDate}
+                  onChange={d => d && setReleaseDate(d)}
+                  minDate={tomorrow}
+                  dateFormat="dd MMMM yyyy"
+                  className="book-input"
+                  wrapperClassName="w-full"
+                  popperPlacement="bottom-start"
+                  showPopperArrow={false}
+                />
+              </div>
+              {errors.releaseDate && (
+                <span className="mt-1 block text-xs text-red-500">
+                  {errors.releaseDate}
+                </span>
+              )}
+            </div>
+            <p className="rounded-lg bg-primary/15 px-3 py-2.5 text-xs font-medium text-dark">
+              {daysLeft > 0
+                ? `Pre-orders open now — ${daysLeft} day${daysLeft > 1 ? 's' : ''} until release.`
+                : 'Pick a date after today.'}
+            </p>
+          </div>
+        </Section>
+      ) : (
+        <Section title="Schedule Post">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/20 text-dark">
+                <FiCalendar size={17} />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-dark">
+                  Publish at a later time
+                </p>
+                <p className="text-xs text-dark/60">
+                  The book stays hidden until the date you choose.
+                </p>
+              </div>
             </div>
 
-            {isScheduled && (
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-dark/10 pt-4">
-                <div>
-                  <label className="block text-xs font-semibold text-dark/80 mb-1.5">
-                    Publish Date
-                  </label>
-                  <input
-                    type="date"
-                    min={new Date().toISOString().slice(0, 10)}
-                    value={publishDate}
-                    onChange={e => setPublishDate(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-dark/15 bg-white px-3 text-xs font-semibold text-dark focus:border-primary focus:outline-none"
-                  />
-                </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={isScheduled}
+                onChange={e => setIsScheduled(e.target.checked)}
+                className="peer sr-only"
+                aria-label="Schedule post"
+              />
+              <div className="peer h-6 w-11 rounded-full bg-dark/20 transition-all after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-primary peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/50" />
+            </label>
+          </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-dark/80 mb-1.5">
-                    Publish Time
-                  </label>
-                  <input
-                    type="time"
-                    value={publishTime}
-                    onChange={e => setPublishTime(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-dark/15 bg-white px-3 text-xs font-semibold text-dark focus:border-primary focus:outline-none"
+          {isScheduled && (
+            <div className="mt-4 grid grid-cols-1 items-end gap-4 border-t border-dark/10 pt-4 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Publish date &amp; time</label>
+                <div className="relative">
+                  <FiCalendar
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-dark/50"
                   />
-                </div>
-
-                <div className="col-span-full rounded-lg bg-primary/15 px-3 py-2 text-xs font-medium text-dark">
-                  Book will remain hidden until{' '}
-                  <strong>
-                    {publishDate} at {publishTime}
-                  </strong>
-                  , then publish automatically.
+                  <DatePicker
+                    selected={scheduleAt}
+                    onChange={d => d && setScheduleAt(d)}
+                    minDate={new Date()}
+                    showTimeSelect
+                    timeIntervals={15}
+                    timeCaption="Time"
+                    dateFormat="dd MMM yyyy, h:mm aa"
+                    className="book-input"
+                    wrapperClassName="w-full"
+                    popperPlacement="bottom-start"
+                    showPopperArrow={false}
+                  />
                 </div>
               </div>
-            )}
-          </div>
-        </div>
+              <p className="rounded-lg bg-primary/15 px-3 py-2.5 text-xs font-medium text-dark">
+                Goes live on <strong>{formatNice(scheduleAt)}</strong>
+              </p>
+            </div>
+          )}
+        </Section>
+      )}
 
-        {/* Section 4: Bottom Action Buttons matching Image 3 */}
-        <div className="mt-8 flex items-center justify-end gap-3 pt-6 border-t border-dark/10">
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => handleSave('draft')}
-            className="rounded-xl border border-dark/20 bg-white px-6 py-2.5 text-sm font-semibold text-dark shadow-2xs transition hover:bg-cream disabled:opacity-50"
-          >
-            Draft
-          </button>
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => handleSave('publish')}
-            className="rounded-xl bg-primary px-7 py-2.5 text-sm font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:opacity-50"
-          >
-            {isEditMode
-              ? 'Update Book'
-              : isScheduled
-              ? 'Schedule Book'
-              : 'Publish Product'}
-          </button>
-        </div>
+      {/* Bottom actions */}
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <button
+          type="button"
+          disabled={isSubmitting}
+          onClick={() => handleSave('draft')}
+          className="rounded-lg border border-dark/20 bg-white px-5 py-2 text-sm font-semibold text-dark transition hover:bg-cream disabled:opacity-50"
+        >
+          Save Draft
+        </button>
+        <button
+          type="button"
+          disabled={isSubmitting}
+          onClick={() => handleSave('publish')}
+          className="rounded-lg bg-primary px-6 py-2 text-sm font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
+        >
+          {publishLabel}
+        </button>
       </div>
     </div>
   );

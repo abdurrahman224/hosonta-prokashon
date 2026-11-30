@@ -248,7 +248,7 @@ function BooksView() {
     <>
       <PageHeader
         title="All Books"
-        description="Manage book catalog, pricing, and inventory."
+        // description="Manage book catalog, pricing, and inventory."
       />
 
       {/* Summary + primary action */}

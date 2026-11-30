@@ -2,13 +2,10 @@ import { useMemo } from 'react';
 import {
   FiArrowRight,
   FiBookOpen,
-  FiClipboard,
-  FiDollarSign,
   FiFileText,
   FiMessageSquare,
   FiPlus,
   FiStar,
-  FiTrendingUp,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import {
@@ -50,14 +47,12 @@ export default function AuthorDashboard() {
   const {
     myBooks,
     publishedCount,
-    pendingBooksCount,
     totalSold,
     totalEarned,
     availableBalance,
     myManuscripts,
     activeManuscriptsCount,
     myReviewsCount,
-    avgRating,
   } = useMemo(() => {
     const allBooks = getStoredBooks();
     const owned = allBooks.filter(
@@ -69,7 +64,6 @@ export default function AuthorDashboard() {
     const published = effectiveBooks.filter(
       b => b.status === 'published' || !b.status,
     ).length;
-    const pendingB = effectiveBooks.filter(b => b.status === 'pending').length;
 
     const sold = effectiveBooks.reduce(
       (sum, b) => sum + Number(b.soldCopies || 0),
@@ -96,24 +90,16 @@ export default function AuthorDashboard() {
     ).length;
 
     const bookReviews = reviews.filter(r => bookIdSet.has(String(r.bookId)));
-    const ratingAvg = bookReviews.length
-      ? (
-          bookReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) /
-          bookReviews.length
-        ).toFixed(1)
-      : '—';
 
     return {
       myBooks: effectiveBooks,
       publishedCount: published,
-      pendingBooksCount: pendingB,
       totalSold: sold,
       totalEarned: earned,
       availableBalance: balance,
       myManuscripts: ownedManuscripts,
       activeManuscriptsCount: activeMs,
       myReviewsCount: bookReviews.length,
-      avgRating: ratingAvg,
     };
   }, [currentUser?.id, currentUser?.name, reviews]);
 
@@ -121,45 +107,38 @@ export default function AuthorDashboard() {
     {
       label: 'Published Books',
       value: publishedCount,
-      note:
-        pendingBooksCount > 0 ? `${pendingBooksCount} pending` : 'Active catalog',
-      icon: FiBookOpen,
       to: '/dashboard/my-books',
+      color: 'bg-amber-700 border-amber-800',
     },
     {
       label: 'Total Copies Sold',
       value: totalSold.toLocaleString('en-US'),
-      note: 'Across your titles',
-      icon: FiTrendingUp,
       to: '/dashboard/sales',
+      color: 'bg-sky-700 border-sky-800',
     },
     {
       label: 'Total Royalty Earned',
       value: formatTaka(totalEarned),
-      note: 'Lifetime earnings',
-      icon: FiDollarSign,
       to: '/dashboard/sales',
+      color: 'bg-emerald-700 border-emerald-800',
     },
     {
       label: 'Available Balance',
       value: formatTaka(availableBalance),
-      note: 'Ready for payout',
-      icon: FiDollarSign,
       to: '/dashboard/sales',
+      color: 'bg-indigo-700 border-indigo-800',
     },
     {
       label: 'Active Manuscripts',
       value: activeManuscriptsCount,
-      note: `${myManuscripts.length} total submitted`,
-      icon: FiClipboard,
       to: '/dashboard/manuscripts/new',
+      color: 'bg-rose-700 border-rose-800',
     },
     {
       label: 'Reader Reviews',
       value: myReviewsCount,
-      note: avgRating !== '—' ? `Avg ${avgRating} / 5 rating` : 'No ratings yet',
-      icon: FiStar,
       to: '/dashboard/book-reviews',
+      color: 'bg-teal-700 border-teal-800',
     },
   ];
 
@@ -182,9 +161,6 @@ export default function AuthorDashboard() {
           <h2 className="mt-0.5 font-heading text-xl font-bold text-dark sm:text-2xl">
             Welcome back, {currentUser?.name}
           </h2>
-          <p className="mt-0.5 text-xs text-dark-muted">
-            Track your published books, royalties, reader reviews, and manuscript submissions.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -207,30 +183,20 @@ export default function AuthorDashboard() {
 
       {/* Stat Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {stats.map(item => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.label}
-              to={item.to}
-              className="group rounded-xl border border-dark/10 bg-white p-3.5 transition hover:border-primary/60 sm:p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-xs text-dark-muted">{item.label}</p>
-                <Icon
-                  size={15}
-                  className="shrink-0 text-slate-400 transition group-hover:text-dark"
-                />
-              </div>
-              <p className="mt-1.5 truncate font-heading text-lg font-bold text-dark sm:text-xl">
-                {item.value}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                {item.note}
-              </p>
-            </Link>
-          );
-        })}
+        {stats.map(item => (
+          <Link
+            key={item.label}
+            to={item.to}
+            className={`rounded-xl border p-4 text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${item.color}`}
+          >
+            <p className="truncate text-xs font-medium text-white/85">
+              {item.label}
+            </p>
+            <p className="mt-2 truncate font-heading text-xl font-bold sm:text-2xl">
+              {item.value}
+            </p>
+          </Link>
+        ))}
       </div>
 
       {/* Chart + Top Books */}
@@ -258,14 +224,8 @@ export default function AuthorDashboard() {
                 data={monthlyTrend}
                 margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
               >
-                <defs>
-                  <linearGradient id="authorSalesGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FDB82E" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#FDB82E" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid
-                  stroke="#EEF0F4"
+                  stroke="#E5E7EB"
                   strokeDasharray="3 3"
                   vertical={false}
                 />
@@ -280,13 +240,24 @@ export default function AuthorDashboard() {
                   axisLine={false}
                   tickLine={false}
                 />
-                <Tooltip />
+                <Tooltip
+                  cursor={{ stroke: '#CBD5E1', strokeDasharray: '3 3' }}
+                  contentStyle={{
+                    borderRadius: 8,
+                    border: '1px solid #E5E7EB',
+                    boxShadow: 'none',
+                    fontSize: 12,
+                  }}
+                />
                 <Area
                   type="monotone"
                   dataKey="copies"
-                  stroke="#E5A316"
-                  strokeWidth={2.5}
-                  fill="url(#authorSalesGrad)"
+                  stroke="#334155"
+                  strokeWidth={2}
+                  fill="#94A3B8"
+                  fillOpacity={0.12}
+                  dot={false}
+                  activeDot={{ r: 4, fill: '#334155', stroke: '#fff' }}
                 />
               </AreaChart>
             </ResponsiveContainer>
