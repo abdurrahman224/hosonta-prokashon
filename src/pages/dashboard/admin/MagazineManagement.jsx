@@ -18,7 +18,7 @@ import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import {
   MAGAZINE_CATEGORIES,
   getLocalizedValue,

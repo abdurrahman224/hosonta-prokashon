@@ -2,8 +2,8 @@ import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { FiImage, FiSend, FiX } from 'react-icons/fi'
 import StarRating from './StarRating'
-import useData from '../../context/useData'
-import { useAuth } from '../../context/useAuth'
+import useData from '../../features/data/useData'
+import { useAuth } from '../../features/auth/useAuth'
 
 const MAX_IMAGES = 3
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024

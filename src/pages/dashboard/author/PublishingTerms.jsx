@@ -9,7 +9,7 @@ import {
 } from 'react-icons/fi';
 import { Link, useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 
 /*
   প্রতিটি আইটেমে একটি টাইটেল থাকবে, আর তার নিচে এক বা একাধিক ছবি।

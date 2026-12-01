@@ -2,7 +2,7 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { FiArrowRight, FiUserPlus } from 'react-icons/fi'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/useAuth'
+import { useAuth } from '../../features/auth/useAuth'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import SEO from '../../components/common/SEO'
 

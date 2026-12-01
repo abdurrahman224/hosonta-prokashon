@@ -17,7 +17,7 @@ import toast from 'react-hot-toast';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
 
 const LOW_STOCK = 10;

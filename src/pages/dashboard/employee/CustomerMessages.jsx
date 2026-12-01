@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import DataTable from '../../../components/dashboard/DataTable'
 import PageHeader from '../../../components/dashboard/PageHeader'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
-import { useAuth } from '../../../context/useAuth'
+import { useAuth } from '../../../features/auth/useAuth'
 import { PERMISSIONS } from '../../../utils/roles'
 import { getStoredMessages, saveStoredMessages } from '../../../utils/moderationStorage'
 

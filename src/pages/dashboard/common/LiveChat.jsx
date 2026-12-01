@@ -13,8 +13,8 @@ import {
   FiX,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
-import { useAuth } from '../../../context/useAuth'
-import { useChat } from '../../../context/useChat'
+import { useAuth } from '../../../features/auth/useAuth'
+import { useChat } from '../../../features/chat/useChat'
 import {
   compressChatImage,
   formatRelativeTime,

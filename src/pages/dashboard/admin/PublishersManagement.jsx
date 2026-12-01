@@ -13,7 +13,7 @@ import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
-import { useData } from '../../../context/useData';
+import { useData } from '../../../features/data/useData';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ------------------------------------------------------------------ */

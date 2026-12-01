@@ -17,8 +17,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import { getKpiTone } from '../../../utils/statCardTones';
 import AuthorDashboard from '../author/AuthorDashboard';
 import EmployeeDashboard from '../employee/EmployeeDashboard';

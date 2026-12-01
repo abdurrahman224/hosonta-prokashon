@@ -14,8 +14,8 @@ import {
 } from 'react-icons/fi';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import { getCategoryLabel } from '../../../utils/i18n';
 import { PERMISSIONS } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';

@@ -3,7 +3,6 @@ import { Route } from 'react-router-dom'
 import ProtectedRoute from '../common/ProtectedRoute'
 
 const MyBooks = lazy(() => import('../../pages/dashboard/author/MyBooks'))
-const BookForm = lazy(() => import('../../pages/dashboard/author/BookForm'))
 const AddBook = lazy(() => import('../../pages/dashboard/employee/AddBook'))
 const ManuscriptSubmit = lazy(() => import('../../pages/dashboard/author/ManuscriptSubmit'))
 const MyProfile = lazy(() => import('../../pages/dashboard/author/MyProfile'))
@@ -25,7 +24,7 @@ export const authorRoutes = (
       path="/dashboard/my-books/:id/edit"
       element={
         <ProtectedRoute allowedRoles={['author']}>
-          <BookForm />
+          <AddBook />
         </ProtectedRoute>
       }
     />

@@ -3,13 +3,13 @@ import toast from 'react-hot-toast'
 import DataTable from '../../../components/dashboard/DataTable'
 import PageHeader from '../../../components/dashboard/PageHeader'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
-import { useAuth } from '../../../context/useAuth'
-import { getAuthorApplications, saveAuthorApplications } from '../../../utils/userStorage'
+import { useAuth } from '../../../features/auth/useAuth'
+import { useModerator } from '../../../features/dashboard/moderator/useModerator'
 import { PERMISSIONS } from '../../../utils/roles'
 
 function AuthorApplications() {
   const { currentUser, approveAuthorApplication, can } = useAuth()
-  const [applications, setApplications] = useState(getAuthorApplications)
+  const { authorApplications: applications, updateApplications } = useModerator()
   const [rejecting, setRejecting] = useState(null)
   const [feedback, setFeedback] = useState('')
 
@@ -30,8 +30,7 @@ function AuthorApplications() {
           }
         : item,
     )
-    saveAuthorApplications(next)
-    setApplications(next)
+    updateApplications(next)
     setRejecting(null)
     setFeedback('')
     toast.success(

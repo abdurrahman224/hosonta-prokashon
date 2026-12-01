@@ -4,28 +4,26 @@ import DataTable from '../../../components/dashboard/DataTable'
 import PageHeader from '../../../components/dashboard/PageHeader'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
 import ConfirmModal from '../../../components/dashboard/ConfirmModal'
-import { useAuth } from '../../../context/useAuth'
+import { useAuth } from '../../../features/auth/useAuth'
+import { useModerator } from '../../../features/dashboard/moderator/useModerator'
 import { PERMISSIONS } from '../../../utils/roles'
-import { getStoredMessages, saveStoredMessages } from '../../../utils/moderationStorage'
 
 function MessageModeration() {
   const { can } = useAuth()
-  const [messages, setMessages] = useState(getStoredMessages)
+  const { messages, updateMessages } = useModerator()
   const [deleting, setDeleting] = useState(null)
 
   const updateMessage = (message, status) => {
     if (!can(PERMISSIONS.MESSAGES_MODERATE)) return
     const next = messages.map((item) => item.id === message.id ? { ...item, status } : item)
-    saveStoredMessages(next)
-    setMessages(next)
+    updateMessages(next)
     toast.success(status === 'resolved' ? 'Message marked as resolved.' : 'Message marked as spam.')
   }
 
   const removeMessage = () => {
     if (!deleting || !can(PERMISSIONS.MESSAGES_MODERATE)) return
     const next = messages.filter((item) => item.id !== deleting.id)
-    saveStoredMessages(next)
-    setMessages(next)
+    updateMessages(next)
     setDeleting(null)
     toast.success('Message deleted.')
   }

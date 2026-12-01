@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { FiSearch } from 'react-icons/fi';
 import ReviewCard from './ReviewCard';
-import { useAuth } from '../../context/useAuth';
-import useData from '../../context/useData';
+import { useAuth } from '../../features/auth/useAuth';
+import useData from '../../features/data/useData';
 import Skeleton from '../common/Skeleton';
 
 function ReviewList({ bookId, initialRating = 0, onEdit }) {

@@ -18,7 +18,7 @@ import {
 import authors from '../../../data/authors';
 import books from '../../../data/books';
 import categories from '../../../data/categories';
-import { useData } from '../../../context/useData';
+import { useData } from '../../../features/data/useData';
 import useFormat from '../../../hooks/useFormat';
 import useSearch from '../../../hooks/useSearch';
 import { bookHasCategory, getBookPricing } from '../../../utils/bookHelpers';

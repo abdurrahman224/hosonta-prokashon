@@ -11,11 +11,11 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/useAuth';
+import { useAuth } from '../../features/auth/useAuth';
 import GlobalSearch from './GlobalSearch';
-import { useCart } from '../../context/useCart';
+import { useCart } from '../../features/cart/useCart';
 import { useFormat } from '../../hooks/useFormat';
-import { useData } from '../../context/useData';
+import { useData } from '../../features/data/useData';
 import useSearch from '../../hooks/useSearch';
 import { getBookPath } from '../../utils/bookSlug';
 import { getBookPricing } from '../../utils/bookHelpers';

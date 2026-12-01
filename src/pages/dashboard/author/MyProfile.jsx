@@ -13,7 +13,7 @@ import {
   FiUser,
 } from 'react-icons/fi';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 
 const BIO_LIMIT = 300;
 

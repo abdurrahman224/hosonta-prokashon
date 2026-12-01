@@ -22,10 +22,10 @@ import {
   getBookPricing,
 } from '../../utils/bookHelpers';
 import BookPdfModal from '../../components/books/BookPdfModal';
-import { useCart } from '../../context/useCart';
-import { useWishlist } from '../../context/useWishlist';
-import { useData } from '../../context/useData';
-import { useAuth } from '../../context/useAuth';
+import { useCart } from '../../features/cart/useCart';
+import { useWishlist } from '../../features/wishlist/useWishlist';
+import { useData } from '../../features/data/useData';
+import { useAuth } from '../../features/auth/useAuth';
 import RatingSummary from '../../components/reviews/RatingSummary';
 import ReviewForm from '../../components/reviews/ReviewForm';
 import ReviewList, {

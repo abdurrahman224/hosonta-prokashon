@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import { getAddresses, saveAddresses } from '../../../utils/userStorage';
 
 const locations = {

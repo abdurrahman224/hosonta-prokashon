@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FiCalendar, FiEye, FiPlus, FiPrinter, FiShoppingBag, FiX } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import DataTable from '../../../../components/dashboard/DataTable';
-import { useData } from '../../../../context/useData';
+import { useData } from '../../../../features/data/useData';
 import { formatCurrency, toEnglishDigits } from '../../../../utils/format';
 import { getKpiTone } from '../../../../utils/statCardTones';
 import CashMemoModal from './CashMemoModal';

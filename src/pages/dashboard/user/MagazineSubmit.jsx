@@ -10,7 +10,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import {
   MAGAZINE_CATEGORIES,
   getLocalizedValue,

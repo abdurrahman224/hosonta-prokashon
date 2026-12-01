@@ -19,7 +19,7 @@ import {
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import authorsSeed from '../../../data/authors';
 import { getStoredBooks } from '../../../utils/authorStorage';
 import {

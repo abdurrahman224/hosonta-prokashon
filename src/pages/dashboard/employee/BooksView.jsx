@@ -6,7 +6,7 @@ import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
-import { useData } from '../../../context/useData';
+import { useData } from '../../../features/data/useData';
 import { getCategoryLabel } from '../../../utils/i18n';
 import { getKpiTone } from '../../../utils/statCardTones';
 

@@ -7,7 +7,7 @@ import {
 } from 'react-icons/fi'
 import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { useChat } from '../../context/useChat'
+import { useChat } from '../../features/chat/useChat'
 import { compressChatImage } from '../../utils/liveChatStorage'
 import {
   ChatAvatar,

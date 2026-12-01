@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FiFeather, FiSend } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import {
   getAuthorApplications,
   saveAuthorApplications,

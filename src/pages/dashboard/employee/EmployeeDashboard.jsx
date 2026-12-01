@@ -27,8 +27,8 @@ import {
   YAxis,
 } from 'recharts';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import { formatCurrency } from '../../../utils/format';
 import { initialCounterOrders } from './counterOrders/dummyData';
 import {

@@ -1,12 +1,8 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
-  FiBookOpen,
   FiClock,
-  FiCreditCard,
-  FiDollarSign,
   FiSend,
-  FiTrendingUp,
   FiX,
 } from 'react-icons/fi';
 import {
@@ -20,7 +16,7 @@ import {
 } from 'recharts';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import DataTable from '../../../components/dashboard/DataTable';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import PaymentRequestModal from '../../../components/dashboard/PaymentRequestModal';
 import { getStoredBooks } from '../../../utils/authorStorage';
 import {
@@ -157,36 +153,29 @@ export default function MySales() {
         description="Book royalty commissions, total sales revenue, and payment request withdrawals."
       />
 
-      {/* Summary KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Summary KPI Cards (solid dark, matching My Books) */}
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <SummaryCard
-          icon={FiBookOpen}
-          title="Total Copies Sold"
+          label="Total Copies Sold"
           value={totalCopiesSold.toLocaleString('en-US')}
+          color="bg-amber-700"
         />
         <SummaryCard
-          icon={FiDollarSign}
-          title="Total Author Commission"
+          label="Total Author Commission"
           value={formatMoney(totalAuthorCommission)}
+          color="bg-emerald-700"
         />
         <SummaryCard
-          icon={FiTrendingUp}
-          title="Growth This Month"
+          label="Growth This Month"
           value="+18%"
-          valueClass="text-emerald-600"
+          color="bg-indigo-700"
         />
-        <div className="relative overflow-hidden rounded-2xl bg-dark p-5 text-white shadow-xs">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-dark">
-            <FiCreditCard className="text-lg" />
-          </span>
-          <p className="mt-4 text-xs text-white/70">Available Balance</p>
-          <p className="mt-1 font-heading text-2xl font-bold text-primary">
-            {formatMoney(availableBalance)}
-          </p>
-          <p className="mt-2.5 border-t border-white/10 pt-2 text-[11px] text-white/60">
-            {formatMoney(pendingTotal)} pending · {formatMoney(paidTotal)} paid out
-          </p>
-        </div>
+        <SummaryCard
+          label="Available Balance"
+          value={formatMoney(availableBalance)}
+          subtext={`${formatMoney(pendingTotal)} pending · ${formatMoney(paidTotal)} paid out`}
+          color="bg-teal-700"
+        />
       </div>
 
       {/* Monthly Sales Chart */}
@@ -256,7 +245,6 @@ export default function MySales() {
         </div>
       </section>
 
-      {/* 1. TABLE: Author Commission by Book (কোন বইয়ে Author কতো টাকা কমিশন পাবে) */}
       <section>
         <DataTable
           title="Author Commission by Book"
@@ -297,30 +285,31 @@ export default function MySales() {
             {
               key: 'price',
               header: 'Price',
+              align: 'center',
               // sortable: true,
               render: book => formatMoney(book.price),
             },
             {
               key: 'commissionRate',
               header: 'Commission Rate',
-              // align: 'center',
+              align: 'center',
               // sortable: true,
               sortValue: book => book.commissionPercent,
               render: book => (
                 <div>
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+                  <span className="rounded-full bg-green-900 px-2.5 py-0.5 text-xs font-semibold text-white text-center">
                     {book.commissionPercent}%
                   </span>
-                  <span className="block text-[11px] text-slate-400 mt-0.5">
-                    ৳{book.commissionPerCopy} / copy
-                  </span>
+                  {/* <span className="block text-[11px] text-slate-400 mt-0.5">
+                    ৳{book.commissionPerCopy} / 
+                  </span> */}
                 </div>
               ),
             },
             {
               key: 'units',
               header: 'Copies Sold',
-              // align: 'center',
+              align: 'center',
               // sortable: true,
               render: book => (
                 <span className="font-medium text-slate-700">
@@ -341,7 +330,7 @@ export default function MySales() {
             {
               key: 'authorCommission',
               header: 'Author Commission',
-              // align: 'right',
+              align: 'center',
               // sortable: true,
               sortValue: book => book.authorCommission,
               render: book => (
@@ -413,12 +402,15 @@ export default function MySales() {
               header: 'Request ID',
               sortable: true,
               render: request => (
-                <span className="font-semibold text-slate-800">#{request.id}</span>
+                <span className="font-semibold text-slate-800">
+                  #{request.id}
+                </span>
               ),
             },
             {
               key: 'amount',
               header: 'Amount',
+              align: 'center',
               sortable: true,
               sortValue: request => request.amount,
               render: request => (
@@ -443,7 +435,9 @@ export default function MySales() {
               sortable: true,
               render: request => (
                 <div>
-                  <p className="text-slate-700">{formatDate(request.requestedAt)}</p>
+                  <p className="text-slate-700">
+                    {formatDate(request.requestedAt)}
+                  </p>
                   <p className="flex items-center gap-1 text-xs text-slate-400">
                     <FiClock size={11} /> {formatTime(request.requestedAt)}
                   </p>
@@ -497,16 +491,17 @@ export default function MySales() {
   );
 }
 
-function SummaryCard({ icon: Icon, title, value, valueClass = 'text-slate-900' }) {
+/* Solid dark card: small label on top, large bold number below (matching MyBooks) */
+function SummaryCard({ label, value, subtext, color }) {
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-600">
-        <Icon size={18} />
-      </span>
-      <p className="mt-3 text-xs font-medium text-slate-500">{title}</p>
-      <p className={`mt-0.5 font-heading text-2xl font-bold ${valueClass}`}>
+    <div className={`rounded-xl px-5 py-4 text-white ${color}`}>
+      <p className="text-xs font-medium text-white/80">{label}</p>
+      <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums">
         {value}
       </p>
+      {subtext && (
+        <p className="mt-1.5 text-[11px] text-white/75">{subtext}</p>
+      )}
     </div>
   );
 }

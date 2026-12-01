@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FiArrowRight, FiEye, FiEyeOff, FiLogIn } from 'react-icons/fi'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/useAuth'
+import { useAuth } from '../../features/auth/useAuth'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import SEO from '../../components/common/SEO'
 

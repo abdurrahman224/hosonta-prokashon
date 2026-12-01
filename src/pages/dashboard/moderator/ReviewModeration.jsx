@@ -12,8 +12,8 @@ import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import { PERMISSIONS } from '../../../utils/roles';
 
 const TABS = [

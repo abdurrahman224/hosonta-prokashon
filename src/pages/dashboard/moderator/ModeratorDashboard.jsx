@@ -12,9 +12,9 @@ import {
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
-import { useChat } from '../../../context/useChat';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useChat } from '../../../features/chat/useChat';
+import { useData } from '../../../features/data/useData';
 import { getStoredManuscripts } from '../../../utils/authorStorage';
 import { getTodayFollowUpStats } from '../../../utils/followUpStorage';
 import {

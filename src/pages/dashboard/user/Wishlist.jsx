@@ -3,7 +3,7 @@ import { FiBookOpen, FiHeart, FiSearch, FiX } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import BookCard from '../../../components/books/BookCard';
 import Pagination, { paginateItems } from '../../../components/common/Pagination';
-import { useWishlist } from '../../../context/useWishlist';
+import { useWishlist } from '../../../features/wishlist/useWishlist';
 import { getLocalizedValue } from '../../../utils/i18n';
 
 const itemsPerPage = 12;

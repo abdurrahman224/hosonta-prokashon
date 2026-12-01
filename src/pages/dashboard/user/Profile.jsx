@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { FiCamera, FiLock, FiTrash2, FiUser } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import { compressChatImage } from '../../../utils/liveChatStorage';
 
 const inputCls =

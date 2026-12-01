@@ -1,8 +1,8 @@
 import { FiHeart, FiShoppingCart } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
-import { useCart } from '../../context/useCart';
-import { useWishlist } from '../../context/useWishlist';
+import { useCart } from '../../features/cart/useCart';
+import { useWishlist } from '../../features/wishlist/useWishlist';
 import { motion } from 'framer-motion';
 import useFormat from '../../hooks/useFormat';
 import { getBookPath } from '../../utils/bookSlug';

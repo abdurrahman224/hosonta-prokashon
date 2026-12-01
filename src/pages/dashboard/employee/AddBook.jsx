@@ -19,7 +19,8 @@ import ReactQuill from 'react-quill-new';
 import DatePicker from 'react-datepicker';
 import 'react-quill-new/dist/quill.snow.css';
 import 'react-datepicker/dist/react-datepicker.css';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 
 const DEFAULT_CATEGORIES = [
   'Novel',
@@ -106,17 +107,27 @@ function Section({ title, children }) {
 }
 
 export default function AddBook() {
+  const { currentUser } = useAuth();
   const { addBook, updateBook, books = [], publishers = [] } = useData();
   const navigate = useNavigate();
   const { id: editBookId } = useParams();
   const [searchParams] = useSearchParams();
   const urlPublisher = searchParams.get('publisher');
 
+  const isAuthor = currentUser?.role === 'author';
+  const isPendingAuthor = isAuthor && currentUser?.status === 'pending';
+  const backRoute = isAuthor ? '/dashboard/my-books' : '/dashboard/books';
+
   const isEditMode = Boolean(editBookId);
   const existingBook = useMemo(() => {
     if (!editBookId) return null;
     return books.find(b => String(b.id) === String(editBookId)) || null;
   }, [books, editBookId]);
+
+  const isUnauthorizedAuthorEdit =
+    isAuthor &&
+    isEditMode &&
+    (!existingBook || String(existingBook.authorId) !== String(currentUser?.id));
 
   const categoryOptions = useMemo(() => {
     const set = new Set([
@@ -158,7 +169,9 @@ export default function AddBook() {
   const [subCategory, setSubCategory] = useState('');
   const [publisher, setPublisher] = useState(urlPublisher || 'হসন্ত প্রকাশন');
   const [customPublisher, setCustomPublisher] = useState('');
-  const [authorName, setAuthorName] = useState('');
+  const [authorName, setAuthorName] = useState(() =>
+    currentUser?.role === 'author' ? currentUser?.name || '' : '',
+  );
   const [translatorName, setTranslatorName] = useState('');
   const [totalPages, setTotalPages] = useState('150');
   const [coverType, setCoverType] = useState('Paperback');
@@ -310,6 +323,7 @@ export default function AddBook() {
 
   // ---------- Submit ----------
   const handleSave = async targetStatus => {
+    if (isPendingAuthor) return;
     if (targetStatus !== 'draft' && !validateForm()) {
       toast.error('Please fill in the required fields highlighted in red');
       return;
@@ -334,9 +348,11 @@ export default function AddBook() {
       const finalStatus =
         targetStatus === 'draft'
           ? 'draft'
-          : !isPreOrder && isScheduled
-            ? 'scheduled'
-            : 'published';
+          : isAuthor
+            ? 'pending'
+            : !isPreOrder && isScheduled
+              ? 'scheduled'
+              : 'published';
 
       // Quill returns "<p><br></p>" when empty
       const cleanDescription =
@@ -344,7 +360,15 @@ export default function AddBook() {
 
       const payload = {
         title: productName.trim() || 'Untitled Book',
-        author: authorName.trim() || 'Unknown Author',
+        author:
+          authorName.trim() ||
+          (isAuthor ? currentUser?.name : '') ||
+          'Unknown Author',
+        ...(existingBook?.authorId !== undefined
+          ? { authorId: existingBook.authorId }
+          : isAuthor && currentUser?.id
+            ? { authorId: currentUser.id }
+            : {}),
         translator: translatorName.trim(),
         publisher: selectedPublisher,
         category: selectedCategory,
@@ -366,22 +390,31 @@ export default function AddBook() {
         status: finalStatus,
         isPreOrder,
         releaseDate: isPreOrder ? toDateOnly(releaseDate) : null,
-        isScheduled: !isPreOrder && Boolean(isScheduled),
-        scheduledAt: !isPreOrder && isScheduled ? toLocalIso(scheduleAt) : null,
+        isScheduled: !isAuthor && !isPreOrder && Boolean(isScheduled),
+        scheduledAt:
+          !isAuthor && !isPreOrder && isScheduled
+            ? toLocalIso(scheduleAt)
+            : null,
         cover: coverImg,
         image: coverImg,
         samplePdfName: hasPdf ? samplePdfName || 'sample-preview.pdf' : null,
         samplePdfUrl: samplePdfUrl || null,
         isNew: true,
-        featured: false,
+        featured: existingBook?.featured ?? false,
       };
 
       if (isEditMode) {
         if (typeof updateBook === 'function') updateBook(editBookId, payload);
-        toast.success(`Book "${payload.title}" updated successfully!`);
+        toast.success(
+          isAuthor && finalStatus === 'pending'
+            ? `Book "${payload.title}" updated and submitted for editorial review!`
+            : `Book "${payload.title}" updated successfully!`,
+        );
       } else {
         if (typeof addBook === 'function') addBook(payload);
-        if (finalStatus === 'published' && isPreOrder) {
+        if (finalStatus === 'pending') {
+          toast.success('Book submitted for editorial review!');
+        } else if (finalStatus === 'published' && isPreOrder) {
           toast.success(
             `Pre-order opened — releases on ${formatDay(releaseDate)}!`,
           );
@@ -394,7 +427,7 @@ export default function AddBook() {
         }
       }
 
-      navigate('/dashboard/books');
+      navigate(backRoute);
     } catch (err) {
       console.error(err);
       toast.error('Failed to save book. Please try again.');
@@ -403,18 +436,38 @@ export default function AddBook() {
     }
   };
 
+  if (isUnauthorizedAuthorEdit) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-8 text-center">
+        <p className="text-sm font-semibold text-red-700">
+          This book was not found or you do not have permission to edit it.
+        </p>
+        <Link
+          to="/dashboard/my-books"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-dark border border-red-200 hover:bg-red-100/40"
+        >
+          <FiArrowLeft size={14} /> Back to My Books
+        </Link>
+      </div>
+    );
+  }
+
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const tomorrow = new Date(startOfToday.getTime() + 86400000);
   const daysLeft = Math.round((releaseDate - startOfToday) / 86400000);
 
-  const publishLabel = isEditMode
-    ? 'Update Book'
-    : isPreOrder
-      ? 'Open Pre-Order'
-      : isScheduled
-        ? 'Schedule Book'
-        : 'Publish Product';
+  const publishLabel = isAuthor
+    ? isEditMode
+      ? 'Update & Submit for Review'
+      : 'Submit for Review'
+    : isEditMode
+      ? 'Update Book'
+      : isPreOrder
+        ? 'Open Pre-Order'
+        : isScheduled
+          ? 'Schedule Book'
+          : 'Publish Product';
 
   const subCategoryHints = SUB_CATEGORY_SUGGESTIONS[category] || [];
 
@@ -447,7 +500,7 @@ export default function AddBook() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
-            to="/dashboard/books"
+            to={backRoute}
             className="sm:hidden inline-flex items-center gap-1.5 text-xs font-semibold text-dark/60 transition hover:text-dark"
           >
             <FiArrowLeft size={18} />
@@ -462,7 +515,7 @@ export default function AddBook() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isPendingAuthor}
             onClick={() => handleSave('draft')}
             className="rounded-lg border border-dark/20 bg-white px-4 py-2 text-xs font-bold text-dark transition hover:bg-cream disabled:opacity-50"
           >
@@ -470,7 +523,7 @@ export default function AddBook() {
           </button>
           <button
             type="button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isPendingAuthor}
             onClick={() => handleSave('publish')}
             className="rounded-lg bg-primary px-5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
           >
@@ -478,6 +531,12 @@ export default function AddBook() {
           </button>
         </div>
       </div>
+
+      {isPendingAuthor && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+          Your author account is pending verification. Adding or submitting books is disabled until approved.
+        </div>
+      )}
 
       {/* Tabs */}
       <div
@@ -1026,7 +1085,7 @@ export default function AddBook() {
       <div className="flex items-center justify-end gap-2 pt-1">
         <button
           type="button"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isPendingAuthor}
           onClick={() => handleSave('draft')}
           className="rounded-lg border border-dark/20 bg-white px-5 py-2 text-sm font-semibold text-dark transition hover:bg-cream disabled:opacity-50"
         >
@@ -1034,7 +1093,7 @@ export default function AddBook() {
         </button>
         <button
           type="button"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isPendingAuthor}
           onClick={() => handleSave('publish')}
           className="rounded-lg bg-primary px-6 py-2 text-sm font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
         >

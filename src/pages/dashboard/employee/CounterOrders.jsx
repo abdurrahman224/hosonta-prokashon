@@ -11,8 +11,8 @@ import {
   FiX,
 } from 'react-icons/fi';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import { formatCurrency } from '../../../utils/format';
 
 const PRESET_COMMISSIONS = [0, 20, 25, 30, 35, 40, 45];

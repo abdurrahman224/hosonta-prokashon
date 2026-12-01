@@ -19,9 +19,9 @@ import {
   FiX,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../context/useAuth';
-import { useCart } from '../../context/useCart';
-import { useWishlist } from '../../context/useWishlist';
+import { useAuth } from '../../features/auth/useAuth';
+import { useCart } from '../../features/cart/useCart';
+import { useWishlist } from '../../features/wishlist/useWishlist';
 import useFormat from '../../hooks/useFormat';
 import { getBookPath } from '../../utils/bookSlug';
 import { getBookPricing } from '../../utils/bookHelpers';

@@ -22,8 +22,8 @@ import {
   FiUserCheck,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../../context/useAuth';
-import { useData } from '../../../../context/useData';
+import { useAuth } from '../../../../features/auth/useAuth';
+import { useData } from '../../../../features/data/useData';
 import { formatCurrency } from '../../../../utils/format';
 import { FREQUENT_SHOPS, PRESET_COMMISSIONS } from './dummyData';
 import { getStoredShops } from '../../../../data/shops';

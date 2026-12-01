@@ -13,7 +13,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import { getEmployeeExpenses } from '../../../utils/costStorage';
 import {
   calculateShiftDuration,

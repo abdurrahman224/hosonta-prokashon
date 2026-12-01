@@ -17,7 +17,7 @@ import {
   LuX as XIcon,
 } from 'react-icons/lu';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import authors from '../../../data/authors';
 import seedManuscripts from '../../../data/manuscripts';
 import { PERMISSIONS } from '../../../utils/roles';

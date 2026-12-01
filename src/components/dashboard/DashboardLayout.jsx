@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiChevronDown, FiGlobe, FiLogOut, FiMenu, FiMessageCircle, FiX } from 'react-icons/fi'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/useAuth'
-import { useChat } from '../../context/useChat'
+import { useAuth } from '../../features/auth/useAuth'
+import { useChat } from '../../features/chat/useChat'
+import { useCommon } from '../../features/dashboard/common/useCommon'
 import { isManagementRole } from '../../utils/liveChatStorage'
 import LiveChatWidget from '../chat/LiveChatWidget'
 import RoleBadge from './RoleBadge'
@@ -18,12 +19,10 @@ import {
 function DashboardLayout() {
   const { currentUser, can, logout } = useAuth()
   const { totalStaffUnreadCount } = useChat()
+  const { language, setLanguage } = useCommon()
   const isStaff = isManagementRole(currentUser.role)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [openFolders, setOpenFolders] = useState({})
-  const [language, setLanguage] = useState(() =>
-    localStorage.getItem('hosonta_dashboard_language') === 'bn' ? 'bn' : 'en',
-  )
   const mainRef = useRef(null)
   const location = useLocation()
   const navigate = useNavigate()
@@ -74,7 +73,6 @@ function DashboardLayout() {
 
   const changeLanguage = nextLanguage => {
     setLanguage(nextLanguage)
-    localStorage.setItem('hosonta_dashboard_language', nextLanguage)
     document.documentElement.lang = nextLanguage === 'bn' ? 'bn' : 'en'
   }
 

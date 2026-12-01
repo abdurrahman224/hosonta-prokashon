@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../context/useAuth';
+import { useAuth } from '../../../features/auth/useAuth';
 import { addEmployeeExpense, getEmployeeExpenses } from '../../../utils/costStorage';
 import { getKpiTone } from '../../../utils/statCardTones';
 import {

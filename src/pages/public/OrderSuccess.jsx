@@ -1,6 +1,6 @@
 import { FiCheckCircle, FiHome, FiPackage } from 'react-icons/fi'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { useData } from '../../context/useData'
+import { useData } from '../../features/data/useData'
 
 function OrderSuccess() {
   const { id } = useParams()

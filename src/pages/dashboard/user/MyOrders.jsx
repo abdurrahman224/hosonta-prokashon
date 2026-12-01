@@ -10,8 +10,8 @@ import {
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../context/useAuth';
-import { useData } from '../../../context/useData';
+import { useAuth } from '../../../features/auth/useAuth';
+import { useData } from '../../../features/data/useData';
 import books from '../../../data/books';
 import { getBookPath } from '../../../utils/bookSlug';
 import { getOrderIssues, saveOrderIssue } from '../../../utils/userStorage';

@@ -6,7 +6,7 @@ import { PageTransition } from '../common/Motion'
 import SEO from '../common/SEO'
 import AddedToCartModal from '../cart/AddedToCartModal'
 import LiveChatWidget from '../chat/LiveChatWidget'
-import { useCart } from '../../context/useCart'
+import { useCart } from '../../features/cart/useCart'
 
 function MainLayout() {
   const { lastAdded, closeLastAdded } = useCart()
