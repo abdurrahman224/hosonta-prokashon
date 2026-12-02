@@ -1,8 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiArrowLeft,
-  FiCheckCircle,
-  FiClock,
   FiCopy,
   FiExternalLink,
   FiEye,
@@ -19,9 +17,9 @@ import {
   FiShoppingCart,
   FiTrendingUp,
   FiTruck,
+  FiUserPlus,
   FiUsers,
   FiX,
-  FiXCircle,
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -30,6 +28,7 @@ import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { useData } from '../../../features/data/useData';
 import { getKpiTone } from '../../../utils/statCardTones';
 import {
@@ -84,12 +83,17 @@ const formatDate = (isoString) => {
   }
 };
 
+const USER_ROLE_OPTIONS = ['USER', 'AUTHOR', 'MODERATOR', 'WORKER', 'ADMIN', 'SUPER_ADMIN'];
+const USER_STATUS_OPTIONS = ['ACTIVE', 'SUSPENDED'];
+
 const getRoleLabel = (role) => {
-  if (role === 'admin') return 'Admin';
-  if (role === 'author') return 'Author';
-  if (role === 'moderator') return 'Moderator';
-  if (role === 'employee') return 'Employee';
-  return 'Customer';
+  const upper = String(role || 'USER').toUpperCase();
+  if (upper === 'SUPER_ADMIN') return 'Super Admin';
+  if (upper === 'ADMIN') return 'Admin';
+  if (upper === 'AUTHOR') return 'Author';
+  if (upper === 'MODERATOR') return 'Moderator';
+  if (upper === 'WORKER' || upper === 'EMPLOYEE') return 'Worker';
+  return 'User';
 };
 
 const toUserRouteParam = (name = '') =>
@@ -104,24 +108,6 @@ function readWishlistIds(userId) {
   }
 }
 
-const DEFAULT_CART_SEEDS = {
-  'user-reader-1': [
-    { bookId: 2, quantity: 1 },
-    { bookId: 5, quantity: 2 },
-  ],
-  'user-reader-2': [
-    { bookId: 3, quantity: 1 },
-    { bookId: 6, quantity: 1 },
-  ],
-  'user-reader-3': [{ bookId: 1, quantity: 1 }],
-  'user-reader-4': [
-    { bookId: 4, quantity: 1 },
-    { bookId: 7, quantity: 1 },
-  ],
-  'user-reader-5': [{ bookId: 8, quantity: 2 }],
-  'user-reader-7': [{ bookId: 3, quantity: 1 }],
-};
-
 function readCartItems(user) {
   try {
     const stored = localStorage.getItem(`hosonta_cart_${user.id}`);
@@ -132,7 +118,7 @@ function readCartItems(user) {
   } catch {
     // ignore invalid cart json
   }
-  return user.cart || DEFAULT_CART_SEEDS[user.id] || [];
+  return user.cart || [];
 }
 
 // Resolves book details (cover, title, author, price) from the books dataset
@@ -806,18 +792,23 @@ function OrderDetailsInvoiceModal({ order, user, allBooks, onClose }) {
 export function UserDetailsView({
   user,
   onBack,
-  allOrders,
+  allOrders = [],
   allBooks,
   staffUsers = [],
   currentUser,
   onRefresh,
+  onStatusChange,
+  onRoleChange,
 }) {
   const [activeTab, setActiveTab] = useState('orders');
   const [selectedOrderForModal, setSelectedOrderForModal] = useState(null);
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
 
-  // Filter orders of this user
+  const isActiveStatus = String(user.status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+
+  // Prefer API-returned user.orders when present, otherwise fall back to store orders
   const userOrders = useMemo(() => {
+    if (Array.isArray(user.orders) && user.orders.length > 0) return user.orders;
     return allOrders.filter(
       (o) =>
         (o.userId && o.userId === user.id) ||
@@ -899,9 +890,9 @@ export function UserDetailsView({
               )}
               <span
                 className={`absolute bottom-0 right-0 h-4 w-4 rounded-full border-2 border-white ${
-                  user.status === 'active' ? 'bg-emerald-500' : 'bg-rose-500'
+                  isActiveStatus ? 'bg-emerald-500' : 'bg-rose-500'
                 }`}
-                title={user.status === 'active' ? 'Active' : 'Suspended'}
+                title={isActiveStatus ? 'ACTIVE' : 'SUSPENDED'}
               />
             </div>
 
@@ -912,16 +903,44 @@ export function UserDetailsView({
                 </h1>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    user.status === 'active'
+                    isActiveStatus
                       ? 'bg-emerald-50 text-emerald-700'
                       : 'bg-rose-50 text-rose-700'
                   }`}
                 >
-                  {user.status === 'active' ? 'Active Account' : 'Suspended'}
+                  {String(user.status || 'ACTIVE').toUpperCase()}
                 </span>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
                   {getRoleLabel(user.role)}
                 </span>
+                {onRoleChange && (
+                  <select
+                    value={String(user.role || 'USER').toUpperCase()}
+                    onChange={(e) => onRoleChange(user.id, e.target.value)}
+                    aria-label="Change user role"
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                  >
+                    {USER_ROLE_OPTIONS.map((roleOpt) => (
+                      <option key={roleOpt} value={roleOpt}>
+                        {roleOpt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {onStatusChange && (
+                  <select
+                    value={String(user.status || 'ACTIVE').toUpperCase()}
+                    onChange={(e) => onStatusChange(user.id, e.target.value)}
+                    aria-label="Change user status"
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                  >
+                    {USER_STATUS_OPTIONS.map((statusOpt) => (
+                      <option key={statusOpt} value={statusOpt}>
+                        {statusOpt}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 sm:text-sm">
@@ -1408,12 +1427,14 @@ export function UserDetailsView({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">City / District:</span>
-                    <span className="font-medium text-slate-900">{user.city || 'Dhaka'}</span>
+                    <span className="font-medium text-slate-900">
+                      {user.addresses?.[0]?.district || user.city || 'Not provided'}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Full Address:</span>
                     <span className="max-w-xs text-right font-medium text-slate-900">
-                      {user.address || 'Not available'}
+                      {user.addresses?.[0]?.address || user.address || 'Not available'}
                     </span>
                   </div>
                 </div>
@@ -1427,29 +1448,29 @@ export function UserDetailsView({
                   <div className="flex justify-between">
                     <span className="text-slate-500">Account Role:</span>
                     <span className="font-semibold text-slate-800">
-                      {getRoleLabel(user.role)}
+                      {getRoleLabel(user.role)} ({String(user.role || 'USER').toUpperCase()})
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Account Status:</span>
                     <span
                       className={`font-semibold ${
-                        user.status === 'active' ? 'text-emerald-600' : 'text-rose-600'
+                        isActiveStatus ? 'text-emerald-600' : 'text-rose-600'
                       }`}
                     >
-                      {user.status === 'active' ? 'Active' : 'Suspended'}
+                      {String(user.status || 'ACTIVE').toUpperCase()}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Joined Date:</span>
                     <span className="font-medium text-slate-900">
-                      {formatDate(user.joinedDate || '2024-05-15')}
+                      {formatDate(user.createdAt || user.joinedAt)}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Delivery Success Ratio:</span>
+                    <span className="text-slate-500">Delivery Rate:</span>
                     <span className="font-medium text-slate-900">
-                      {user.deliveredCount} / {user.orderCount} parcels delivered
+                      {user.deliveryRate ?? 0}%
                     </span>
                   </div>
                 </div>
@@ -1487,7 +1508,21 @@ export function UserDetailsView({
 /* ------------------------------------------------------------------ */
 
 function UsersManagement() {
-  const { currentUser, users: authUsers = [] } = useAuth();
+  const { currentUser } = useAuth();
+  const {
+    users: apiUsers = [],
+    usersSummary,
+    selectedUser,
+    usersStatus,
+    usersError,
+    loadUsers,
+    loadUsersSummary,
+    loadUserById,
+    addUser,
+    changeUserStatus,
+    changeUserRole,
+    resetSelectedUser,
+  } = useAdmin();
   const { orders = [], books = [] } = useData();
   const { userName: routeUserName, id: routeUserId } = useParams();
   const navigate = useNavigate();
@@ -1500,21 +1535,41 @@ function UsersManagement() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('orders');
 
+  // Create user modal state
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    role: 'WORKER',
+  });
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
+
   // Follow-up assignment modal & quick call modal
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [quickFollowUpUser, setQuickFollowUpUser] = useState(null);
 
+  useEffect(() => {
+    loadUsers({ page: 1, limit: 20 }).catch(() => {});
+    loadUsersSummary().catch(() => {});
+  }, [loadUsers, loadUsersSummary]);
+
   const staffUsers = useMemo(
     () =>
-      authUsers.filter((u) =>
-        ['moderator', 'employee', 'admin'].includes(u.role)
+      apiUsers.filter((u) =>
+        ['MODERATOR', 'WORKER', 'EMPLOYEE', 'ADMIN', 'SUPER_ADMIN'].includes(
+          String(u.role || '').toUpperCase()
+        )
       ),
-    [authUsers]
+    [apiUsers]
   );
 
   const moderatorUsers = useMemo(
-    () => authUsers.filter((u) => u.role === 'moderator' || u.role === 'admin'),
-    [authUsers]
+    () =>
+      apiUsers.filter((u) =>
+        ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase())
+      ),
+    [apiUsers]
   );
 
   const [followUpSettings, setFollowUpSettings] = useState(getFollowUpSettings);
@@ -1523,55 +1578,35 @@ function UsersManagement() {
     assignedModeratorId:
       getFollowUpSettings().assignedModeratorId ||
       moderatorUsers[0]?.id ||
-      'user-moderator-1',
+      '',
   }));
 
-  // Compute metrics for each user
+  // Map real API users with follow-up & local cart/wishlist metadata
   const processedUsers = useMemo(() => {
     void refreshTick;
     const assignments = getFollowUpAssignments();
     const allLogs = getFollowUpLogs();
 
-    return authUsers.map((user) => {
-      // Find orders matching this user
-      const userOrders = orders.filter(
-        (o) =>
-          (o.userId && o.userId === user.id) ||
-          (o.phone && user.phone && o.phone === user.phone) ||
-          (o.customerName && user.name && o.customerName === user.name)
-      );
-
-      const orderCount = userOrders.length;
-      const totalSpent = userOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-      const deliveredCount = userOrders.filter((o) => o.status === 'delivered').length;
-
-      // Delivery rate %
-      const deliveryRate =
-        orderCount > 0
-          ? Math.round((deliveredCount / orderCount) * 100)
-          : user.deliveryRate ?? 100;
-
-      // Wishlist items
+    return apiUsers.map((user) => {
+      const orderCount = Number(user.orderCount ?? 0);
+      const totalSpent = Number(user.totalSpent ?? 0);
+      const deliveryRate = Number(user.deliveryRate ?? 0);
       const localWishlist = readWishlistIds(user.id);
-      const wishlistIds = localWishlist.length > 0 ? localWishlist : user.wishlist || [];
-      const wishlistCount = wishlistIds.length;
-
-      // Cart items
+      const wishlistCount = Number(user.wishlistCount ?? localWishlist.length ?? 0);
       const cartItems = readCartItems(user);
       const cartCount = cartItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
-
-      // Follow-up assignment & logs
       const followUpAssignment = assignments[user.id] || null;
       const followUpLogs = allLogs.filter((l) => String(l.userId) === String(user.id));
 
       return {
         ...user,
-        phone: toEnDigits(user.phone || '01712-345678'),
+        avatar: user.avatarUrl || '',
+        phone: toEnDigits(user.phone || ''),
         orderCount,
         totalSpent,
-        deliveredCount,
+        deliveredCount: Math.round((orderCount * deliveryRate) / 100),
         deliveryRate,
-        wishlistIds,
+        wishlistIds: localWishlist,
         wishlistCount,
         cartItems,
         cartCount,
@@ -1579,15 +1614,15 @@ function UsersManagement() {
         followUpLogs,
       };
     });
-  }, [authUsers, orders, refreshTick]);
+  }, [apiUsers, refreshTick]);
 
   const todayStats = useMemo(() => {
     void refreshTick;
     return getTodayFollowUpStats(followUpSettings.assignedModeratorId);
   }, [followUpSettings.assignedModeratorId, refreshTick]);
 
-  // Active view: match by route user name (with fallback to selectedUserId or legacy ID)
-  const activeUser = useMemo(() => {
+  // Active view: match by route param or selectedUserId, merged with fresh GET /users/:id details
+  const matchedListUser = useMemo(() => {
     const rawParam = routeUserName ?? routeUserId;
     if (!rawParam) {
       return selectedUserId
@@ -1618,15 +1653,36 @@ function UsersManagement() {
     );
   }, [routeUserName, routeUserId, selectedUserId, processedUsers]);
 
+  useEffect(() => {
+    if (matchedListUser?.id) {
+      loadUserById(matchedListUser.id).catch(() => {});
+    }
+  }, [loadUserById, matchedListUser?.id]);
+
+  const activeUser = useMemo(() => {
+    if (!matchedListUser) return null;
+    if (selectedUser && String(selectedUser.id) === String(matchedListUser.id)) {
+      return {
+        ...matchedListUser,
+        ...selectedUser,
+        avatar: selectedUser.avatarUrl || matchedListUser.avatar || '',
+        phone: toEnDigits(selectedUser.phone || matchedListUser.phone || ''),
+      };
+    }
+    return matchedListUser;
+  }, [matchedListUser, selectedUser]);
+
   // Filtered & sorted list
   const visibleUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return processedUsers
       .filter((user) => {
+        const upperRole = String(user.role || 'USER').toUpperCase();
+        const upperStatus = String(user.status || 'ACTIVE').toUpperCase();
         if (statusFilter !== 'all') {
-          if (statusFilter === 'active' && user.status !== 'active') return false;
-          if (statusFilter === 'user' && user.role !== 'user') return false;
-          if (statusFilter === 'author' && user.role !== 'author') return false;
+          if (statusFilter === 'ACTIVE' && upperStatus !== 'ACTIVE') return false;
+          if (statusFilter === 'USER' && upperRole !== 'USER') return false;
+          if (statusFilter === 'AUTHOR' && upperRole !== 'AUTHOR') return false;
         }
         if (!q) return true;
         return [user.name, user.email, user.phone]
@@ -1642,16 +1698,54 @@ function UsersManagement() {
       });
   }, [processedUsers, search, statusFilter, sortBy]);
 
-  // Overall summary metrics
-  const totalUsersCount = processedUsers.length;
-  const totalOrdersCount = processedUsers.reduce((s, u) => s + u.orderCount, 0);
-  const totalSpentAll = processedUsers.reduce((s, u) => s + u.totalSpent, 0);
-  const avgDeliveryRate =
-    totalUsersCount > 0
-      ? Math.round(
-          processedUsers.reduce((s, u) => s + u.deliveryRate, 0) / totalUsersCount
-        )
-      : 100;
+  // Overall summary metrics from GET /users/summary
+  const totalUsersCount = Number(usersSummary?.totalUsers ?? processedUsers.length);
+  const totalOrdersCount = Number(
+    usersSummary?.totalOrders ?? processedUsers.reduce((s, u) => s + u.orderCount, 0)
+  );
+  const totalSpentAll = Number(
+    usersSummary?.totalSales ?? processedUsers.reduce((s, u) => s + u.totalSpent, 0)
+  );
+  const avgDeliveryRate = Number(usersSummary?.avgDeliveryRate ?? 0);
+
+  const handleStatusChange = async (userId, nextStatus) => {
+    try {
+      await changeUserStatus(userId, nextStatus);
+      toast.success(`User status updated to ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update status.');
+    }
+  };
+
+  const handleRoleChange = async (userId, nextRole) => {
+    try {
+      await changeUserRole(userId, nextRole);
+      toast.success(`User role updated to ${nextRole}.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update role.');
+    }
+  };
+
+  const handleCreateUserSubmit = async (e) => {
+    e.preventDefault();
+    if (!createForm.name.trim() || !createForm.email.trim() || !createForm.phone.trim()) {
+      toast.error('Please enter name, email, and phone number.');
+      return;
+    }
+    setIsCreatingUser(true);
+    try {
+      await addUser(createForm);
+      toast.success('User created successfully.');
+      setCreateModalOpen(false);
+      setCreateForm({ name: '', email: '', phone: '', role: 'WORKER' });
+      loadUsers({ page: 1, limit: 20 }).catch(() => {});
+      loadUsersSummary().catch(() => {});
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create user.');
+    } finally {
+      setIsCreatingUser(false);
+    }
+  };
 
   // Handle open user details using user's name in route
   const handleSelectUser = (user) => {
@@ -1662,6 +1756,7 @@ function UsersManagement() {
   // Handle back to list
   const handleBackToList = () => {
     setSelectedUserId(null);
+    resetSelectedUser();
     navigate('/dashboard/all-users/users');
   };
 
@@ -1676,6 +1771,8 @@ function UsersManagement() {
         staffUsers={staffUsers}
         currentUser={currentUser}
         onRefresh={triggerRefresh}
+        onStatusChange={handleStatusChange}
+        onRoleChange={handleRoleChange}
       />
     );
   }
@@ -1739,6 +1836,14 @@ function UsersManagement() {
             </span>
             <button
               type="button"
+              onClick={() => setCreateModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-dark hover:bg-slate-50"
+            >
+              <FiUserPlus size={14} />
+              <span>Add User</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setPlanForm({
                   dailyTarget: String(followUpSettings.dailyTarget || 10),
@@ -1755,6 +1860,22 @@ function UsersManagement() {
           </div>
         }
       />
+
+      {usersError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <span>{usersError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              loadUsers({ page: 1, limit: 20 }).catch(() => {});
+              loadUsersSummary().catch(() => {});
+            }}
+            className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* 4 Summary Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1822,9 +1943,9 @@ function UsersManagement() {
             <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
               {[
                 ['all', 'All Users'],
-                ['user', 'Customers'],
-                ['author', 'Authors'],
-                ['active', 'Active'],
+                ['USER', 'Customers'],
+                ['AUTHOR', 'Authors'],
+                ['ACTIVE', 'Active'],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -1904,9 +2025,20 @@ function UsersManagement() {
                         <p className="truncate text-sm font-bold text-slate-900 group-hover:text-primary-hover transition-colors">
                           {user.name}
                         </p>
-                        <span className="inline-block rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-600">
-                          {getRoleLabel(user.role)}
-                        </span>
+                        <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
+                          <select
+                            value={String(user.role || 'USER').toUpperCase()}
+                            onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                            aria-label={`Change role for ${user.name}`}
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 outline-none focus:border-primary"
+                          >
+                            {USER_ROLE_OPTIONS.map((roleOpt) => (
+                              <option key={roleOpt} value={roleOpt}>
+                                {roleOpt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -1996,21 +2128,26 @@ function UsersManagement() {
                   </td>
 
                   {/* Status */}
-                  <td className="whitespace-nowrap px-5 py-3.5 text-center">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        user.status === 'active'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-700'
+                  <td
+                    onClick={(e) => e.stopPropagation()}
+                    className="whitespace-nowrap px-5 py-3.5 text-center"
+                  >
+                    <select
+                      value={String(user.status || 'ACTIVE').toUpperCase()}
+                      onChange={(e) => handleStatusChange(user.id, e.target.value)}
+                      aria-label={`Change status for ${user.name}`}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold outline-none cursor-pointer ${
+                        String(user.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-rose-200 bg-rose-50 text-rose-700'
                       }`}
                     >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          user.status === 'active' ? 'bg-emerald-500' : 'bg-rose-500'
-                        }`}
-                      />
-                      {user.status === 'active' ? 'Active' : 'Suspended'}
-                    </span>
+                      {USER_STATUS_OPTIONS.map((statusOpt) => (
+                        <option key={statusOpt} value={statusOpt}>
+                          {statusOpt}
+                        </option>
+                      ))}
+                    </select>
                   </td>
 
                   {/* Action */}
@@ -2050,7 +2187,9 @@ function UsersManagement() {
           {visibleUsers.length === 0 && (
             <div className="py-14 text-center">
               <FiUsers className="mx-auto text-4xl text-slate-300" />
-              <p className="mt-2 text-sm font-semibold text-slate-700">No users found</p>
+              <p className="mt-2 text-sm font-semibold text-slate-700">
+                {usersStatus === 'loading' ? 'Loading users...' : 'No users found'}
+              </p>
               <p className="text-xs text-slate-400">Try searching with another name or phone number.</p>
             </div>
           )}
@@ -2066,6 +2205,96 @@ function UsersManagement() {
           </span>
         </div>
       </section>
+
+      {/* Add User Modal (POST /users) */}
+      {createModalOpen && (
+        <div
+          onClick={() => setCreateModalOpen(false)}
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl bg-white p-5 sm:p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Add New User</h3>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(false)}
+                aria-label="Close"
+                className="p-1 text-slate-400 hover:text-dark"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUserSubmit} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Sample Name"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="example@email.com"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Phone *</label>
+                <input
+                  type="tel"
+                  required
+                  value={createForm.phone}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="01XXXXXXXXX"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-700">Role *</label>
+                <select
+                  value={createForm.role}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, role: e.target.value }))}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
+                >
+                  {USER_ROLE_OPTIONS.map((roleOpt) => (
+                    <option key={roleOpt} value={roleOpt}>
+                      {roleOpt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="rounded-lg border border-slate-200 px-4 py-2 font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingUser}
+                  className="rounded-lg bg-primary px-4 py-2 font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
+                >
+                  {isCreatingUser ? 'Creating...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Daily Follow-Up Plan & Moderator Assignment Modal */}
       {planModalOpen && (

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FiTrendingDown, FiTrendingUp } from 'react-icons/fi';
 import { Navigate } from 'react-router-dom';
 import {
@@ -18,119 +18,29 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
+import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { getKpiTone } from '../../../utils/statCardTones';
 import AuthorDashboard from '../author/AuthorDashboard';
 import EmployeeDashboard from '../employee/EmployeeDashboard';
 import ModeratorDashboard from '../moderator/ModeratorDashboard';
 
-/* ---------- Date helpers ---------- */
-
-const pad = n => String(n).padStart(2, '0');
-
-const toDateString = date =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-
-const toMonthString = date =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
-
-const now = new Date();
-const TODAY = toDateString(now);
-const THIS_MONTH = toMonthString(now);
-const LAST_MONTH = toMonthString(
-  new Date(now.getFullYear(), now.getMonth() - 1, 1),
-);
-
-/* ---------- Demo data generators ---------- */
-
-const BOOK_NAMES = [
-  'The Alchemist',
-  'Atomic Habits',
-  'Deep Work',
-  'Psychology of Money',
-  'Sapiens',
+const MONTH_SHORT_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
-const MONTHLY_LEDGER_2026 = [
-  { month: 'Jan', revenue: 640000, expense: 390000 },
-  { month: 'Feb', revenue: 590000, expense: 375000 },
-  { month: 'Mar', revenue: 720000, expense: 410000 },
-  { month: 'Apr', revenue: 815000, expense: 445000 },
-  { month: 'May', revenue: 760000, expense: 430000 },
-  { month: 'Jun', revenue: 890000, expense: 465000 },
-  { month: 'Jul', revenue: 845000, expense: 455000 },
-  { month: 'Aug', revenue: 970000, expense: 495000 },
-  { month: 'Sep', revenue: 1090000, expense: 530000 },
-  { month: 'Oct', revenue: 1015000, expense: 515000 },
-  { month: 'Nov', revenue: 1185000, expense: 560000 },
-  { month: 'Dec', revenue: 1248000, expense: 585000 },
-];
-
-const MONTHLY_LEDGER_2025 = [
-  { month: 'Jan', revenue: 480000, expense: 310000 },
-  { month: 'Feb', revenue: 515000, expense: 325000 },
-  { month: 'Mar', revenue: 495000, expense: 320000 },
-  { month: 'Apr', revenue: 565000, expense: 345000 },
-  { month: 'May', revenue: 610000, expense: 365000 },
-  { month: 'Jun', revenue: 585000, expense: 358000 },
-  { month: 'Jul', revenue: 645000, expense: 380000 },
-  { month: 'Aug', revenue: 710000, expense: 405000 },
-  { month: 'Sep', revenue: 690000, expense: 395000 },
-  { month: 'Oct', revenue: 755000, expense: 425000 },
-  { month: 'Nov', revenue: 810000, expense: 445000 },
-  { month: 'Dec', revenue: 865000, expense: 465000 },
-];
-
-function buildMonthlySeries(year) {
-  const base = year === '2025' ? MONTHLY_LEDGER_2025 : MONTHLY_LEDGER_2026;
-  const baselinePrev = year === '2025' ? 460000 : 865000;
-
-  return base.map((item, idx) => {
-    const prevRevenue = idx === 0 ? baselinePrev : base[idx - 1].revenue;
-    const growthPct = Number(
-      (((item.revenue - prevRevenue) / prevRevenue) * 100).toFixed(1),
-    );
-    return {
-      month: item.month,
-      revenue: item.revenue,
-      expense: item.expense,
-      profit: item.revenue - item.expense,
-      currentSales: item.revenue,
-      previousSales: prevRevenue,
-      growthPct,
-    };
-  });
-}
-
-function seededNumber(seed, index, max) {
-  let hash = 0;
-  const text = `${seed}-${index}`;
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 100000;
-  }
-  return (hash % max) + 1;
-}
-
-function getBestSellersByDate(date) {
-  return BOOK_NAMES.map((name, i) => ({
-    name,
-    value: seededNumber(date, i, 60),
-  })).sort((a, b) => b.value - a.value);
-}
-
-function getBestSellersByMonth(month) {
-  return BOOK_NAMES.map((name, i) => ({
-    name,
-    value: seededNumber(month, i, 500),
-  })).sort((a, b) => b.value - a.value);
-}
-
-function getProfitByMonth(month) {
-  return ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map((name, i) => ({
-    name,
-    value: seededNumber(month, i, 40000) + 20000,
-  }));
-}
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(String);
 
 const formatTaka = value => `৳${Number(value || 0).toLocaleString('en-IN')}`;
 const formatK = value => {
@@ -140,18 +50,15 @@ const formatK = value => {
   return String(value);
 };
 
-const monthLabel = month => {
-  const [year, m] = month.split('-').map(Number);
-  return new Date(year, m - 1, 1).toLocaleString('en-US', {
-    month: 'long',
-    year: 'numeric',
-  });
-};
-
-const previousMonth = month => {
-  const [year, m] = month.split('-').map(Number);
-  return toMonthString(new Date(year, m - 2, 1));
-};
+function normalizeBestSellers(list = []) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map(item => ({
+      name: item?.title || item?.bookTitle || item?.name || 'Untitled',
+      value: Number(item?.sold ?? item?.units ?? item?.quantity ?? item?.count ?? item?.value ?? 0),
+    }))
+    .filter(item => item.value >= 0);
+}
 
 /* ---------- Clean Minimalist Palette ---------- */
 
@@ -186,53 +93,109 @@ function Dashboard() {
 /* ---------- Admin Dashboard Content ---------- */
 
 function DashboardContent() {
-  const { books, orders } = useData();
+  const { overview, overviewStatus, overviewError, loadOverview } = useAdmin();
+  const [ledgerYear, setLedgerYear] = useState(String(CURRENT_YEAR));
 
-  const [ledgerYear, setLedgerYear] = useState('2026');
-  const [bestDate, setBestDate] = useState(TODAY);
-  const [bestMonth, setBestMonth] = useState(THIS_MONTH);
-  const [profitMonth, setProfitMonth] = useState(LAST_MONTH);
+  useEffect(() => {
+    loadOverview(ledgerYear).catch(() => {});
+  }, [ledgerYear, loadOverview]);
 
-  const monthlySeries = useMemo(
-    () => buildMonthlySeries(ledgerYear),
-    [ledgerYear],
-  );
-  const latestMonth = monthlySeries[monthlySeries.length - 1];
+  const totals = overview?.totals || {};
+  const isLoading = overviewStatus === 'loading' && !overview;
+
+  const monthlySeries = useMemo(() => {
+    const months = overview?.monthlyTrends?.months;
+    if (!Array.isArray(months) || months.length === 0) {
+      return MONTH_SHORT_NAMES.map(name => ({
+        month: name,
+        revenue: 0,
+        expense: 0,
+        profit: 0,
+        currentSales: 0,
+        previousSales: 0,
+        growthPct: 0,
+      }));
+    }
+
+    return months.map((item, idx) => {
+      const revenue = Number(item.revenue || 0);
+      const expense = Number(item.expense || 0);
+      const previousSales = Number(item.previousYearRevenue || 0);
+      const growthPct = Number(item.revenueChangePercent || 0);
+      return {
+        month: MONTH_SHORT_NAMES[(Number(item.month) || idx + 1) - 1] || `M${idx + 1}`,
+        revenue,
+        expense,
+        profit: revenue - expense,
+        currentSales: revenue,
+        previousSales,
+        growthPct,
+      };
+    });
+  }, [overview]);
+
+  const currentCalendarMonthIdx = new Date().getMonth();
+  const latestMonth =
+    monthlySeries[currentCalendarMonthIdx] || monthlySeries[monthlySeries.length - 1];
   const latestGrowth = latestMonth?.growthPct ?? 0;
 
-  const dailyBest = useMemo(() => getBestSellersByDate(bestDate), [bestDate]);
+  const dailyBest = useMemo(
+    () => normalizeBestSellers(overview?.bestSellingToday),
+    [overview?.bestSellingToday],
+  );
   const monthlyBest = useMemo(
-    () => getBestSellersByMonth(bestMonth),
-    [bestMonth],
+    () => normalizeBestSellers(overview?.bestSellingMonth),
+    [overview?.bestSellingMonth],
   );
-  const profitData = useMemo(
-    () => getProfitByMonth(profitMonth),
-    [profitMonth],
-  );
-  const profitTotal = profitData.reduce((sum, item) => sum + item.value, 0);
-  const prevProfitTotal = useMemo(
-    () =>
-      getProfitByMonth(previousMonth(profitMonth)).reduce(
-        (sum, item) => sum + item.value,
-        0,
-      ),
-    [profitMonth],
-  );
-  const profitChange = prevProfitTotal
-    ? ((profitTotal - prevProfitTotal) / prevProfitTotal) * 100
-    : 0;
+
+  const profitOverview = overview?.profitOverview || {};
+  const profitData = useMemo(() => {
+    const weekly = Array.isArray(profitOverview.weekly) ? profitOverview.weekly : [];
+    if (weekly.length === 0) {
+      return [1, 2, 3, 4].map(week => ({ name: `Week ${week}`, value: 0 }));
+    }
+    return weekly.map(item => ({
+      name: `Week ${item.week}`,
+      value: Number(item.profit || 0),
+    }));
+  }, [profitOverview.weekly]);
+
+  const profitTotal = Number(profitOverview.monthProfit || 0);
+  const profitChange = Number(profitOverview.changePercentVsPreviousMonth || 0);
+  const bestWeek = {
+    name: `Week ${profitOverview.bestWeek?.week || 1}`,
+    value: Number(profitOverview.bestWeek?.profit || 0),
+  };
+  const weeklyAverage = Number(profitOverview.weeklyAverage || 0);
+  const lowestWeek = {
+    name: `Week ${profitOverview.lowestWeek?.week || 1}`,
+    value: Number(profitOverview.lowestWeek?.profit || 0),
+  };
 
   const stats = [
-    { title: 'Total Books', value: books?.length ?? 0 },
-    { title: 'Total Users', value: '2,845' },
-    { title: 'Total Sales', value: orders?.length ?? 0 },
-    { title: 'Total Revenue', value: formatTaka(1248000) },
-    { title: "This Month's Expense", value: formatTaka(585000) },
-    { title: 'Total Authors', value: 48 },
+    { title: 'Total Books', value: Number(totals.books ?? 0).toLocaleString('en-US') },
+    { title: 'Total Users', value: Number(totals.users ?? 0).toLocaleString('en-US') },
+    { title: 'Total Sales', value: Number(totals.sales ?? 0).toLocaleString('en-US') },
+    { title: 'Total Revenue', value: formatTaka(totals.revenue ?? 0) },
+    { title: "This Month's Expense", value: formatTaka(totals.thisMonthExpense ?? 0) },
+    { title: 'Total Authors', value: Number(totals.authors ?? 0).toLocaleString('en-US') },
   ];
 
   return (
     <div className="space-y-4">
+      {overviewError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <span>{overviewError}</span>
+          <button
+            type="button"
+            onClick={() => loadOverview(ledgerYear).catch(() => {})}
+            className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {stats.map((stat, idx) => {
@@ -246,7 +209,7 @@ function DashboardContent() {
                 {stat.title}
               </p>
               <p className={`mt-1 truncate font-heading text-lg font-bold sm:text-xl ${tone.value}`}>
-                {stat.value}
+                {isLoading ? '...' : stat.value}
               </p>
             </div>
           );
@@ -256,7 +219,7 @@ function DashboardContent() {
       {/* 1. Monthly Revenue & Expense */}
       <ChartCard
         title="Monthly Revenue & Expense"
-        subtitle="Revenue vs. expense by month"
+        subtitle={`Revenue vs. expense by month (${overview?.monthlyTrends?.year || ledgerYear})`}
         filter={
           <div className="flex items-center gap-3">
             <div className="hidden items-center gap-3 text-xs text-slate-500 sm:flex">
@@ -275,8 +238,11 @@ function DashboardContent() {
               aria-label="Select year"
               className={filterClass}
             >
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
+              {YEAR_OPTIONS.map(y => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
             </select>
           </div>
         }
@@ -327,8 +293,8 @@ function DashboardContent() {
       {/* 2. Two Comparison Charts: Up & Down */}
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
-          title="Sales vs. Previous Month"
-          subtitle="Current month vs. prior month trend"
+          title="Revenue vs. Previous Year"
+          subtitle="Current year vs. prior year monthly comparison"
           filter={
             latestMonth && (
               <span
@@ -389,8 +355,8 @@ function DashboardContent() {
         </ChartCard>
 
         <ChartCard
-          title="Monthly Growth & Loss (%)"
-          subtitle="Percentage change from previous month"
+          title="Monthly Revenue Change (%)"
+          subtitle="Percentage change from previous year"
         >
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -435,65 +401,23 @@ function DashboardContent() {
 
       {/* 3. Best Selling Books */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard
-          title={
-            bestDate === TODAY
-              ? "Today's Best Selling Books"
-              : 'Best Selling Books'
-          }
-          subtitle="Copies sold"
-          filter={
-            <input
-              type="date"
-              value={bestDate}
-              max={TODAY}
-              onChange={e => e.target.value && setBestDate(e.target.value)}
-              className={filterClass}
-              aria-label="Select date"
-            />
-          }
-        >
-          <RankedBarChart data={dailyBest} />
+        <ChartCard title="Today's Best Selling Books" subtitle="Copies sold">
+          <RankedBarChart data={dailyBest} emptyLabel="No sales recorded today." />
         </ChartCard>
 
-        <ChartCard
-          title={
-            bestMonth === THIS_MONTH
-              ? "This Month's Best Selling Books"
-              : 'Monthly Best Selling Books'
-          }
-          subtitle="Copies sold"
-          filter={
-            <input
-              type="month"
-              value={bestMonth}
-              max={THIS_MONTH}
-              onChange={e => e.target.value && setBestMonth(e.target.value)}
-              className={filterClass}
-              aria-label="Select month"
-            />
-          }
-        >
-          <RankedBarChart data={monthlyBest} />
+        <ChartCard title="This Month's Best Selling Books" subtitle="Copies sold">
+          <RankedBarChart data={monthlyBest} emptyLabel="No sales recorded this month." />
         </ChartCard>
       </div>
 
       {/* 4. Profit Overview */}
       <ProfitCard
-        month={profitMonth}
         data={profitData}
         total={profitTotal}
         change={profitChange}
-        filter={
-          <input
-            type="month"
-            value={profitMonth}
-            max={THIS_MONTH}
-            onChange={e => e.target.value && setProfitMonth(e.target.value)}
-            className={filterClass}
-            aria-label="Select month"
-          />
-        }
+        best={bestWeek}
+        average={weeklyAverage}
+        lowest={lowestWeek}
       />
     </div>
   );
@@ -521,14 +445,8 @@ function ChartCard({ title, subtitle, filter, children }) {
   );
 }
 
-function ProfitCard({ month, data, total, change, filter }) {
+function ProfitCard({ data, total, change, best, average, lowest }) {
   const isUp = change >= 0;
-  const values = data.map(item => item.value);
-  const best = data.reduce((a, b) => (b.value > a.value ? b : a));
-  const lowest = data.reduce((a, b) => (b.value < a.value ? b : a));
-  const average = Math.round(
-    values.reduce((sum, v) => sum + v, 0) / values.length,
-  );
 
   const summary = [
     { label: 'Best week', value: formatTaka(best.value), note: best.name },
@@ -544,9 +462,7 @@ function ProfitCard({ month, data, total, change, filter }) {
     <section className="min-w-0 rounded-lg border border-slate-200/80 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-slate-500">
-            Profit overview · {monthLabel(month)}
-          </p>
+          <p className="text-xs text-slate-500">Profit overview · This month</p>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <p className="font-heading text-2xl font-bold text-dark sm:text-3xl">
               {formatTaka(total)}
@@ -562,7 +478,6 @@ function ProfitCard({ month, data, total, change, filter }) {
           </div>
           <p className="mt-0.5 text-xs text-slate-500">vs previous month</p>
         </div>
-        {filter}
       </div>
 
       <div className="mt-4">
@@ -613,10 +528,10 @@ function ComparisonTooltip({ active, payload, label }) {
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
       <p className="font-semibold text-dark">{label}</p>
       <p className="mt-1 text-slate-600">
-        This Month: <span className="font-semibold text-dark">{formatTaka(row.currentSales)}</span>
+        Current Year: <span className="font-semibold text-dark">{formatTaka(row.currentSales)}</span>
       </p>
       <p className="text-slate-600">
-        Previous: <span className="font-medium text-dark">{formatTaka(row.previousSales)}</span>
+        Previous Year: <span className="font-medium text-dark">{formatTaka(row.previousSales)}</span>
       </p>
       <p className={`mt-1 font-semibold ${isUp ? 'text-emerald-700' : 'text-red-600'}`}>
         {isUp ? '+' : ''}
@@ -659,7 +574,15 @@ function ChartTooltip({ active, payload, label, money }) {
 
 /* ---------- Ranked Horizontal Bar Chart ---------- */
 
-function RankedBarChart({ data }) {
+function RankedBarChart({ data, emptyLabel = 'No sales recorded yet.' }) {
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500">
+        {emptyLabel}
+      </div>
+    );
+  }
+
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">

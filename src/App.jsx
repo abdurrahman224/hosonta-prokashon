@@ -7,7 +7,12 @@ import AppRoutes from './routes/AppRoutes'
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
       <MotionConfig reducedMotion="user">
         <ScrollToTop />
         <RouteProgress />

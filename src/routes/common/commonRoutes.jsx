@@ -20,6 +20,9 @@ const OrderSuccess = lazy(() => import('../../pages/public/OrderSuccess'))
 const Checkout = lazy(() => import('../../pages/public/Checkout'))
 const Login = lazy(() => import('../../pages/auth/Login'))
 const Register = lazy(() => import('../../pages/auth/Register'))
+const ForgotPassword = lazy(() => import('../../pages/auth/ForgotPassword'))
+const VerifyEmail = lazy(() => import('../../pages/auth/VerifyEmail'))
+const ResetPassword = lazy(() => import('../../pages/auth/ResetPassword'))
 const Unauthorized = lazy(() => import('../../pages/public/Unauthorized'))
 const NotFound = lazy(() => import('../../pages/public/NotFound'))
 const Dashboard = lazy(() => import('../../pages/dashboard/common/Dashboard'))
@@ -58,6 +61,11 @@ export const publicRoutes = (
     />
     <Route path="/login" element={<Login />} />
     <Route path="/register" element={<Register />} />
+    <Route path="/forgot-password" element={<ForgotPassword />} />
+    <Route path="/verify-email" element={<VerifyEmail />} />
+    <Route path="/auth/verify-email" element={<VerifyEmail />} />
+    <Route path="/reset-password" element={<ResetPassword />} />
+    <Route path="/auth/reset-password" element={<ResetPassword />} />
     <Route path="/unauthorized" element={<Unauthorized />} />
   </Route>
 )

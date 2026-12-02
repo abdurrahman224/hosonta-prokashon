@@ -1,4 +1,5 @@
 import { addStoredShop, getStoredShops, updateStoredShop } from '../../../data/shops'
+import { apiRequest } from '../../../services/apiClient'
 import {
   addAuthorCommission,
   addBookCost,
@@ -18,7 +19,6 @@ import {
   getAllPaymentRequests,
   updatePaymentRequestStatus,
 } from '../../../utils/paymentStorage'
-// Future REST replacement: import { apiRequest } from '../../../services/apiClient'
 
 const DUE_PAYMENTS_KEY = 'hosonta_wholesale_due_payments_v1'
 
@@ -32,6 +32,51 @@ function readDuePayments() {
 }
 
 export const adminApi = {
+  // Dashboard Overview API
+  getDashboardOverview: (year = new Date().getFullYear()) =>
+    apiRequest(`/dashboard?year=${encodeURIComponent(year)}`, { method: 'GET' }),
+
+  // Authors API
+  getAuthors: ({ page = 1, limit = 20 } = {}) =>
+    apiRequest(`/authors?page=${page}&limit=${limit}`, { method: 'GET' }),
+  getAuthorsSummary: () =>
+    apiRequest('/authors/summary', { method: 'GET' }),
+  getAuthorById: (id) =>
+    apiRequest(`/authors/${encodeURIComponent(id)}`, { method: 'GET' }),
+  updateAuthorStatus: ({ id, status }) =>
+    apiRequest(`/authors/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: { status: String(status || '').toUpperCase() },
+    }),
+
+  // Users API
+  getUsers: ({ page = 1, limit = 20 } = {}) =>
+    apiRequest(`/users?page=${page}&limit=${limit}`, { method: 'GET' }),
+  getUsersSummary: () =>
+    apiRequest('/users/summary', { method: 'GET' }),
+  getUserById: (id) =>
+    apiRequest(`/users/${encodeURIComponent(id)}`, { method: 'GET' }),
+  createUser: ({ name, email, phone, role = 'WORKER' }) =>
+    apiRequest('/users', {
+      method: 'POST',
+      body: {
+        name: String(name || '').trim(),
+        email: String(email || '').trim().toLowerCase(),
+        phone: String(phone || '').trim(),
+        role: String(role || 'WORKER').toUpperCase(),
+      },
+    }),
+  updateUserStatus: ({ id, status }) =>
+    apiRequest(`/users/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: { status: String(status || '').toUpperCase() },
+    }),
+  updateUserRole: ({ id, role }) =>
+    apiRequest(`/users/${encodeURIComponent(id)}/role`, {
+      method: 'PATCH',
+      body: { role: String(role || '').toUpperCase() },
+    }),
+
   // Shops & Wholesale
   getShops: () => getStoredShops(),
   createShop: (shopInput) => addStoredShop(shopInput),

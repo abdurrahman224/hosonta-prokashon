@@ -1,5 +1,5 @@
 import { createSlice } from '@reduxjs/toolkit'
-import { getStoredSession, loginSuccess, logoutSuccess } from '../auth/authSlice'
+import { getStoredSession, loginSuccess, loginUserThunk, logoutSuccess } from '../auth/authSlice'
 
 function wishlistKey(userId) {
   return `hosonta_wishlist_${userId}`
@@ -38,12 +38,17 @@ const wishlistSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    const applyLoginWishlist = (state, user) => {
+      const userId = user?.id ?? null
+      state.userId = userId
+      state.items = userId ? readWishlist(userId) : []
+    }
+
     builder
-      .addCase(loginSuccess, (state, action) => {
-        const userId = action.payload?.id ?? null
-        state.userId = userId
-        state.items = userId ? readWishlist(userId) : []
-      })
+      .addCase(loginSuccess, (state, action) => applyLoginWishlist(state, action.payload))
+      .addCase(loginUserThunk.fulfilled, (state, action) =>
+        applyLoginWishlist(state, action.payload?.user),
+      )
       .addCase(logoutSuccess, (state) => {
         state.userId = null
         state.items = []

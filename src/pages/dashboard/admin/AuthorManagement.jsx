@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiArrowLeft,
@@ -16,12 +16,13 @@ import {
   FiUsers,
   FiX,
 } from 'react-icons/fi';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
-import authors from '../../../data/authors';
+import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
+import { useModerator } from '../../../features/dashboard/moderator/useModerator';
 import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
 import {
   addDirectAuthorPayment,
@@ -29,10 +30,6 @@ import {
   updatePaymentRequestStatus,
 } from '../../../utils/paymentStorage';
 import { PERMISSIONS } from '../../../utils/roles';
-import {
-  getAuthorApplications,
-  saveAuthorApplications,
-} from '../../../utils/userStorage';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 function toNumber(value) {
@@ -118,11 +115,42 @@ function CopyableAccountNumber({ account, className = '' }) {
 }
 
 export default function AuthorManagement() {
-  const { currentUser, approveAuthorApplication, can } = useAuth();
+  const { can } = useAuth();
+  const {
+    authors: apiAuthors,
+    authorsSummary,
+    selectedAuthor,
+    authorsStatus,
+    authorsError,
+    loadAuthors,
+    loadAuthorsSummary,
+    loadAuthorById,
+    changeAuthorStatus,
+  } = useAdmin();
+  const {
+    authorApplications: applications,
+    applicationsStatus,
+    loadAuthorApplications,
+    reviewApplication,
+  } = useModerator();
   const [searchParams, setSearchParams] = useSearchParams();
   const { id: routeAuthorId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    if (can(PERMISSIONS.AUTHORS_READ)) {
+      loadAuthors({ page: 1, limit: 20 }).catch(() => {});
+      loadAuthorsSummary().catch(() => {});
+    }
+    loadAuthorApplications({ page: 1, limit: 20 }).catch(() => {});
+  }, [can, loadAuthorApplications, loadAuthors, loadAuthorsSummary]);
+
+  useEffect(() => {
+    if (routeAuthorId && can(PERMISSIONS.AUTHORS_READ)) {
+      loadAuthorById(routeAuthorId).catch(() => {});
+    }
+  }, [can, loadAuthorById, routeAuthorId]);
 
   const isAllUsersRoute = location.pathname.startsWith('/dashboard/all-users/authors');
   const getAuthorUrl = authorId =>
@@ -143,49 +171,71 @@ export default function AuthorManagement() {
   };
 
   // -------------------------------------------------------------
-  // 1. DATA: Verified Authors
+  // 1. DATA: Verified Authors (API)
   // -------------------------------------------------------------
   const visibleAuthors = useMemo(
-    () => (can(PERMISSIONS.AUTHORS_READ) ? authors : []),
-    [can],
+    () => (can(PERMISSIONS.AUTHORS_READ) ? apiAuthors : []),
+    [apiAuthors, can],
   );
 
+  const handleAuthorStatusChange = async (authorId, nextStatus) => {
+    try {
+      await changeAuthorStatus(authorId, nextStatus);
+      toast.success(`Author status updated to ${nextStatus}.`);
+      loadAuthorsSummary().catch(() => {});
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update author status.');
+    }
+  };
+
   // -------------------------------------------------------------
-  // 2. DATA: Author Applications
+  // 2. DATA: Author Applications (API)
   // -------------------------------------------------------------
-  const [applications, setApplications] = useState(getAuthorApplications);
   const [rejectingApp, setRejectingApp] = useState(null);
   const [appFeedback, setAppFeedback] = useState('');
+  const [reviewingAppId, setReviewingAppId] = useState(null);
 
-  const decideApplication = (application, decision) => {
+  const normalizedApplications = useMemo(
+    () =>
+      applications.map(item => ({
+        ...item,
+        displayName: item.fullName || item.applicant?.name || 'Applicant',
+        displayEmail: item.email || item.applicant?.email || '',
+        displayUserId: item.applicant?.id || item.userId || item.id,
+        displayIdentity: item.introduction || item.shortBio || item.primaryGenre || 'N/A',
+        displaySample: item.writingSample || item.motivation || 'No sample provided',
+      })),
+    [applications],
+  );
+
+  const decideApplication = async (application, status) => {
     if (!can(PERMISSIONS.AUTHOR_APPLICATIONS_REVIEW)) {
       toast.error('Permission denied to review applications.');
       return;
     }
-    if (decision === 'approve') {
-      const result = approveAuthorApplication(application.userId);
-      if (!result.success) return toast.error(result.message);
+    setReviewingAppId(application.id);
+    try {
+      await reviewApplication({
+        id: application.id,
+        status,
+        reviewNote: status === 'REJECTED' ? appFeedback.trim() : 'Approved by Admin',
+      });
+      setRejectingApp(null);
+      setAppFeedback('');
+      loadAuthorsSummary().catch(() => {});
+      if (status === 'APPROVED') {
+        loadAuthors({ page: 1, limit: 20 }).catch(() => {});
+      }
+      toast.success(
+        status === 'APPROVED'
+          ? 'Author application approved successfully.'
+          : 'Author application rejected.',
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Failed to review application.');
+    } finally {
+      setReviewingAppId(null);
     }
-    const next = applications.map(item =>
-      item.id === application.id
-        ? {
-            ...item,
-            status: decision === 'approve' ? 'approved' : 'rejected',
-            feedback: appFeedback,
-            reviewedBy: currentUser?.id,
-            reviewedAt: new Date().toISOString(),
-          }
-        : item,
-    );
-    saveAuthorApplications(next);
-    setApplications(next);
-    setRejectingApp(null);
-    setAppFeedback('');
-    toast.success(
-      decision === 'approve'
-        ? 'Author application approved successfully.'
-        : 'Author application rejected.',
-    );
   };
 
   // -------------------------------------------------------------
@@ -302,78 +352,55 @@ export default function AuthorManagement() {
     toast.success('Book royalty rate updated successfully.');
   };
 
-  // Authors with dynamic Royalty Earnings & Payable Dues (Total Due)
+  // Authors with real API Royalty Earnings & Payable Dues
   const authorsWithStats = useMemo(() => {
     return visibleAuthors.map(author => {
-      // 1. Calculate royalty earned from their published books
-      const matchingBooks = authorCommissions.filter(
-        b =>
-          String(b.authorId) === String(author.id) ||
-          b.author?.trim().toLowerCase() === author.name?.trim().toLowerCase(),
-      );
-      const computedEarned = matchingBooks.reduce(
-        (sum, b) => sum + (b.authorCommission || 0),
-        0,
-      );
-      // Realistic fallback based on author ID if no books mapped in seed
-      const defaultEarned =
-        Number(author.id) * 14800 + 12500 || 28000;
-      const totalEarned = computedEarned > 0 ? computedEarned : defaultEarned;
-
-      // 2. Calculate paid amount and pending requests
-      const authorPayouts = payoutRequests.filter(
-        r =>
-          String(r.userId) === String(author.id) ||
-          r.authorName?.trim().toLowerCase() === author.name?.trim().toLowerCase(),
-      );
-      const paidAmount = authorPayouts
-        .filter(
-          r =>
-            r.status?.toLowerCase() === 'completed' ||
-            r.status?.toLowerCase() === 'paid',
-        )
-        .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-
-      const pendingAmount = authorPayouts
-        .filter(r => r.status?.toLowerCase() === 'pending')
-        .reduce((sum, r) => sum + Number(r.amount || 0), 0);
-
-      // 3. Total Due (মোট পাওনা)
-      const totalDue = Math.max(totalEarned - paidAmount, 0);
-      const totalBooks =
-        matchingBooks.length > 0 ? matchingBooks.length : (author.booksCount || 2);
+      const royalty = author.royalty || {};
+      const totalEarned = Number(royalty.earned || 0);
+      const paidAmount = Number(royalty.paid || 0);
+      const totalDue = Number(royalty.due || 0);
+      const pendingAmount = Number(royalty.pendingWithdraw || 0);
 
       return {
         ...author,
-        booksCount: totalBooks,
+        photo: author.avatarUrl || '',
+        booksCount: Number(author.publishedBooksCount ?? 0),
         totalEarned,
         paidAmount,
         pendingAmount,
         totalDue,
       };
     });
-  }, [visibleAuthors, authorCommissions, payoutRequests]);
+  }, [visibleAuthors]);
 
-  // Current author if visiting /dashboard/authors/:id
+  // Current author if visiting /dashboard/authors/:id (uses fresh GET /authors/:id response when available)
   const currentAuthor = useMemo(() => {
     if (!routeAuthorId) return null;
-    return authorsWithStats.find(a => String(a.id) === String(routeAuthorId)) || null;
-  }, [routeAuthorId, authorsWithStats]);
+    const raw =
+      selectedAuthor && String(selectedAuthor.id) === String(routeAuthorId)
+        ? selectedAuthor
+        : authorsWithStats.find(a => String(a.id) === String(routeAuthorId));
+    if (!raw) return null;
+    const royalty = raw.royalty || {};
+    return {
+      ...raw,
+      photo: raw.avatarUrl || raw.photo || '',
+      booksCount: Number(raw.publishedBooksCount ?? raw.booksCount ?? 0),
+      totalEarned: Number(royalty.earned ?? raw.totalEarned ?? 0),
+      paidAmount: Number(royalty.paid ?? raw.paidAmount ?? 0),
+      totalDue: Number(royalty.due ?? raw.totalDue ?? 0),
+      pendingAmount: Number(royalty.pendingWithdraw ?? raw.pendingAmount ?? 0),
+    };
+  }, [authorsWithStats, routeAuthorId, selectedAuthor]);
 
   // Selected author's books list
   const authorBooksList = useMemo(() => {
     if (!currentAuthor) return [];
-    const list = authorCommissions.filter(
+    return authorCommissions.filter(
       b =>
         String(b.authorId) === String(currentAuthor.id) ||
         b.author?.trim().toLowerCase() === currentAuthor.name?.trim().toLowerCase(),
     );
-    if (list.length === 0) {
-      return authorCommissions.filter(
-        b => String(b.authorId) === String(currentAuthor.id),
-      );
-    }
-    return list;
   }, [currentAuthor, authorCommissions]);
 
   // Selected author's payout and payment history
@@ -388,7 +415,7 @@ export default function AuthorManagement() {
 
   // Overall KPI counts
   const pendingAppsCount = useMemo(
-    () => applications.filter(a => a.status === 'pending').length,
+    () => applications.filter(a => String(a.status || '').toUpperCase() === 'PENDING').length,
     [applications],
   );
 
@@ -1232,26 +1259,40 @@ export default function AuthorManagement() {
           <button
             type="button"
             onClick={() => navigate(backUrl)}
-            className="inline-flex items-center gap-2 px-4 py-1 text-xs font-semibold text-slate-700  transition shadow-2xs"
+            className="inline-flex items-center gap-2 px-4 py-1 text-xs font-semibold text-slate-700 transition shadow-2xs"
           >
             <FiArrowLeft size={16} />
           </button>
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-            ● Verified
-          </span>
+          <div className="flex items-center gap-2">
+            <StatusBadge status={currentAuthor.status} />
+            <select
+              value={String(currentAuthor.status || 'APPROVED').toUpperCase()}
+              onChange={e => handleAuthorStatusChange(currentAuthor.id, e.target.value)}
+              aria-label="Update author status"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+            >
+              <option value="APPROVED">APPROVED</option>
+              <option value="PENDING">PENDING</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="SUSPENDED">SUSPENDED</option>
+            </select>
+          </div>
         </div>
 
         {/* Author Profile Banner Card */}
         <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <img
-              src={
-                currentAuthor.photo ||
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60'
-              }
-              alt={currentAuthor.name}
-              className="h-20 w-20 rounded-2xl object-cover shadow-xs border border-slate-200 shrink-0"
-            />
+            {currentAuthor.photo ? (
+              <img
+                src={currentAuthor.photo}
+                alt={currentAuthor.name}
+                className="h-20 w-20 rounded-2xl object-cover shadow-xs border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-900 text-2xl font-bold text-primary">
+                {String(currentAuthor.name || 'A').charAt(0).toUpperCase()}
+              </div>
+            )}
             <div className="space-y-1.5 flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-heading text-xl font-semibold text-slate-900">
@@ -1746,6 +1787,21 @@ export default function AuthorManagement() {
       />
 
       {/* Top KPI Summary Cards */}
+      {authorsError && (
+        <div className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <span>{authorsError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              loadAuthors({ page: 1, limit: 20 }).catch(() => {});
+              loadAuthorsSummary().catch(() => {});
+            }}
+            className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2.5">
         <div
           onClick={() => handleTabChange('directory')}
@@ -1760,7 +1816,7 @@ export default function AuthorManagement() {
             <FiUsers size={14} className={`${getKpiTone(0).iconPlain} shrink-0`} />
           </div>
           <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(0).value}`}>
-            {visibleAuthors.length}
+            {authorsSummary?.totalRegisteredAuthors ?? visibleAuthors.length}
           </span>
         </div>
 
@@ -1772,12 +1828,12 @@ export default function AuthorManagement() {
         >
           <div className="flex items-center justify-between gap-1.5">
             <span className={`text-xs font-medium truncate ${getKpiTone(1).label}`}>
-              Applications
+              Pending Applications
             </span>
             <FiFileText size={14} className={`${getKpiTone(1).iconPlain} shrink-0`} />
           </div>
           <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(1).value}`}>
-            {pendingAppsCount}
+            {authorsSummary?.pendingApplications ?? pendingAppsCount}
           </span>
         </div>
 
@@ -1795,7 +1851,7 @@ export default function AuthorManagement() {
               <FiClock size={14} className={`${getKpiTone(2).iconPlain} shrink-0`} />
             </div>
             <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(2).value}`}>
-              {formatTaka(payoutStats.pendingTotal)}
+              {authorsSummary?.pendingPayoutRequests ?? pendingPayoutsCount}
             </span>
           </div>
         )}
@@ -1812,7 +1868,7 @@ export default function AuthorManagement() {
               <FiCheckCircle size={14} className={`${getKpiTone(3).iconPlain} shrink-0`} />
             </div>
             <span className={`mt-1 block font-heading text-lg font-bold ${getKpiTone(3).value}`}>
-              {formatTaka(payoutStats.paidTotal)}
+              {formatTaka(authorsSummary?.totalSettledRoyalties ?? payoutStats.paidTotal)}
             </span>
           </div>
         )}
@@ -1911,19 +1967,21 @@ export default function AuthorManagement() {
                 width: '240px',
                 render: author => (
                   <div className="flex items-center gap-3">
-                    <img
-                      src={
-                        author.photo ||
-                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60'
-                      }
-                      alt={author.name}
-                      className="h-10 w-10 shrink-0 rounded-full object-cover border border-slate-200"
-                    />
+                    {author.photo ? (
+                      <img
+                        src={author.photo}
+                        alt={author.name}
+                        className="h-10 w-10 shrink-0 rounded-full object-cover border border-slate-200"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-900 text-xs font-bold text-primary">
+                        {String(author.name || 'A').charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <div>
                       <span className="font-semibold text-slate-900 block text-xs">
                         {author.name}
                       </span>
-                     
                     </div>
                   </div>
                 ),
@@ -1962,11 +2020,27 @@ export default function AuthorManagement() {
               {
                 key: 'status',
                 header: 'Status',
-                width: '120px',
-                render: () => <StatusBadge status="approved" />,
+                width: '160px',
+                render: author => (
+                  <div onClick={e => e.stopPropagation()}>
+                    <select
+                      value={String(author.status || 'APPROVED').toUpperCase()}
+                      onChange={e => handleAuthorStatusChange(author.id, e.target.value)}
+                      aria-label={`Change status for ${author.name}`}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                    >
+                      <option value="APPROVED">APPROVED</option>
+                      <option value="PENDING">PENDING</option>
+                      <option value="REJECTED">REJECTED</option>
+                      <option value="SUSPENDED">SUSPENDED</option>
+                    </select>
+                  </div>
+                ),
               },
             ]}
-            emptyMessage="No authors found."
+            emptyMessage={
+              authorsStatus === 'loading' ? 'Loading authors...' : 'No authors found.'
+            }
           />
         </section>
       )}
@@ -1979,60 +2053,60 @@ export default function AuthorManagement() {
           <DataTable
             title="Author Applications Queue"
             subtitle="লেখক হওয়ার জন্য পাঠকদের জমাকৃত আবেদনসমূহ পর্যালোচনা ও সিদ্ধান্ত গ্রহণ"
-            data={applications}
-            searchKeys={['name', 'identity', 'sample', 'motivation']}
-            searchPlaceholder="Search applicant, identity or sample..."
+            data={normalizedApplications}
+            searchKeys={['displayName', 'displayEmail', 'displayIdentity', 'displaySample']}
+            searchPlaceholder="Search applicant, email or sample..."
             filters={[
               {
                 key: 'status',
                 label: 'All Statuses',
                 options: [
-                  { value: 'pending', label: 'Pending' },
-                  { value: 'approved', label: 'Approved' },
-                  { value: 'rejected', label: 'Rejected' },
+                  { value: 'PENDING', label: 'Pending' },
+                  { value: 'APPROVED', label: 'Approved' },
+                  { value: 'REJECTED', label: 'Rejected' },
                 ],
               },
             ]}
             columns={[
               {
-                key: 'name',
+                key: 'displayName',
                 header: 'Applicant',
                 sortable: true,
                 render: item => (
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {item.name}
+                      {item.displayName}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      User ID: #{item.userId}
+                      {item.displayEmail || `User ID: #${item.displayUserId}`}
                     </span>
                   </div>
                 ),
               },
               {
-                key: 'identity',
-                header: 'Identity / Occupation',
+                key: 'displayIdentity',
+                header: 'Introduction / Bio',
                 render: item => (
-                  <span className="text-xs text-slate-700">
-                    {item.identity || 'N/A'}
+                  <span className="text-xs text-slate-700 line-clamp-2 max-w-xs">
+                    {item.displayIdentity}
                   </span>
                 ),
               },
               {
-                key: 'sample',
-                header: 'Sample Work / Intro',
+                key: 'displaySample',
+                header: 'Sample Work / Motivation',
                 render: item => (
                   <span className="line-clamp-2 max-w-sm text-xs text-slate-600">
-                    {item.sample || item.motivation || 'No sample provided'}
+                    {item.displaySample}
                   </span>
                 ),
               },
               {
-                key: 'submittedAt',
+                key: 'createdAt',
                 header: 'Submission Date',
                 render: item => (
                   <span className="text-xs text-slate-500">
-                    {item.submittedAt ? formatDate(item.submittedAt) : 'Recent'}
+                    {item.createdAt ? formatDate(item.createdAt) : 'Recent'}
                   </span>
                 ),
               },
@@ -2043,11 +2117,12 @@ export default function AuthorManagement() {
               },
             ]}
             rowActions={application =>
-              application.status === 'pending'
+              String(application.status || '').toUpperCase() === 'PENDING' &&
+              reviewingAppId !== application.id
                 ? [
                     {
                       label: 'Approve',
-                      onClick: () => decideApplication(application, 'approve'),
+                      onClick: () => decideApplication(application, 'APPROVED'),
                     },
                     {
                       label: 'Reject',
@@ -2057,7 +2132,11 @@ export default function AuthorManagement() {
                   ]
                 : []
             }
-            emptyMessage="No author applications found."
+            emptyMessage={
+              applicationsStatus === 'loading'
+                ? 'Loading author applications...'
+                : 'No author applications found.'
+            }
           />
         </section>
       )}
@@ -2416,7 +2495,7 @@ export default function AuthorManagement() {
                   Reason for Rejection
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Applicant: <strong>{rejectingApp.name}</strong>
+                  Applicant: <strong>{rejectingApp.displayName}</strong>
                 </p>
               </div>
               <button
@@ -2453,12 +2532,13 @@ export default function AuthorManagement() {
               </button>
               <button
                 type="button"
+                disabled={reviewingAppId === rejectingApp.id}
                 onClick={() =>
                   appFeedback.trim()
-                    ? decideApplication(rejectingApp, 'reject')
+                    ? decideApplication(rejectingApp, 'REJECTED')
                     : toast.error('Please specify a rejection reason.')
                 }
-                className="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs sm:w-auto sm:py-2"
+                className="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs sm:w-auto sm:py-2 disabled:opacity-60"
               >
                 Reject Application
               </button>

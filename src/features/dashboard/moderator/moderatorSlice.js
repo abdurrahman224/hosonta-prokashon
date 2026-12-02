@@ -1,6 +1,44 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { moderatorApi } from './moderatorApi'
 
+export const fetchAuthorApplications = createAsyncThunk(
+  'moderatorDashboard/fetchAuthorApplications',
+  async ({ page = 1, limit = 20 } = {}, { rejectWithValue }) => {
+    try {
+      const response = await moderatorApi.getAuthorApplications({ page, limit })
+      return {
+        items: Array.isArray(response?.data) ? response.data : [],
+        meta: response?.meta || null,
+      }
+    } catch (error) {
+      return rejectWithValue(error.message || 'Failed to load author applications.')
+    }
+  },
+)
+
+export const reviewAuthorApplication = createAsyncThunk(
+  'moderatorDashboard/reviewAuthorApplication',
+  async ({ id, status, reviewNote = '' }, { rejectWithValue }) => {
+    try {
+      const upperStatus = String(status || '').toUpperCase()
+      const response = await moderatorApi.reviewAuthorApplication({
+        id,
+        status: upperStatus,
+        reviewNote,
+      })
+      return {
+        id,
+        status: response?.data?.status || upperStatus,
+        reviewNote: response?.data?.reviewNote ?? reviewNote,
+        reviewedAt: response?.data?.reviewedAt || new Date().toISOString(),
+        application: response?.data || null,
+      }
+    } catch (error) {
+      return rejectWithValue(error.message || 'Failed to review application.')
+    }
+  },
+)
+
 export const fetchModeratorDashboardData = createAsyncThunk(
   'moderatorDashboard/fetchData',
   async () => moderatorApi.getSnapshot(),
@@ -8,6 +46,10 @@ export const fetchModeratorDashboardData = createAsyncThunk(
 
 function getInitialModeratorState() {
   return {
+    authorApplications: [],
+    authorApplicationsMeta: null,
+    applicationsStatus: 'idle',
+    applicationsError: null,
     ...moderatorApi.getSnapshot(),
     status: 'idle',
     error: null,
@@ -18,9 +60,6 @@ const moderatorSlice = createSlice({
   name: 'moderatorDashboard',
   initialState: getInitialModeratorState,
   reducers: {
-    authorApplicationsUpdated(state, action) {
-      state.authorApplications = moderatorApi.saveApplications(action.payload)
-    },
     magazinesUpdated(state, action) {
       state.magazines = moderatorApi.saveMagazines(action.payload)
     },
@@ -54,6 +93,27 @@ const moderatorSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(fetchAuthorApplications.pending, (state) => {
+        state.applicationsStatus = 'loading'
+        state.applicationsError = null
+      })
+      .addCase(fetchAuthorApplications.fulfilled, (state, action) => {
+        state.applicationsStatus = 'succeeded'
+        state.authorApplications = action.payload.items
+        state.authorApplicationsMeta = action.payload.meta
+      })
+      .addCase(fetchAuthorApplications.rejected, (state, action) => {
+        state.applicationsStatus = 'failed'
+        state.applicationsError = action.payload || action.error.message
+      })
+      .addCase(reviewAuthorApplication.fulfilled, (state, action) => {
+        const { id, status, reviewNote, reviewedAt, application } = action.payload
+        state.authorApplications = state.authorApplications.map((item) =>
+          String(item.id) === String(id)
+            ? { ...item, ...(application || {}), status, reviewNote, reviewedAt }
+            : item,
+        )
+      })
       .addCase(fetchModeratorDashboardData.pending, (state) => {
         state.status = 'loading'
         state.error = null
@@ -70,7 +130,6 @@ const moderatorSlice = createSlice({
 })
 
 export const {
-  authorApplicationsUpdated,
   magazinesUpdated,
   moderationMessagesUpdated,
   moderationActivityAdded,

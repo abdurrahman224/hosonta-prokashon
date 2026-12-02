@@ -1,14 +1,15 @@
 import { useCallback, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
-  authorApplicationsUpdated,
   dailyFollowUpBatchAssigned,
+  fetchAuthorApplications,
   fetchModeratorDashboardData,
   followUpLogCreated,
   followUpSettingsSaved,
   magazinesUpdated,
   moderationActivityAdded,
   moderationMessagesUpdated,
+  reviewAuthorApplication,
   selectModeratorDashboard,
   userFollowUpAssigned,
 } from './moderatorSlice'
@@ -17,13 +18,19 @@ export function useModerator() {
   const dispatch = useDispatch()
   const moderatorState = useSelector(selectModeratorDashboard)
 
-  const refreshModeratorData = useCallback(
-    () => dispatch(fetchModeratorDashboardData()),
+  const loadAuthorApplications = useCallback(
+    (params) => dispatch(fetchAuthorApplications(params)).unwrap(),
     [dispatch],
   )
 
-  const updateApplications = useCallback(
-    (nextApplications) => dispatch(authorApplicationsUpdated(nextApplications)),
+  const reviewApplication = useCallback(
+    ({ id, status, reviewNote = '' }) =>
+      dispatch(reviewAuthorApplication({ id, status, reviewNote })).unwrap(),
+    [dispatch],
+  )
+
+  const refreshModeratorData = useCallback(
+    () => dispatch(fetchModeratorDashboardData()),
     [dispatch],
   )
 
@@ -65,8 +72,9 @@ export function useModerator() {
   return useMemo(
     () => ({
       ...moderatorState,
+      loadAuthorApplications,
+      reviewApplication,
       refreshModeratorData,
-      updateApplications,
       updateMagazines,
       updateMessages,
       recordActivity,
@@ -79,11 +87,12 @@ export function useModerator() {
       assignDailyBatch,
       assignFollowUp,
       createFollowUpLog,
+      loadAuthorApplications,
       moderatorState,
       recordActivity,
       refreshModeratorData,
+      reviewApplication,
       saveFollowUpConfig,
-      updateApplications,
       updateMagazines,
       updateMessages,
     ],

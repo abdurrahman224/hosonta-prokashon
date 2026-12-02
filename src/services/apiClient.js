@@ -1,23 +1,75 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'https://book-backend-sable.vercel.app/api/v1'
+
+export const ACCESS_TOKEN_KEY = 'hosonta_access_token'
+export const REFRESH_TOKEN_KEY = 'hosonta_refresh_token'
+
+export function getAccessToken() {
+  try {
+    return localStorage.getItem(ACCESS_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveAuthTokens({ accessToken, refreshToken }) {
+  try {
+    if (accessToken) localStorage.setItem(ACCESS_TOKEN_KEY, accessToken)
+    if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function clearAuthTokens() {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY)
+    localStorage.removeItem(REFRESH_TOKEN_KEY)
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function extractErrorMessage(payload, status) {
+  if (payload && typeof payload === 'object') {
+    if (Array.isArray(payload.message) && payload.message.length > 0) {
+      return [...new Set(payload.message.map(String))].join(' • ')
+    }
+    if (typeof payload.message === 'string' && payload.message.trim()) {
+      return payload.message
+    }
+    if (typeof payload.error === 'string' && payload.error.trim()) {
+      return payload.error
+    }
+  }
+  if (status === 401) return 'ইমেইল/ফোন নম্বর বা পাসওয়ার্ড সঠিক নয়, অথবা ইমেইল ভেরিফাই করা হয়নি।'
+  if (status === 409) return 'এই ইমেইল অথবা ফোন নম্বর দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে।'
+  if (status >= 500) return 'সার্ভারে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
+  return `Request failed (${status})`
+}
 
 export async function apiRequest(endpoint, options = {}) {
-  const { headers = {}, body, ...rest } = options
+  const { headers = {}, body, auth = true, ...rest } = options
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+  const token = auth ? getAccessToken() : ''
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,
     headers: {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
     body: body && !isFormData && typeof body !== 'string' ? JSON.stringify(body) : body,
   })
 
-  if (!response.ok) {
-    const errorPayload = await response.json().catch(() => ({}))
-    throw new Error(errorPayload.message || `Request failed (${response.status})`)
+  if (response.status === 204) return null
+
+  const payload = await response.json().catch(() => null)
+
+  if (!response.ok || (payload && payload.success === false)) {
+    throw new Error(extractErrorMessage(payload, response.status))
   }
 
-  if (response.status === 204) return null
-  return response.json()
+  return payload
 }

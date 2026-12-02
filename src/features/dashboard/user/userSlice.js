@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { getStoredSession, loginSuccess, logoutSuccess } from '../../auth/authSlice'
+import { getStoredSession, loginSuccess, loginUserThunk, logoutSuccess } from '../../auth/authSlice'
 import { userApi } from './userApi'
 
 export const fetchUserDashboardData = createAsyncThunk(
@@ -41,6 +41,9 @@ const userSlice = createSlice({
     builder
       .addCase(loginSuccess, (state, action) => {
         Object.assign(state, userApi.getSnapshot(action.payload?.id))
+      })
+      .addCase(loginUserThunk.fulfilled, (state, action) => {
+        Object.assign(state, userApi.getSnapshot(action.payload?.user?.id))
       })
       .addCase(logoutSuccess, (state) => {
         Object.assign(state, userApi.getSnapshot(null))

@@ -1,17 +1,22 @@
 import { useCallback, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { hasPermission, PERMISSIONS } from '../../utils/roles'
-import { recordEmployeeWebsiteVisit } from '../../utils/employeeStorage'
 import {
+  clearAuthError,
   createSessionUser,
-  loginSuccess,
+  forgotPasswordThunk,
+  loginUserThunk,
   logoutSuccess,
   profileUpdated,
+  registerUserThunk,
+  resetPasswordThunk,
+  selectAuthError,
+  selectAuthStatus,
   selectCurrentUser,
   selectIsAuthenticated,
   selectUsers,
-  userRegistered,
   usersUpdated,
+  verifyEmailThunk,
 } from './authSlice'
 
 export function useAuth() {
@@ -19,37 +24,19 @@ export function useAuth() {
   const users = useSelector(selectUsers)
   const currentUser = useSelector(selectCurrentUser)
   const isAuthenticated = useSelector(selectIsAuthenticated)
+  const authStatus = useSelector(selectAuthStatus)
+  const authError = useSelector(selectAuthError)
 
   const login = useCallback(
-    (email, password) => {
-      const user = users.find(
-        (item) => item.email.toLowerCase() === email.trim().toLowerCase(),
-      )
-
-      if (!user || user.password !== password) {
-        return { success: false, message: 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।' }
+    async (identifier, password) => {
+      try {
+        const result = await dispatch(loginUserThunk({ identifier, password })).unwrap()
+        return { success: true, user: result.user, message: result.message }
+      } catch (message) {
+        return { success: false, message: String(message || 'লগইন ব্যর্থ হয়েছে।') }
       }
-      if (user.status === 'pending') {
-        return {
-          success: false,
-          message: 'আপনার অ্যাকাউন্ট অনুমোদনের অপেক্ষায় আছে।',
-        }
-      }
-      if (user.status === 'suspended') {
-        return {
-          success: false,
-          message: 'আপনার অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে।',
-        }
-      }
-
-      const sessionUser = createSessionUser(user)
-      dispatch(loginSuccess(sessionUser))
-      if (sessionUser.role === 'employee') {
-        recordEmployeeWebsiteVisit(sessionUser.id, 'Website Login')
-      }
-      return { success: true, user: sessionUser }
     },
-    [dispatch, users],
+    [dispatch],
   )
 
   const logout = useCallback(() => {
@@ -57,49 +44,58 @@ export function useAuth() {
   }, [dispatch])
 
   const register = useCallback(
-    ({ name, email, password, wantsToBeAuthor = false }) => {
-      const normalizedEmail = email.trim().toLowerCase()
-      if (users.some((user) => user.email.toLowerCase() === normalizedEmail)) {
-        return { success: false, message: 'এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট আছে।' }
+    async ({ name, email, phone, password, language = 'bn' }) => {
+      try {
+        const result = await dispatch(
+          registerUserThunk({ name, email, phone, password, language }),
+        ).unwrap()
+        return { success: true, user: result.user, message: result.message }
+      } catch (message) {
+        return { success: false, message: String(message || 'রেজিস্ট্রেশন ব্যর্থ হয়েছে।') }
       }
-
-      const newUser = {
-        id: `user-${Date.now()}`,
-        name: name.trim(),
-        email: normalizedEmail,
-        password,
-        role: wantsToBeAuthor ? 'author' : 'user',
-        status: wantsToBeAuthor ? 'pending' : 'active',
-        avatar: `https://i.pravatar.cc/100?u=${encodeURIComponent(normalizedEmail)}`,
-      }
-
-      dispatch(userRegistered(newUser))
-
-      if (wantsToBeAuthor) {
-        const applicationKey = 'hosonta_author_applications'
-        const existingApplications = JSON.parse(localStorage.getItem(applicationKey) || '[]')
-        localStorage.setItem(
-          applicationKey,
-          JSON.stringify([
-            ...existingApplications,
-            {
-              id: `author-application-${Date.now()}`,
-              userId: newUser.id,
-              name: newUser.name,
-              identity: 'রেজিস্ট্রেশনের সময় লেখক হওয়ার আবেদন',
-              sample: '',
-              motivation: '',
-              status: 'pending',
-              feedback: '',
-              submittedAt: new Date().toISOString(),
-            },
-          ]),
-        )
-      }
-      return { success: true, user: createSessionUser(newUser) }
     },
-    [dispatch, users],
+    [dispatch],
   )
+
+  const forgotPassword = useCallback(
+    async (email) => {
+      try {
+        const result = await dispatch(forgotPasswordThunk({ email })).unwrap()
+        return { success: true, message: result.message }
+      } catch (message) {
+        return { success: false, message: String(message || 'অনুরোধ ব্যর্থ হয়েছে।') }
+      }
+    },
+    [dispatch],
+  )
+
+  const verifyEmail = useCallback(
+    async (token) => {
+      try {
+        const result = await dispatch(verifyEmailThunk(token)).unwrap()
+        return { success: true, data: result.data, message: result.message }
+      } catch (message) {
+        return { success: false, message: String(message || 'ভেরিফিকেশন ব্যর্থ হয়েছে।') }
+      }
+    },
+    [dispatch],
+  )
+
+  const resetPassword = useCallback(
+    async ({ token, newPassword }) => {
+      try {
+        const result = await dispatch(resetPasswordThunk({ token, newPassword })).unwrap()
+        return { success: true, message: result.message }
+      } catch (message) {
+        return { success: false, message: String(message || 'পাসওয়ার্ড রিসেট ব্যর্থ হয়েছে।') }
+      }
+    },
+    [dispatch],
+  )
+
+  const resetError = useCallback(() => {
+    dispatch(clearAuthError())
+  }, [dispatch])
 
   const updateUserRole = useCallback(
     (userId, role) => {
@@ -176,7 +172,7 @@ export function useAuth() {
         user.id === currentUser.id ? { ...user, ...updates } : user,
       )
       const nextUser = nextUsers.find((user) => user.id === currentUser.id)
-      const sessionUser = createSessionUser(nextUser)
+      const sessionUser = nextUser ? createSessionUser(nextUser) : createSessionUser({ ...currentUser, ...updates })
       dispatch(profileUpdated({ nextUsers, sessionUser }))
       return { success: true, user: sessionUser }
     },
@@ -213,9 +209,15 @@ export function useAuth() {
     () => ({
       currentUser,
       isAuthenticated,
+      authStatus,
+      authError,
       login,
       logout,
       register,
+      forgotPassword,
+      verifyEmail,
+      resetPassword,
+      resetError,
       updateProfile,
       changePassword,
       users,
@@ -228,19 +230,25 @@ export function useAuth() {
     }),
     [
       approveAuthorApplication,
+      authError,
+      authStatus,
       can,
       changePassword,
       createEmployeeUser,
       currentUser,
+      forgotPassword,
       hasRole,
       isAuthenticated,
       login,
       logout,
       register,
+      resetError,
+      resetPassword,
       updateProfile,
       updateUserRole,
       updateUserStatus,
       users,
+      verifyEmail,
     ],
   )
 }

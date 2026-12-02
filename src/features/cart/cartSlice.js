@@ -1,6 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit'
 import { getStoredBooks } from '../../utils/authorStorage'
-import { getStoredSession, loginSuccess, logoutSuccess } from '../auth/authSlice'
+import { getStoredSession, loginSuccess, loginUserThunk, logoutSuccess } from '../auth/authSlice'
 
 const GUEST_CART_KEY = 'hosonta_cart_guest'
 
@@ -89,17 +89,22 @@ const cartSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    const applyLoginCart = (state, user) => {
+      const nextKey = getCartKey(user?.id)
+      const savedCart = readCart(nextKey)
+      const guestCart = readCart(GUEST_CART_KEY)
+      const merged = mergeCart(savedCart, guestCart, getStoredBooks())
+      state.key = nextKey
+      state.items = merged
+      saveCart(nextKey, merged)
+      localStorage.removeItem(GUEST_CART_KEY)
+    }
+
     builder
-      .addCase(loginSuccess, (state, action) => {
-        const nextKey = getCartKey(action.payload?.id)
-        const savedCart = readCart(nextKey)
-        const guestCart = readCart(GUEST_CART_KEY)
-        const merged = mergeCart(savedCart, guestCart, getStoredBooks())
-        state.key = nextKey
-        state.items = merged
-        saveCart(nextKey, merged)
-        localStorage.removeItem(GUEST_CART_KEY)
-      })
+      .addCase(loginSuccess, (state, action) => applyLoginCart(state, action.payload))
+      .addCase(loginUserThunk.fulfilled, (state, action) =>
+        applyLoginCart(state, action.payload?.user),
+      )
       .addCase(logoutSuccess, (state) => {
         state.key = GUEST_CART_KEY
         state.items = readCart(GUEST_CART_KEY)

@@ -1,62 +1,59 @@
 import { useState } from 'react'
+import toast from 'react-hot-toast'
+import { FaFacebook } from 'react-icons/fa'
+import { FcGoogle } from 'react-icons/fc'
 import { FiArrowRight, FiEye, FiEyeOff, FiLogIn } from 'react-icons/fi'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../features/auth/useAuth'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import SEO from '../../components/common/SEO'
-
-const demoAccounts = [
-  { role: 'admin', email: 'admin@hosontoprokashon.com', password: 'admin123' },
-  { role: 'moderator', email: 'moderator@hosontoprokashon.com', password: 'moderator123' },
-  { role: 'author', email: 'author@hosontoprokashon.com', password: 'author123' },
-  { role: 'employee', email: 'employee@hosontoprokashon.com', password: 'employee123' },
-  { role: 'user', email: 'reader@hosontoprokashon.com', password: 'reader123' },
-]
-
-const roleLabels = {
-  admin: 'প্রশাসক',
-  moderator: 'মডারেটর',
-  author: 'লেখক',
-  employee: 'কর্মী',
-  user: 'ব্যবহারকারী',
-}
+import {
+  isValidBangladeshPhone,
+  isValidEmail,
+  normalizeLoginIdentifier,
+} from './authValidation'
 
 function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [form, setForm] = useState({ email: '', password: '' })
+  const [form, setForm] = useState({ identifier: '', password: '' })
   const [error, setError] = useState(location.state?.message ?? '')
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!form.email.trim() || !form.password) {
-      setError('ইমেইল ও পাসওয়ার্ড দুটোই লিখুন।')
+    const normalizedIdentifier = normalizeLoginIdentifier(form.identifier)
+    if (!normalizedIdentifier || !form.password) {
+      setError('ইমেইল বা ফোন নম্বর ও পাসওয়ার্ড দুটোই লিখুন।')
+      return
+    }
+    if (!isValidEmail(normalizedIdentifier) && !isValidBangladeshPhone(normalizedIdentifier)) {
+      setError('সঠিক ইমেইল অথবা ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর (01XXXXXXXXX) লিখুন।')
       return
     }
 
+    setError('')
     setIsSubmitting(true)
-    const result = login(form.email, form.password)
+    const result = await login(normalizedIdentifier, form.password)
+    setIsSubmitting(false)
+
     if (!result.success) {
-      setIsSubmitting(false)
       setError(result.message)
       return
     }
 
+    toast.success('সফলভাবে লগইন হয়েছে।')
     const destination = location.state?.from?.pathname ?? '/dashboard'
     navigate(destination, { replace: true })
   }
 
-  const loginWithDemo = (account) => {
-    const result = login(account.email, account.password)
-    if (result.success) {
-      navigate('/dashboard', { replace: true })
-    } else {
-      setError(result.message)
-    }
+  const handleSocialLogin = (provider) => {
+    toast(`${provider} লগইন শীঘ্রই Firebase দিয়ে যুক্ত করা হবে।`)
   }
+
+  const needsVerifyHint = /verify|ভেরিফাই/i.test(error)
 
   return (
     <AuthShell
@@ -66,57 +63,83 @@ function Login() {
     >
       <SEO title="লগইন | হসন্ত প্রকাশন" description="হসন্ত প্রকাশন অ্যাকাউন্টে লগইন করুন।" noIndex />
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        {error && <Alert message={error} />}
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+            <p>{error}</p>
+            {needsVerifyHint && (
+              <Link to="/verify-email" className="mt-1 inline-block font-semibold underline">
+                ইমেইল ভেরিফাই করতে এখানে ক্লিক করুন
+              </Link>
+            )}
+          </div>
+        )}
         <FormField
-          label="ইমেইল"
-          type="email"
-          value={form.email}
-          onChange={(value) => setForm({ ...form, email: value })}
-          placeholder="আপনার ইমেইল"
+          label="ইমেইল অথবা ফোন নম্বর"
+          type="text"
+          value={form.identifier}
+          onChange={(value) => setForm({ ...form, identifier: value })}
+          placeholder="example@email.com অথবা 01XXXXXXXXX"
         />
         <div>
-          <FormField
-            label="পাসওয়ার্ড"
-            type={showPassword ? 'text' : 'password'}
-            value={form.password}
-            onChange={(value) => setForm({ ...form, password: value })}
-            placeholder="পাসওয়ার্ড লিখুন"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((visible) => !visible)}
-            className="-mt-10 mr-3 float-right text-lg text-dark-muted transition hover:text-dark"
-            aria-label={showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
-          >
-            {showPassword ? <FiEyeOff /> : <FiEye />}
-          </button>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="font-semibold text-dark">পাসওয়ার্ড</span>
+            <Link
+              to="/forgot-password"
+              className="text-sm font-semibold text-primary-hover transition hover:text-dark"
+            >
+              পাসওয়ার্ড ভুলে গেছেন?
+            </Link>
+          </div>
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={form.password}
+              onChange={(event) => setForm({ ...form, password: event.target.value })}
+              placeholder="পাসওয়ার্ড লিখুন"
+              className="w-full rounded-lg border border-dark/10 bg-cream px-4 py-3 pr-11 text-dark outline-none transition placeholder:text-dark-light focus:border-primary focus:ring-2 focus:ring-primary/20"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-dark-muted transition hover:text-dark"
+              aria-label={showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
+            >
+              {showPassword ? <FiEyeOff /> : <FiEye />}
+            </button>
+          </div>
         </div>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 font-semibold text-dark transition hover:bg-primary-hover"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 font-semibold text-dark transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? <LoadingSpinner label="প্রবেশ করা হচ্ছে..." /> : <>লগইন করুন <FiLogIn /></>}
         </button>
       </form>
 
-      <div className="mt-8 border-t border-dark/10 pt-6">
-        <p className="text-center text-sm font-semibold text-dark">ডেমো লগইন</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {demoAccounts.map((account) => (
-            <button
-              type="button"
-              key={account.role}
-              onClick={() => loginWithDemo(account)}
-              className="rounded-md border border-dark/10 px-3 py-2 text-sm font-semibold text-dark transition hover:border-primary hover:bg-primary/10"
-            >
-              {roleLabels[account.role] || account.role}
-            </button>
-          ))}
-        </div>
-        <p className="mt-3 text-center text-xs text-dark-muted">
-          শুধু development ব্যবহারের জন্য
-        </p>
+      <div className="my-6 flex items-center gap-3">
+        <span className="h-px flex-1 bg-dark/10" />
+        <span className="text-xs font-semibold uppercase tracking-wider text-dark-muted">অথবা</span>
+        <span className="h-px flex-1 bg-dark/10" />
+      </div>
+
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => handleSocialLogin('Google')}
+          className="inline-flex w-full items-center justify-center gap-3 rounded-lg border border-dark/15 bg-white px-4 py-3 text-sm font-semibold text-dark transition hover:border-dark/30 hover:bg-cream"
+        >
+          <FcGoogle className="text-xl" />
+          Continue with Google
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSocialLogin('Facebook')}
+          className="inline-flex w-full items-center justify-center gap-3 rounded-lg border border-dark/15 bg-white px-4 py-3 text-sm font-semibold text-dark transition hover:border-dark/30 hover:bg-cream"
+        >
+          <FaFacebook className="text-xl text-[#1877F2]" />
+          Continue with Facebook
+        </button>
       </div>
 
       <p className="mt-7 text-center text-dark-muted">
@@ -158,14 +181,6 @@ function FormField({ label, type, value, onChange, placeholder }) {
         className="w-full rounded-lg border border-dark/10 bg-cream px-4 py-3 text-dark outline-none transition placeholder:text-dark-light focus:border-primary focus:ring-2 focus:ring-primary/20"
       />
     </label>
-  )
-}
-
-function Alert({ message }) {
-  return (
-    <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
-      {message}
-    </p>
   )
 }
 

@@ -1,4 +1,4 @@
-import { getAuthorApplications, saveAuthorApplications } from '../../../utils/userStorage'
+import { apiRequest } from '../../../services/apiClient'
 import {
   addActivityLog,
   getActivityLog,
@@ -16,11 +16,21 @@ import {
   getFollowUpSettings,
   saveFollowUpSettings,
 } from '../../../utils/followUpStorage'
-// Future REST replacement: import { apiRequest } from '../../../services/apiClient'
 
 export const moderatorApi = {
+  // Author Applications API
+  getAuthorApplications: ({ page = 1, limit = 20 } = {}) =>
+    apiRequest(`/author-applications?page=${page}&limit=${limit}`, { method: 'GET' }),
+  reviewAuthorApplication: ({ id, status, reviewNote = '' }) =>
+    apiRequest(`/author-applications/${encodeURIComponent(id)}/review`, {
+      method: 'PATCH',
+      body: {
+        status: String(status || '').toUpperCase(),
+        reviewNote,
+      },
+    }),
+
   getSnapshot: () => ({
-    authorApplications: getAuthorApplications(),
     magazines: getStoredMagazines(),
     messages: getStoredMessages(),
     activityLog: getActivityLog(),
@@ -28,10 +38,6 @@ export const moderatorApi = {
     followUpAssignments: getFollowUpAssignments(),
     followUpLogs: getFollowUpLogs(),
   }),
-  saveApplications: (applications) => {
-    saveAuthorApplications(applications)
-    return applications
-  },
   saveMagazines: (magazines) => {
     saveStoredMagazines(magazines)
     return magazines

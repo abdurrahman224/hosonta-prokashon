@@ -47,13 +47,14 @@ const statusLabels = {
 }
 
 function StatusBadge({ status }) {
+  const key = String(status || '').toLowerCase()
   return (
     <span
       className={`inline-flex items-center justify-center rounded-full px-3 py-0.5 text-xs font-medium ${
-        statusClasses[status] ?? 'bg-slate-100 text-slate-600'
+        statusClasses[key] ?? 'bg-slate-100 text-slate-600'
       }`}
     >
-      {statusLabels[status] || status}
+      {statusLabels[key] || status}
     </span>
   )
 }
