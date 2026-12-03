@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiBookOpen,
@@ -14,38 +14,24 @@ import {
   FiTrash2,
   FiTrendingDown,
   FiTrendingUp,
-  FiUsers,
 } from 'react-icons/fi';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import authorsSeed from '../../../data/authors';
-import { getStoredBooks } from '../../../utils/authorStorage';
+import {
+  createBookCost,
+  createMarketingCost,
+  createSalaryCost,
+  deleteCost,
+  getAllCosts,
+  getCostBooks,
+  getCostsSummary,
+  updateCost,
+} from '../../../features/dashboard/admin/costsApi';
 import {
   COST_TYPES,
-  EXPENSE_TYPES,
-  MARKETING_CHANNELS,
-  PAYMENT_METHODS,
-  addAuthorCommission,
-  addBookCost,
-  addEmployeeExpense,
-  addMarketingCost,
-  deleteAuthorCommission,
-  deleteBookCost,
-  deleteEmployeeExpense,
-  deleteMarketingCost,
-  exportMonthlyReportCsv,
-  getAuthorCommissions,
-  getBookCosts,
-  getEmployeeExpenses,
-  getMarketingCosts,
-  getMonthlyCostSummary,
   getPreviousMonthStr,
-  updateAuthorCommission,
-  updateBookCost,
-  updateEmployeeExpense,
-  updateMarketingCost,
 } from '../../../utils/costStorage';
 import {
   getExpenseProfiles,
@@ -56,15 +42,159 @@ import {
 import { formatCurrency } from '../../../utils/format';
 import { getKpiTone } from '../../../utils/statCardTones';
 
+const PRODUCTION_TYPE_LABELS = {
+  BINDING: 'Binding',
+  COVER_DESIGN: 'Cover & Design',
+  COVER_AND_DESIGN: 'Cover & Design',
+  MANUSCRIPT: 'Manuscript',
+  TRANSPORT: 'Transport',
+  PRINTING: 'Printing',
+  PAPER: 'Paper',
+  OTHER: 'Other',
+};
+
+function toProductionType(label) {
+  if (label === 'Cover & Design') return 'COVER_DESIGN';
+  return String(label || 'OTHER')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_');
+}
+
+function normalizeCostRecord(record, books, employees) {
+  const recordCategory = [
+    record.category,
+    record.type,
+    record.costType,
+    record.expenseType,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+  const bookId =
+    record.bookId?.id ??
+    record.bookId?._id ??
+    record.bookId ??
+    record.book?.id ??
+    record.book?._id;
+  const employeeId =
+    record.employeeId?.id ??
+    record.employeeId?._id ??
+    record.employeeId ??
+    record.employee?.id ??
+    record.employee?._id;
+  let recordType;
+
+  if (employeeId || /SALARY|EMPLOYEE/.test(recordCategory)) {
+    recordType = 'employee';
+  } else if (record.authorId || /AUTHOR|COMMISSION|ROYALTY/.test(recordCategory)) {
+    recordType = 'author';
+  } else if (record.productionType || /BOOK|PRODUCTION/.test(recordCategory)) {
+    recordType = 'book';
+  } else if (record.title || /MARKETING/.test(recordCategory)) {
+    recordType = 'marketing';
+  } else if (bookId) {
+    recordType = 'book';
+  } else {
+    return null;
+  }
+
+  const date = String(record.date || record.createdAt || '').slice(0, 10);
+  const relatedBook = books.find(book => String(book.id) === String(bookId));
+  const relatedEmployee = employees.find(
+    employee => String(employee.id) === String(employeeId),
+  );
+  const base = {
+    ...record,
+    id: record.id ?? record._id,
+    recordType,
+    amount: Number(record.amount || 0),
+    date,
+    note: record.note || '',
+    bookId,
+    bookName:
+      record.bookName ||
+      record.book?.title ||
+      relatedBook?.title ||
+      '',
+  };
+
+  if (recordType === 'book') {
+    const productionType = String(record.productionType || record.costType || 'OTHER')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_');
+    return {
+      ...base,
+      costType:
+        PRODUCTION_TYPE_LABELS[productionType] ||
+        productionType.toLowerCase().replace(/(^|_)([a-z])/g, (_, sep, char) =>
+          `${sep ? ' ' : ''}${char.toUpperCase()}`,
+        ),
+    };
+  }
+  if (recordType === 'employee') {
+    return {
+      ...base,
+      employeeId,
+      employeeName:
+        record.employeeName || record.employee?.name || relatedEmployee?.name || 'Employee',
+      expenseType: 'Salary',
+    };
+  }
+  if (recordType === 'author') {
+    return {
+      ...base,
+      authorName: record.authorName || record.author?.name || 'Author',
+      method: record.method || '',
+    };
+  }
+  return {
+    ...base,
+    channel: record.title || record.channel || 'Marketing',
+    bookName: record.bookName || '',
+  };
+}
+
+function exportCostReportCsv(month, summary, costs) {
+  const escapeCell = value =>
+    `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const rows = [
+    ['Hosonta Prokashon - Monthly Cost Report', month],
+    ['Book production', summary.bookCostTotal],
+    ['Author commission', summary.authorCommissionTotal],
+    ['Employee salary', summary.employeeExpenseTotal],
+    ['Marketing', summary.marketingCostTotal],
+    ['Grand total', summary.grandTotal],
+    [],
+    ['Category', 'Name', 'Amount', 'Date', 'Note'],
+    ...costs.map(item => [
+      item.recordType,
+      item.bookName || item.employeeName || item.authorName || item.channel || '',
+      item.amount,
+      item.date,
+      item.note,
+    ]),
+  ];
+  const csv = `\uFEFF${rows.map(row => row.map(escapeCell).join(',')).join('\n')}`;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Hosonta_Total_Cost_${month}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export default function TotalCost() {
   const { currentUser, users } = useAuth();
 
   // Current month default in YYYY-MM
-  const [selectedMonth, setSelectedMonth] = useState(() =>
-    new Date().toISOString().slice(0, 7),
-  );
+  const [currentMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
 
-  // Active tab: 'book' | 'author' | 'employee' | 'marketing'
+  // Active tab: 'book' | 'employee' | 'marketing'
   const [activeTab, setActiveTab] = useState('book');
 
   // Book tab: expanded books & search
@@ -75,40 +205,149 @@ export default function TotalCost() {
 
   // Trigger to re-fetch when changes occur
   const [refreshKey, setRefreshKey] = useState(0);
-  const triggerRefresh = () => setRefreshKey(prev => prev + 1);
+  const [apiData, setApiData] = useState({
+    books: [],
+    costs: [],
+    summary: null,
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const triggerRefresh = () => {
+    setIsLoading(true);
+    setLoadError('');
+    setRefreshKey(prev => prev + 1);
+  };
 
-  // Books, Authors, Employees options
-  const allBooks = useMemo(() => getStoredBooks(), []);
-  const allAuthors = useMemo(() => authorsSeed, []);
+  // Books and employee options
+  const allBooks = useMemo(
+    () =>
+      apiData.books.map(book => ({
+        ...book,
+        id: book.id ?? book._id,
+        title: book.title || book.name || '',
+      })),
+    [apiData.books],
+  );
   const allEmployees = useMemo(
     () =>
       (users || []).filter(u => u.role === 'employee' || u.role === 'admin'),
     [users],
   );
 
-  // Monthly Data fetching based on selectedMonth
-  const bookCosts = useMemo(
-    () => getBookCosts(selectedMonth),
-    [selectedMonth, refreshKey], // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let active = true;
+
+    Promise.all([getCostBooks(), getAllCosts(), getCostsSummary()])
+      .then(([books, costs, summary]) => {
+        if (active) setApiData({ books, costs, summary });
+      })
+      .catch(error => {
+        if (!active) return;
+        const message = error.message || 'Unable to load cost records.';
+        setLoadError(message);
+        toast.error(message);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  const normalizedCosts = useMemo(
+    () =>
+      apiData.costs
+        .map(record => normalizeCostRecord(record, allBooks, allEmployees))
+        .filter(Boolean),
+    [apiData.costs, allBooks, allEmployees],
   );
-  const authorCommissions = useMemo(
-    () => getAuthorCommissions(selectedMonth),
-    [selectedMonth, refreshKey], // eslint-disable-line react-hooks/exhaustive-deps
+  const bookCosts = useMemo(
+    () =>
+      normalizedCosts.filter(
+        item => item.recordType === 'book' && item.date.slice(0, 7) === selectedMonth,
+      ),
+    [normalizedCosts, selectedMonth],
   );
   const employeeExpenses = useMemo(
-    () => getEmployeeExpenses(selectedMonth),
-    [selectedMonth, refreshKey], // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      normalizedCosts.filter(
+        item => item.recordType === 'employee' && item.date.slice(0, 7) === selectedMonth,
+      ),
+    [normalizedCosts, selectedMonth],
   );
   const marketingCosts = useMemo(
-    () => getMarketingCosts(selectedMonth),
-    [selectedMonth, refreshKey], // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      normalizedCosts.filter(
+        item => item.recordType === 'marketing' && item.date.slice(0, 7) === selectedMonth,
+      ),
+    [normalizedCosts, selectedMonth],
   );
 
-  // Summary Metrics & Comparison
-  const summary = useMemo(
-    () => getMonthlyCostSummary(selectedMonth),
-    [selectedMonth, refreshKey], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const summary = useMemo(() => {
+    const total = records =>
+      records.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const currentRecords = normalizedCosts.filter(
+      item => item.date.slice(0, 7) === selectedMonth,
+    );
+    const previousMonth = getPreviousMonthStr(selectedMonth);
+    const previousRecords = normalizedCosts.filter(
+      item => item.date.slice(0, 7) === previousMonth,
+    );
+    const bookCostTotal = total(currentRecords.filter(item => item.recordType === 'book'));
+    const authorCommissionTotal = total(
+      currentRecords.filter(item => item.recordType === 'author'),
+    );
+    const employeeExpenseTotal = total(
+      currentRecords.filter(item => item.recordType === 'employee'),
+    );
+    const marketingCostTotal = total(
+      currentRecords.filter(item => item.recordType === 'marketing'),
+    );
+    const grandTotal =
+      bookCostTotal +
+      authorCommissionTotal +
+      employeeExpenseTotal +
+      marketingCostTotal;
+    const previousGrandTotal = total(previousRecords);
+
+    if (selectedMonth === currentMonth && apiData.summary) {
+      return {
+        bookCostTotal: Number(apiData.summary.bookProduction || 0),
+        authorCommissionTotal: Number(apiData.summary.authorCommission || 0),
+        employeeExpenseTotal: Number(apiData.summary.employeeSalary || 0),
+        marketingCostTotal: Number(apiData.summary.marketing || 0),
+        grandTotal: Number(apiData.summary.grandTotal || 0),
+        percentageChange: Number(
+          apiData.summary.changePercentVsPreviousMonth || 0,
+        ),
+        bookCount: currentRecords.filter(item => item.recordType === 'book').length,
+        commissionCount: currentRecords.filter(item => item.recordType === 'author').length,
+        employeeCount: currentRecords.filter(item => item.recordType === 'employee').length,
+        marketingCount: currentRecords.filter(item => item.recordType === 'marketing').length,
+      };
+    }
+
+    const percentageChange = previousGrandTotal
+      ? Math.round(((grandTotal - previousGrandTotal) / previousGrandTotal) * 100)
+      : grandTotal
+        ? 100
+        : 0;
+    return {
+      bookCostTotal,
+      authorCommissionTotal,
+      employeeExpenseTotal,
+      marketingCostTotal,
+      grandTotal,
+      previousGrandTotal,
+      percentageChange,
+      bookCount: currentRecords.filter(item => item.recordType === 'book').length,
+      commissionCount: currentRecords.filter(item => item.recordType === 'author').length,
+      employeeCount: currentRecords.filter(item => item.recordType === 'employee').length,
+      marketingCount: currentRecords.filter(item => item.recordType === 'marketing').length,
+    };
+  }, [apiData.summary, currentMonth, normalizedCosts, selectedMonth]);
 
   // Modal states
   const [formModal, setFormModal] = useState(null); // { type: 'book' | 'author' | 'employee' | 'marketing', item: null | object }
@@ -168,29 +407,19 @@ export default function TotalCost() {
     return bookGroups.filter(g => g.bookName?.toLowerCase().includes(q));
   }, [bookGroups, bookSearch]);
 
-  // Per-author total calculations for Author tab
-  const perAuthorTotals = useMemo(() => {
-    const map = {};
-    authorCommissions.forEach(item => {
-      map[item.authorName] =
-        (map[item.authorName] || 0) + Number(item.amount || 0);
-    });
-    return Object.entries(map);
-  }, [authorCommissions]);
-
   // Deletion execution
-  const executeDelete = () => {
+  const executeDelete = async () => {
     if (!deleteConfirm) return;
-    const { type, item } = deleteConfirm;
-    if (type === 'book') deleteBookCost(item.id);
-    else if (type === 'author') deleteAuthorCommission(item.id);
-    else if (type === 'employee') deleteEmployeeExpense(item.id);
-    else if (type === 'marketing') deleteMarketingCost(item.id);
-
-    removeSyncedCostFromProfile(item.id);
-    setDeleteConfirm(null);
-    triggerRefresh();
-    toast.success('Record deleted.');
+    const { item } = deleteConfirm;
+    try {
+      await deleteCost(item.id);
+      removeSyncedCostFromProfile(item.id);
+      setDeleteConfirm(null);
+      triggerRefresh();
+      toast.success('Record deleted.');
+    } catch (error) {
+      toast.error(error.message || 'Unable to delete cost record.');
+    }
   };
 
   // Tabs definition
@@ -200,12 +429,6 @@ export default function TotalCost() {
       label: 'Book Production',
       icon: FiBookOpen,
       count: bookGroups.length,
-    },
-    {
-      id: 'author',
-      label: 'Author Royalty',
-      icon: FiUsers,
-      count: authorCommissions.length,
     },
     {
       id: 'employee',
@@ -279,7 +502,13 @@ export default function TotalCost() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => exportMonthlyReportCsv(selectedMonth)}
+            onClick={() =>
+              exportCostReportCsv(
+                selectedMonth,
+                summary,
+                normalizedCosts.filter(item => item.date.slice(0, 7) === selectedMonth),
+              )
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             <FiDownload size={14} />
@@ -332,6 +561,17 @@ export default function TotalCost() {
           </button>
         </div>
       </div>
+
+      {isLoading && (
+        <p className="text-sm text-slate-500" role="status">
+          Loading cost records...
+        </p>
+      )}
+      {!isLoading && loadError && (
+        <p className="text-sm text-rose-600" role="alert">
+          {loadError}
+        </p>
+      )}
 
       {/* Summary Cards Grid (Unified KPI Tones) */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -527,9 +767,6 @@ export default function TotalCost() {
                             <th className="whitespace-nowrap py-2 pr-3 text-right font-medium">
                               Paid
                             </th>
-                            <th className="whitespace-nowrap py-2 pr-3 text-right font-medium">
-                              Due
-                            </th>
                             <th className="whitespace-nowrap py-2 pr-3 font-medium">
                               Date
                             </th>
@@ -552,11 +789,6 @@ export default function TotalCost() {
                               </td>
                               <td className="whitespace-nowrap py-2 pr-3 text-right font-semibold text-slate-900">
                                 {formatCurrency(item.amount)}
-                              </td>
-                              <td className="whitespace-nowrap py-2 pr-3 text-right text-slate-600">
-                                {Number(item.dueAmount) > 0
-                                  ? formatCurrency(item.dueAmount)
-                                  : '—'}
                               </td>
                               <td className="whitespace-nowrap py-2 pr-3 text-slate-600">
                                 {item.date}
@@ -610,93 +842,6 @@ export default function TotalCost() {
             </div>
           )}
         </div>
-      </section>
-
-      {/* ==================== Tab 2: Author Royalty ==================== */}
-      <section
-        role="tabpanel"
-        id="cost-panel-author"
-        aria-labelledby="cost-tab-author"
-        className={panelClass('author')}
-      >
-        <DataTable
-          title="Author Royalty"
-          data={authorCommissions}
-          selectable={false}
-          searchKeys={['authorName', 'bookName', 'method', 'note']}
-          searchPlaceholder="Search author, book, or method..."
-          pageSize={6}
-          headerActions={addButton('author', 'Add Royalty')}
-          columns={[
-            {
-              key: 'authorName',
-              header: 'Author',
-              sortable: true,
-              render: item => (
-                <span className="font-semibold text-slate-800">
-                  {item.authorName}
-                </span>
-              ),
-            },
-            {
-              key: 'bookName',
-              header: 'Book',
-              sortable: true,
-              render: item => (
-                <span className="text-slate-600">{item.bookName || '—'}</span>
-              ),
-            },
-            {
-              key: 'amount',
-              header: 'Amount',
-              align: 'right',
-              sortable: true,
-              sortValue: item => Number(item.amount || 0),
-              render: item => (
-                <span className="whitespace-nowrap font-semibold text-slate-900">
-                  {formatCurrency(item.amount)}
-                </span>
-              ),
-            },
-            {
-              key: 'date',
-              header: 'Date',
-              sortable: true,
-              render: item => (
-                <span className="whitespace-nowrap text-slate-600">
-                  {item.date}
-                </span>
-              ),
-            },
-            {
-              key: 'method',
-              header: 'Method',
-              align: 'center',
-              render: item => (
-                <span className="text-xs text-slate-600">{item.method}</span>
-              ),
-            },
-            actionsColumn('author'),
-          ]}
-          emptyMessage="No author royalty entries for this month."
-        />
-
-        {perAuthorTotals.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-            <span className="font-semibold text-slate-700">By Author:</span>
-            {perAuthorTotals.map(([authorName, total]) => (
-              <span
-                key={authorName}
-                className="rounded-md border border-slate-200 px-2.5 py-1 text-slate-700"
-              >
-                {authorName}:{' '}
-                <strong className="text-slate-900">
-                  {formatCurrency(total)}
-                </strong>
-              </span>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* ==================== Tab 3: Staff & Office ==================== */}
@@ -772,7 +917,7 @@ export default function TotalCost() {
         />
       </section>
 
-      {/* ==================== Tab 4: Marketing ==================== */}
+      {/* ==================== Tab 3: Marketing ==================== */}
       <section
         role="tabpanel"
         id="cost-panel-marketing"
@@ -783,14 +928,14 @@ export default function TotalCost() {
           title="Marketing Expense"
           data={marketingCosts}
           selectable={false}
-          searchKeys={['channel', 'bookName', 'note']}
-          searchPlaceholder="Search channel or book..."
+          searchKeys={['channel', 'note']}
+          searchPlaceholder="Search marketing title..."
           pageSize={6}
           headerActions={addButton('marketing', 'Add Marketing')}
           columns={[
             {
               key: 'channel',
-              header: 'Channel',
+              header: 'Title',
               sortable: true,
               render: item => (
                 <span className="font-medium text-slate-800">
@@ -845,7 +990,7 @@ export default function TotalCost() {
         />
       </section>
 
-      {/* Modal: Add / Edit for All 4 Tabs */}
+      {/* Modal: Add / Edit for Cost Categories */}
       {formModal && (
         <CostFormModal
           type={formModal.type}
@@ -853,7 +998,6 @@ export default function TotalCost() {
           presetBookId={formModal.presetBookId}
           selectedMonth={selectedMonth}
           books={allBooks}
-          authors={allAuthors}
           employees={allEmployees}
           currentUser={currentUser}
           onClose={() => setFormModal(null)}
@@ -868,7 +1012,7 @@ export default function TotalCost() {
       <ConfirmModal
         isOpen={Boolean(deleteConfirm)}
         title="Delete Cost Record?"
-        message={`Are you sure you want to delete "${deleteConfirm?.item?.bookName || deleteConfirm?.item?.authorName || deleteConfirm?.item?.employeeName || deleteConfirm?.item?.channel}"? This removes it from totals.`}
+        message={`Are you sure you want to delete "${deleteConfirm?.item?.bookName || deleteConfirm?.item?.employeeName || deleteConfirm?.item?.channel || 'this cost'}"? This removes it from totals.`}
         confirmLabel="Delete"
         onConfirm={executeDelete}
         onCancel={() => setDeleteConfirm(null)}
@@ -884,7 +1028,6 @@ function CostFormModal({
   presetBookId,
   selectedMonth,
   books,
-  authors,
   employees,
   currentUser,
   onClose,
@@ -905,26 +1048,14 @@ function CostFormModal({
           ? String(books[0].id)
           : '',
   );
-  const [authorId, setAuthorId] = useState(
-    initialItem?.authorId || (authors[0]?.id ? String(authors[0].id) : ''),
-  );
   const [employeeId, setEmployeeId] = useState(
-    initialItem?.employeeId || employees[0]?.id || 'custom',
-  );
-  const [employeeName, setEmployeeName] = useState(
-    initialItem?.employeeName || employees[0]?.name || '',
+    initialItem?.employeeId || (employees[0]?.id ? String(employees[0].id) : ''),
   );
   const [costType, setCostType] = useState(
     initialItem?.costType || COST_TYPES[0],
   );
-  const [expenseType, setExpenseType] = useState(
-    initialItem?.expenseType || EXPENSE_TYPES[0],
-  );
   const [channel, setChannel] = useState(
-    initialItem?.channel || MARKETING_CHANNELS[0],
-  );
-  const [paymentMethod, setPaymentMethod] = useState(
-    initialItem?.method || PAYMENT_METHODS[0],
+    initialItem?.channel || '',
   );
   const [expenseProfileId, setExpenseProfileId] = useState(() => {
     if (initialItem?.expenseProfileId) return initialItem.expenseProfileId;
@@ -932,29 +1063,27 @@ function CostFormModal({
       return resolveProfileIdFromCategory(initialItem?.costType || COST_TYPES[0]);
     }
     if (type === 'employee') {
-      return resolveProfileIdFromCategory(initialItem?.expenseType || EXPENSE_TYPES[0]);
+      return resolveProfileIdFromCategory('Salary');
     }
-    if (type === 'author') return 'prof-manuscript';
     return 'prof-other';
   });
   const [payeeName, setPayeeName] = useState(initialItem?.payeeName || '');
   const [amount, setAmount] = useState(initialItem?.amount || '');
-  const [dueAmount, setDueAmount] = useState(initialItem?.dueAmount || '');
   const [date, setDate] = useState(defaultDate);
   const [note, setNote] = useState(initialItem?.note || '');
+  const [isSaving, setIsSaving] = useState(false);
 
   // Modal Titles
   const modalTitles = {
     book: isEditing ? 'Edit Book Production Cost' : 'Add Book Production Cost',
-    author: isEditing ? 'Edit Author Royalty' : 'Add Author Royalty',
     employee: isEditing ? 'Edit Staff Expense' : 'Add Staff Expense',
     marketing: isEditing ? 'Edit Marketing Expense' : 'Add Marketing Expense',
   };
 
-  const handleSubmit = e => {
+  const handleSubmit = async e => {
     e.preventDefault();
+    if (isSaving) return;
 
-    // Validations
     const numAmount = Number(amount);
     if (!amount || isNaN(numAmount) || numAmount <= 0) {
       toast.error('Enter a valid amount greater than 0.');
@@ -965,152 +1094,92 @@ function CostFormModal({
       return;
     }
 
-    const numDue = Math.max(0, Number(dueAmount) || 0);
+    if (type === 'book' && !bookId) {
+      toast.error('Select a book.');
+      return;
+    }
+    if (type === 'employee' && !employeeId) {
+      toast.error('Select an employee.');
+      return;
+    }
+    if (type === 'marketing' && !channel.trim()) {
+      toast.error('Enter a marketing title.');
+      return;
+    }
 
-    if (type === 'book') {
-      const selectedBook = books.find(b => String(b.id) === String(bookId));
-      const payload = {
-        bookId,
-        bookName: selectedBook?.title || 'Book',
-        costType,
-        amount: numAmount,
-        dueAmount: numDue,
-        payeeName: payeeName.trim(),
-        expenseProfileId,
-        method: paymentMethod,
-        date,
-        note,
-      };
-      const saved = isEditing
-        ? updateBookCost(initialItem.id, payload)
-        : addBookCost(payload);
-      if (saved?.id) {
-        syncCostToExpenseProfile({
-          totalCostRefId: saved.id,
-          profileId: expenseProfileId,
+    setIsSaving(true);
+    try {
+      let saved;
+      let profileData;
+      if (type === 'book') {
+        const selectedBook = books.find(b => String(b.id) === String(bookId));
+        const payload = {
+          bookId,
+          productionType: toProductionType(costType),
+          amount: numAmount,
+          date,
+          note,
+        };
+        saved = isEditing
+          ? await updateCost(initialItem.id, payload)
+          : await createBookCost(payload);
+        profileData = {
           category: costType,
           vendorName: payeeName.trim() || `${costType} (${selectedBook?.title || 'Book'})`,
           bookTitle: selectedBook?.title || '',
           description: note || `${costType} expense from Total Cost`,
-          paidAmount: numAmount,
-          dueAmount: numDue,
-          method: paymentMethod,
-          date,
-          recordedById: currentUser?.id || 'admin',
-          recordedByName: currentUser?.name || 'Admin',
-          recordedByRole: currentUser?.role || 'admin',
-        });
-      }
-    } else if (type === 'author') {
-      const selectedAuthor = authors.find(
-        a => String(a.id) === String(authorId),
-      );
-      const selectedBook = books.find(b => String(b.id) === String(bookId));
-      const payload = {
-        authorId,
-        authorName: selectedAuthor?.name || 'Author',
-        bookId: bookId || '',
-        bookName: selectedBook?.title || '',
-        amount: numAmount,
-        dueAmount: numDue,
-        expenseProfileId,
-        date,
-        method: paymentMethod,
-        note,
-      };
-      const saved = isEditing
-        ? updateAuthorCommission(initialItem.id, payload)
-        : addAuthorCommission(payload);
-      if (saved?.id) {
-        syncCostToExpenseProfile({
-          totalCostRefId: saved.id,
-          profileId: expenseProfileId,
-          category: 'Manuscript',
-          vendorName: selectedAuthor?.name || 'Author Commission',
-          bookTitle: selectedBook?.title || '',
-          description: note || 'Author commission / manuscript payout',
-          paidAmount: numAmount,
-          dueAmount: numDue,
-          method: paymentMethod,
-          date,
-          recordedById: currentUser?.id || 'admin',
-          recordedByName: currentUser?.name || 'Admin',
-          recordedByRole: currentUser?.role || 'admin',
-        });
-      }
-    } else if (type === 'employee') {
-      const selectedEmp = employees.find(emp => emp.id === employeeId);
-      const finalName =
-        employeeId === 'custom'
-          ? employeeName.trim() || 'Employee'
-          : selectedEmp?.name || employeeName;
-
-      const payload = {
-        employeeId,
-        employeeName: finalName,
-        expenseType,
-        amount: numAmount,
-        dueAmount: numDue,
-        expenseProfileId,
-        date,
-        note,
-      };
-      const saved = isEditing
-        ? updateEmployeeExpense(initialItem.id, payload)
-        : addEmployeeExpense(payload);
-      if (saved?.id) {
-        syncCostToExpenseProfile({
-          totalCostRefId: saved.id,
-          profileId: expenseProfileId,
-          category: expenseType,
-          vendorName: finalName,
+        };
+      } else if (type === 'employee') {
+        const selectedEmployee = employees.find(
+          employee => String(employee.id) === String(employeeId),
+        );
+        const payload = { employeeId, amount: numAmount, date, note };
+        saved = isEditing
+          ? await updateCost(initialItem.id, payload)
+          : await createSalaryCost(payload);
+        profileData = {
+          category: 'Salary',
+          vendorName: selectedEmployee?.name || 'Employee',
           bookTitle: '',
-          description: note || `${expenseType} expense from Total Cost`,
-          paidAmount: numAmount,
-          dueAmount: numDue,
-          method: paymentMethod,
-          date,
-          recordedById: currentUser?.id || 'admin',
-          recordedByName: currentUser?.name || 'Admin',
-          recordedByRole: currentUser?.role || 'admin',
-        });
-      }
-    } else if (type === 'marketing') {
-      const selectedBook = books.find(b => String(b.id) === String(bookId));
-      const payload = {
-        channel,
-        bookId: bookId || '',
-        bookName: selectedBook?.title || 'General Branding',
-        amount: numAmount,
-        dueAmount: numDue,
-        expenseProfileId,
-        date,
-        note,
-      };
-      const saved = isEditing
-        ? updateMarketingCost(initialItem.id, payload)
-        : addMarketingCost(payload);
-      if (saved?.id) {
-        syncCostToExpenseProfile({
-          totalCostRefId: saved.id,
-          profileId: expenseProfileId,
+          description: note || 'Salary expense from Total Cost',
+        };
+      } else {
+        const payload = { title: channel.trim(), amount: numAmount, date, note };
+        saved = isEditing
+          ? await updateCost(initialItem.id, payload)
+          : await createMarketingCost(payload);
+        profileData = {
           category: 'Other',
-          vendorName: `${channel} Marketing`,
-          bookTitle: selectedBook?.title || '',
-          description: note || `${channel} campaign cost`,
+          vendorName: `${channel.trim()} Marketing`,
+          bookTitle: '',
+          description: note || `${channel.trim()} campaign cost`,
+        };
+      }
+
+      const savedRecord = saved?.data ?? saved;
+      const savedId = savedRecord?.id ?? savedRecord?._id;
+      if (savedId) {
+        syncCostToExpenseProfile({
+          totalCostRefId: savedId,
+          profileId: expenseProfileId,
+          ...profileData,
           paidAmount: numAmount,
-          dueAmount: numDue,
-          method: paymentMethod,
+          dueAmount: 0,
+          method: 'Cash',
           date,
           recordedById: currentUser?.id || 'admin',
           recordedByName: currentUser?.name || 'Admin',
           recordedByRole: currentUser?.role || 'admin',
         });
       }
-    }
 
-    toast.success(isEditing ? 'Cost record updated.' : 'Cost record added.');
-    onSaved();
+      toast.success(isEditing ? 'Cost record updated.' : 'Cost record added.');
+      onSaved();
+    } catch (error) {
+      toast.error(error.message || 'Unable to save cost record.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -1151,6 +1220,7 @@ function CostFormModal({
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
                   required
                 >
+                  {!books.length && <option value="">No books available</option>}
                   {books.map(b => (
                     <option key={b.id} value={b.id}>
                       {b.title}
@@ -1197,64 +1267,6 @@ function CostFormModal({
             </>
           )}
 
-          {/* Author Commission Inputs */}
-          {type === 'author' && (
-            <>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Author *
-                </label>
-                <select
-                  value={authorId}
-                  onChange={e => setAuthorId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                  required
-                >
-                  {authors.map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Book (Optional)
-                </label>
-                <select
-                  value={bookId}
-                  onChange={e => setBookId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                >
-                  <option value="">All / General</option>
-                  {books.map(b => (
-                    <option key={b.id} value={b.id}>
-                      {b.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Payment Method *
-                </label>
-                <select
-                  value={paymentMethod}
-                  onChange={e => setPaymentMethod(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                >
-                  {PAYMENT_METHODS.map(m => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
-          )}
-
           {/* Employee Expense Inputs */}
           {type === 'employee' && (
             <>
@@ -1264,51 +1276,14 @@ function CostFormModal({
                 </label>
                 <select
                   value={employeeId}
-                  onChange={e => {
-                    setEmployeeId(e.target.value);
-                    const emp = employees.find(em => em.id === e.target.value);
-                    if (emp) setEmployeeName(emp.name);
-                  }}
+                  onChange={e => setEmployeeId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
+                  required
                 >
+                  {!employees.length && <option value="">No employees available</option>}
                   {employees.map(emp => (
                     <option key={emp.id} value={emp.id}>
                       {emp.name} ({emp.email})
-                    </option>
-                  ))}
-                  <option value="custom">+ Custom Employee Name</option>
-                </select>
-
-                {employeeId === 'custom' && (
-                  <input
-                    type="text"
-                    value={employeeName}
-                    onChange={e => setEmployeeName(e.target.value)}
-                    placeholder="Employee name"
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                    required
-                  />
-                )}
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Expense Type *
-                </label>
-                <select
-                  value={expenseType}
-                  onChange={e => {
-                    const nextType = e.target.value;
-                    setExpenseType(nextType);
-                    if (!isEditing) {
-                      setExpenseProfileId(resolveProfileIdFromCategory(nextType));
-                    }
-                  }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                >
-                  {EXPENSE_TYPES.map(et => (
-                    <option key={et} value={et}>
-                      {et}
                     </option>
                   ))}
                 </select>
@@ -1321,37 +1296,16 @@ function CostFormModal({
             <>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Channel *
+                  Marketing Title *
                 </label>
-                <select
+                <input
+                  type="text"
                   value={channel}
                   onChange={e => setChannel(e.target.value)}
+                  placeholder="Campaign or marketing title"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                >
-                  {MARKETING_CHANNELS.map(ch => (
-                    <option key={ch} value={ch}>
-                      {ch}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Related Book (Optional)
-                </label>
-                <select
-                  value={bookId}
-                  onChange={e => setBookId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-                >
-                  <option value="">General Branding</option>
-                  {books.map(b => (
-                    <option key={b.id} value={b.id}>
-                      {b.title}
-                    </option>
-                  ))}
-                </select>
+                  required
+                />
               </div>
             </>
           )}
@@ -1374,11 +1328,9 @@ function CostFormModal({
             </select>
           </div>
 
-          {/* Amount Paid & Optional Due Fields */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Paid Amount (৳) *
+                Amount (৳) *
               </label>
               <input
                 type="number"
@@ -1389,21 +1341,6 @@ function CostFormModal({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
                 required
               />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Due Amount (৳ - Optional)
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={dueAmount}
-                onChange={e => setDueAmount(e.target.value)}
-                placeholder="0"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
-              />
-            </div>
           </div>
 
           {/* Common Date Field */}
@@ -1445,9 +1382,10 @@ function CostFormModal({
             </button>
             <button
               type="submit"
+              disabled={isSaving}
               className="rounded-lg bg-primary px-5 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
             >
-              {isEditing ? 'Update' : 'Save'}
+              {isSaving ? 'Saving...' : isEditing ? 'Update' : 'Save'}
             </button>
           </div>
         </form>
