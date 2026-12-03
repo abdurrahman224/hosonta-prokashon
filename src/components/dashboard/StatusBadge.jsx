@@ -20,6 +20,14 @@ const statusClasses = {
   cancelled: 'bg-rose-50 text-rose-600',
   paid: 'bg-emerald-50 text-emerald-600',
   due: 'bg-rose-50 text-rose-600',
+  scheduled: 'bg-indigo-50 text-indigo-600',
+  revision_requested: 'bg-orange-50 text-orange-600',
+  in_stock: 'bg-emerald-50 text-emerald-600',
+  low_stock: 'bg-amber-50 text-amber-700',
+  out_of_stock: 'bg-rose-50 text-rose-600',
+  pre_order: 'bg-violet-50 text-violet-600',
+  upcoming: 'bg-sky-50 text-sky-600',
+  archived: 'bg-slate-100 text-slate-600',
 }
 
 const statusLabels = {
@@ -44,6 +52,14 @@ const statusLabels = {
   cancelled: 'Canceled',
   paid: 'Paid',
   due: 'Due',
+  scheduled: 'Scheduled',
+  revision_requested: 'Revision Requested',
+  in_stock: 'In Stock',
+  low_stock: 'Low Stock',
+  out_of_stock: 'Out of Stock',
+  pre_order: 'Pre-Order',
+  upcoming: 'Upcoming',
+  archived: 'Archived',
 }
 
 function StatusBadge({ status }) {

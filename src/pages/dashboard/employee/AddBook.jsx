@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
   FiArrowLeft,
   FiCalendar,
@@ -7,6 +7,7 @@ import {
   FiPlus,
   FiTrash2,
   FiUploadCloud,
+  FiX,
 } from 'react-icons/fi';
 import {
   Link,
@@ -20,41 +21,12 @@ import DatePicker from 'react-datepicker';
 import 'react-quill-new/dist/quill.snow.css';
 import 'react-datepicker/dist/react-datepicker.css';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
-
-const DEFAULT_CATEGORIES = [
-  'Novel',
-  'Poetry',
-  'Islamic Books',
-  'Self-Development & Marriage',
-  'Literature',
-  'History & Research',
-  'Philosophy & Thought',
-  'Thriller & Mystery',
-  'Short Stories',
-  'Science Fiction',
-  'Children & Young Adult',
-  'Essays & Articles',
-];
-
-// Suggestions for the sub-category field (user can still type anything)
-const SUB_CATEGORY_SUGGESTIONS = {
-  Novel: ['Romance', 'Historical', 'Social', 'Detective'],
-  Poetry: ['Modern', 'Classical', 'Ghazal'],
-  'Islamic Books': ['Tafsir', 'Hadith', 'Seerah', 'Fiqh'],
-  'Self-Development & Marriage': ['Motivation', 'Parenting', 'Marriage'],
-  'History & Research': ['Bangladesh', 'World History', 'Biography'],
-  'Philosophy & Thought': ['Western', 'Islamic', 'Contemporary'],
-  'Thriller & Mystery': ['Crime', 'Suspense', 'Horror'],
-  'Science Fiction': ['Space', 'Dystopian', 'Time Travel'],
-  'Children & Young Adult': ['Picture Books', 'Adventure', 'Fairy Tales'],
-};
-
-const DEFAULT_PUBLISHERS = [
-  'হসন্ত প্রকাশন',
-  'সেরা পাবলিকেশন',
-  'Hosonta Prokashon',
-];
+import { adminApi } from '../../../features/dashboard/admin/adminApi';
+import {
+  booksApi,
+  flattenCategories,
+} from '../../../features/dashboard/books/booksApi';
+import LoadingSpinner from '../../../components/common/LoadingSpinner';
 
 const QUILL_MODULES = {
   toolbar: [
@@ -65,11 +37,6 @@ const QUILL_MODULES = {
   ],
 };
 
-const pad = n => String(n).padStart(2, '0');
-const toLocalIso = d =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}:00`;
 const formatNice = d =>
   d.toLocaleString('en-GB', {
     day: '2-digit',
@@ -79,8 +46,6 @@ const formatNice = d =>
     minute: '2-digit',
   });
 
-const toDateOnly = d =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const formatDay = d =>
   d.toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -92,7 +57,6 @@ const inputCls =
   'h-10 w-full rounded-lg border border-dark/15 bg-white px-3 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none transition';
 const labelCls = 'block text-xs font-semibold text-dark/80 mb-1.5';
 
-/* Section wrapper: title sits OUTSIDE, fields sit INSIDE the card */
 function Section({ title, children }) {
   return (
     <section>
@@ -106,9 +70,128 @@ function Section({ title, children }) {
   );
 }
 
+function QuickCategoryModal({ parentOptions, onClose, onCreated }) {
+  const [nameBn, setNameBn] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [parentId, setParentId] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async e => {
+    e.preventDefault();
+    if (!nameBn.trim() && !nameEn.trim()) {
+      toast.error('Please enter a category name.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await booksApi.createCategory({
+        nameBn: nameBn.trim() || nameEn.trim(),
+        nameEn: nameEn.trim() || nameBn.trim(),
+        parentId: parentId || undefined,
+      });
+      toast.success('Category created successfully!');
+      onCreated(res?.data || null);
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create category.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onMouseDown={e => e.target === e.currentTarget && onClose()}
+    >
+      <form
+        onSubmit={handleSubmit}
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
+      >
+        <div className="mb-4 flex items-center justify-between border-b border-dark/10 pb-3">
+          <h3 className="font-heading text-base font-bold text-dark">
+            Add New Category
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-dark/50 hover:bg-cream hover:text-dark"
+            aria-label="Close"
+          >
+            <FiX size={16} />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className={labelCls}>
+              Bengali Name (nameBn) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={nameBn}
+              onChange={e => setNameBn(e.target.value)}
+              placeholder="e.g. কবিতা"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>
+              English Name (nameEn) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={nameEn}
+              onChange={e => setNameEn(e.target.value)}
+              placeholder="e.g. Poetry"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Parent Category (Optional)</label>
+            <select
+              value={parentId}
+              onChange={e => setParentId(e.target.value)}
+              className={inputCls}
+            >
+              <option value="">None (Top-level Category)</option>
+              {parentOptions.map(cat => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.nameBn}
+                  {cat.nameEn && cat.nameEn !== cat.nameBn
+                    ? ` (${cat.nameEn})`
+                    : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-dark/15 bg-white px-4 py-2 text-xs font-semibold text-dark hover:bg-cream"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
+          >
+            {saving ? 'Saving...' : 'Create Category'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function AddBook() {
   const { currentUser } = useAuth();
-  const { addBook, updateBook, books = [], publishers = [] } = useData();
   const navigate = useNavigate();
   const { id: editBookId } = useParams();
   const [searchParams] = useSearchParams();
@@ -119,39 +202,19 @@ export default function AddBook() {
   const backRoute = isAuthor ? '/dashboard/my-books' : '/dashboard/books';
 
   const isEditMode = Boolean(editBookId);
-  const existingBook = useMemo(() => {
-    if (!editBookId) return null;
-    return books.find(b => String(b.id) === String(editBookId)) || null;
-  }, [books, editBookId]);
-
-  const isUnauthorizedAuthorEdit =
-    isAuthor &&
-    isEditMode &&
-    (!existingBook || String(existingBook.authorId) !== String(currentUser?.id));
-
-  const categoryOptions = useMemo(() => {
-    const set = new Set([
-      ...DEFAULT_CATEGORIES,
-      ...books.map(b => b.category).filter(Boolean),
-    ]);
-    if (existingBook?.category) set.add(existingBook.category);
-    return Array.from(set);
-  }, [books, existingBook]);
-
-  const publisherOptions = useMemo(() => {
-    const fromContext = (publishers || []).map(p => p.name);
-    const set = new Set([
-      ...fromContext,
-      ...DEFAULT_PUBLISHERS,
-      ...books.map(b => b.publisher).filter(Boolean),
-    ]);
-    if (existingBook?.publisher) set.add(existingBook.publisher);
-    if (urlPublisher) set.add(urlPublisher);
-    return Array.from(set);
-  }, [publishers, books, existingBook, urlPublisher]);
 
   const fileInputRef = useRef(null);
   const pdfInputRef = useRef(null);
+
+  // Remote lookup lists
+  const [categoriesTree, setCategoriesTree] = useState([]);
+  const [publishersList, setPublishersList] = useState([]);
+  const [authorsList, setAuthorsList] = useState([]);
+  const [loadingLookups, setLoadingLookups] = useState(true);
+  const [loadingBook, setLoadingBook] = useState(isEditMode);
+  const [bookLoadError, setBookLoadError] = useState('');
+  const [existingBook, setExistingBook] = useState(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
 
   // Tab: 'book' (normal) or 'preorder'
   const [mode, setMode] = useState('book');
@@ -164,33 +227,31 @@ export default function AddBook() {
 
   // Description section
   const [productName, setProductName] = useState('');
-  const [category, setCategory] = useState('Novel');
-  const [customCategory, setCustomCategory] = useState('');
-  const [subCategory, setSubCategory] = useState('');
-  const [publisher, setPublisher] = useState(urlPublisher || 'হসন্ত প্রকাশন');
-  const [customPublisher, setCustomPublisher] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [subCategoryId, setSubCategoryId] = useState('');
+  const [publisherId, setPublisherId] = useState('');
+  const [authorId, setAuthorId] = useState('');
   const [authorName, setAuthorName] = useState(() =>
     currentUser?.role === 'author' ? currentUser?.name || '' : '',
   );
-  const [translatorName, setTranslatorName] = useState('');
   const [totalPages, setTotalPages] = useState('150');
-  const [coverType, setCoverType] = useState('Paperback');
-  const [publishingYear, setPublishingYear] = useState('2026');
-  const [isbn, setIsbn] = useState('');
+  const [coverType, setCoverType] = useState('PAPERBACK');
+  const [publishingYear, setPublishingYear] = useState(() =>
+    String(new Date().getFullYear()),
+  );
   const [description, setDescription] = useState('');
 
-  useEffect(() => {
-    if (urlPublisher && !isEditMode) setPublisher(urlPublisher);
-  }, [urlPublisher, isEditMode]);
-
-  // Pricing section
-  const [price, setPrice] = useState('350.00');
-  const [discount, setDiscount] = useState('25');
-  const [stockQuantity, setStockQuantity] = useState(25);
-  const [availabilityStatus, setAvailabilityStatus] = useState('In Stock');
+  // Pricing & inventory section
+  const [price, setPrice] = useState('350');
+  const [discount, setDiscount] = useState('0');
+  const [wholesalePrice, setWholesalePrice] = useState('0');
+  const [royaltyRate, setRoyaltyRate] = useState('10');
+  const [stockQuantity, setStockQuantity] = useState(10);
+  const [alertLimit, setAlertLimit] = useState(5);
 
   // Images / PDF / schedule
-  const [imagePreview, setImagePreview] = useState('');
+  const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [imageUrlsInput, setImageUrlsInput] = useState('');
   const [samplePdfFile, setSamplePdfFile] = useState(null);
   const [samplePdfUrl, setSamplePdfUrl] = useState('');
   const [samplePdfName, setSamplePdfName] = useState('');
@@ -204,48 +265,178 @@ export default function AddBook() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  // Pre-fill in edit mode
+  const flatCategories = useMemo(
+    () => flattenCategories(categoriesTree),
+    [categoriesTree],
+  );
+
+  const topLevelCategories = useMemo(() => {
+    const roots = flatCategories.filter(cat => !cat.parentId);
+    return roots.length > 0 ? roots : flatCategories;
+  }, [flatCategories]);
+
+  const subCategories = useMemo(() => {
+    if (!categoryId) return [];
+    return flatCategories.filter(
+      cat => String(cat.parentId || '') === String(categoryId),
+    );
+  }, [categoryId, flatCategories]);
+
+  const loadLookups = useCallback(async () => {
+    setLoadingLookups(true);
+    try {
+      const [catRes, pubRes, authorRes] = await Promise.allSettled([
+        booksApi.getCategories(),
+        booksApi.getPublishers({ page: 1, limit: 100 }),
+        adminApi.getAuthors({ page: 1, limit: 100 }),
+      ]);
+
+      if (catRes.status === 'fulfilled') {
+        const tree = catRes.value?.data || [];
+        setCategoriesTree(tree);
+        const flat = flattenCategories(tree);
+        const firstRoot = flat.find(c => !c.parentId) || flat[0];
+        if (!isEditMode && firstRoot) {
+          setCategoryId(prev => prev || firstRoot.id);
+        }
+      }
+
+      if (pubRes.status === 'fulfilled') {
+        const pubs = pubRes.value?.data || [];
+        setPublishersList(pubs);
+        if (!isEditMode && pubs.length > 0) {
+          const matchedUrlPub = urlPublisher
+            ? pubs.find(
+                p =>
+                  String(p.id) === String(urlPublisher) ||
+                  p.nameBn === urlPublisher ||
+                  p.nameEn === urlPublisher,
+              )
+            : null;
+          setPublisherId(prev => prev || matchedUrlPub?.id || pubs[0].id);
+        }
+      }
+
+      if (authorRes.status === 'fulfilled') {
+        const authors = Array.isArray(authorRes.value?.data)
+          ? authorRes.value.data
+          : [];
+        setAuthorsList(authors);
+        if (isAuthor && currentUser?.id) {
+          const matched = authors.find(
+            a =>
+              String(a.userId) === String(currentUser.id) ||
+              String(a.user?.id) === String(currentUser.id) ||
+              String(a.id) === String(currentUser.id),
+          );
+          if (matched) {
+            setAuthorId(prev => prev || matched.id);
+          }
+        }
+      }
+    } finally {
+      setLoadingLookups(false);
+    }
+  }, [currentUser?.id, isAuthor, isEditMode, urlPublisher]);
+
   useEffect(() => {
-    if (!existingBook) return;
-    setProductName(existingBook.title || '');
-    const existingCats = Array.isArray(existingBook.categories)
-      ? existingBook.categories
-      : [existingBook.category].filter(Boolean);
-    setCategory(existingCats[0] || 'Novel');
-    setSubCategory(existingBook.subCategory || '');
-    setPublisher(existingBook.publisher || 'Hosonta Prokashon');
-    setAuthorName(existingBook.author || '');
-    setTranslatorName(existingBook.translator || '');
-    setTotalPages(String(existingBook.pages || '150'));
-    setCoverType(existingBook.coverType || 'Paperback');
-    setPublishingYear(String(existingBook.publishedYear || '2026'));
-    setIsbn(existingBook.isbn || '');
-    setDescription(existingBook.description || '');
+    loadLookups();
+  }, [loadLookups]);
 
-    const regularPrice =
-      existingBook.price ??
-      existingBook.regularPrice ??
-      existingBook.retailPrice ??
-      '350.00';
-    setPrice(String(regularPrice));
-    setDiscount(String(existingBook.discount ?? existingBook.offer ?? '0'));
-    setStockQuantity(Number(existingBook.stock ?? 25));
-    setAvailabilityStatus(existingBook.availability || 'In Stock');
-
-    setImagePreview(existingBook.cover || existingBook.image || '');
-    setSamplePdfUrl(existingBook.samplePdfUrl || '');
-    setSamplePdfName(existingBook.samplePdfName || '');
-
-    if (existingBook.isPreOrder && existingBook.releaseDate) {
-      setMode('preorder');
-      setReleaseDate(new Date(`${existingBook.releaseDate}T00:00:00`));
+  // Fetch existing book in edit mode
+  useEffect(() => {
+    if (!isEditMode || !editBookId) {
+      setLoadingBook(false);
+      return;
     }
+    let active = true;
+    setLoadingBook(true);
+    setBookLoadError('');
+    booksApi
+      .getBookById(editBookId)
+      .then(res => {
+        if (!active) return;
+        const book = res?.data;
+        if (!book) {
+          setBookLoadError('Book not found.');
+          return;
+        }
+        setExistingBook(book);
+        setProductName(book.title || '');
+        setPublisherId(book.publisherId || '');
+        setAuthorId(book.authorId || '');
+        setAuthorName(book.authorName || book.author || '');
+        setTotalPages(String(book.totalPages ?? book.pages ?? 150));
+        setCoverType(
+          String(book.coverType || 'PAPERBACK').toUpperCase() === 'HARDCOVER'
+            ? 'HARDCOVER'
+            : 'PAPERBACK',
+        );
+        setPublishingYear(
+          String(book.publishYear ?? book.publishedYear ?? new Date().getFullYear()),
+        );
+        setDescription(book.description || '');
+        setPrice(String(book.price ?? 0));
+        setDiscount(String(book.discountPercent ?? 0));
+        setWholesalePrice(String(book.wholesalePrice ?? 0));
+        setRoyaltyRate(String(book.royaltyRate ?? 10));
+        setStockQuantity(Number(book.stock ?? 0));
+        setAlertLimit(Number(book.alertLimit ?? 5));
+        setCoverImageUrl(book.coverImageUrl || '');
+        setImageUrlsInput(
+          Array.isArray(book.imageUrls) ? book.imageUrls.join('\n') : '',
+        );
+        setSamplePdfUrl(book.samplePdfUrl || '');
+        if (book.samplePdfUrl) {
+          setSamplePdfName('Existing Sample PDF');
+        }
+        if (
+          String(book.status || '').toUpperCase() === 'SCHEDULED' ||
+          book.scheduledAt
+        ) {
+          setIsScheduled(true);
+          if (book.scheduledAt) {
+            const parsed = new Date(book.scheduledAt);
+            if (!Number.isNaN(parsed.getTime())) setScheduleAt(parsed);
+          }
+        }
+      })
+      .catch(err => {
+        if (!active) return;
+        setBookLoadError(err?.message || 'Failed to load book details.');
+      })
+      .finally(() => {
+        if (active) setLoadingBook(false);
+      });
 
-    if (existingBook.isScheduled && existingBook.scheduledAt) {
-      setIsScheduled(true);
-      setScheduleAt(new Date(existingBook.scheduledAt));
+    return () => {
+      active = false;
+    };
+  }, [editBookId, isEditMode]);
+
+  // Resolve parent/sub category when both book and categories are loaded
+  useEffect(() => {
+    if (!existingBook?.categoryId || flatCategories.length === 0) return;
+    const matched = flatCategories.find(
+      c => String(c.id) === String(existingBook.categoryId),
+    );
+    if (matched?.parentId) {
+      setCategoryId(matched.parentId);
+      setSubCategoryId(matched.id);
+    } else {
+      setCategoryId(existingBook.categoryId);
+      setSubCategoryId('');
     }
-  }, [existingBook]);
+  }, [existingBook?.categoryId, flatCategories]);
+
+  const isUnauthorizedAuthorEdit =
+    isAuthor &&
+    isEditMode &&
+    !loadingBook &&
+    existingBook &&
+    String(existingBook.authorObj?.user?.id || existingBook.authorId) !==
+      String(currentUser?.id) &&
+    String(existingBook.authorId) !== String(authorId);
 
   const sellingPrice = useMemo(() => {
     const p = parseFloat(price) || 0;
@@ -266,7 +457,7 @@ export default function AddBook() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => setImagePreview(reader.result);
+    reader.onload = () => setCoverImageUrl(String(reader.result || ''));
     reader.readAsDataURL(file);
   };
 
@@ -308,6 +499,9 @@ export default function AddBook() {
   const validateForm = () => {
     const errs = {};
     if (!productName.trim()) errs.productName = 'Product name is required';
+    if (!categoryId && !subCategoryId)
+      errs.categoryId = 'Please select a category';
+    if (!publisherId) errs.publisherId = 'Please select a publisher';
     if (!authorName.trim()) errs.authorName = 'Author name is required';
     if (!price || parseFloat(price) <= 0)
       errs.price = 'Please enter a valid price';
@@ -321,6 +515,18 @@ export default function AddBook() {
     return Object.keys(errs).length === 0;
   };
 
+  const handleAuthorSelect = selectedId => {
+    setAuthorId(selectedId);
+    if (selectedId) {
+      const found = authorsList.find(a => String(a.id) === String(selectedId));
+      const resolvedName = found?.user?.name || found?.name || '';
+      if (resolvedName) {
+        setAuthorName(resolvedName);
+        if (errors.authorName) setErrors(prev => ({ ...prev, authorName: null }));
+      }
+    }
+  };
+
   // ---------- Submit ----------
   const handleSave = async targetStatus => {
     if (isPendingAuthor) return;
@@ -329,98 +535,113 @@ export default function AddBook() {
       return;
     }
 
+    const effectiveCategoryId = subCategoryId || categoryId;
+    if (!effectiveCategoryId) {
+      setErrors(prev => ({ ...prev, categoryId: 'Please select a category' }));
+      toast.error('Please select a category');
+      return;
+    }
+    if (!publisherId) {
+      setErrors(prev => ({
+        ...prev,
+        publisherId: 'Please select a publisher',
+      }));
+      toast.error('Please select a publisher');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const selectedCategory =
-        category === 'Other' && customCategory.trim()
-          ? customCategory.trim()
-          : category;
-
-      const selectedPublisher =
-        publisher === 'Other Publisher' && customPublisher.trim()
-          ? customPublisher.trim()
-          : publisher;
-
-      const coverImg =
-        imagePreview ||
-        'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=700&q=80';
-
       const finalStatus =
         targetStatus === 'draft'
-          ? 'draft'
+          ? 'DRAFT'
           : isAuthor
-            ? 'pending'
+            ? 'PENDING'
             : !isPreOrder && isScheduled
-              ? 'scheduled'
-              : 'published';
+              ? 'SCHEDULED'
+              : 'PUBLISHED';
 
-      // Quill returns "<p><br></p>" when empty
       const cleanDescription =
         description.replace(/<(.|\n)*?>/g, '').trim() === '' ? '' : description;
 
-      const payload = {
+      const parsedImageUrls = imageUrlsInput
+        .split(/[\n,]+/)
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      const trimmedCover = coverImageUrl.trim();
+      const trimmedPdf = samplePdfUrl.trim();
+
+      const baseBody = {
         title: productName.trim() || 'Untitled Book',
-        author:
+        categoryId: effectiveCategoryId,
+        publisherId,
+        authorName:
           authorName.trim() ||
           (isAuthor ? currentUser?.name : '') ||
           'Unknown Author',
-        ...(existingBook?.authorId !== undefined
-          ? { authorId: existingBook.authorId }
-          : isAuthor && currentUser?.id
-            ? { authorId: currentUser.id }
-            : {}),
-        translator: translatorName.trim(),
-        publisher: selectedPublisher,
-        category: selectedCategory,
-        categories: [selectedCategory],
-        subCategory: subCategory.trim(),
-        pages: parseInt(totalPages, 10) || 0,
-        coverType,
-        publishedYear: parseInt(publishingYear, 10) || new Date().getFullYear(),
-        isbn: isbn.trim(),
+        ...(authorId ? { authorId } : {}),
+        totalPages: parseInt(totalPages, 10) || 0,
+        coverType: coverType === 'HARDCOVER' ? 'HARDCOVER' : 'PAPERBACK',
+        publishYear: parseInt(publishingYear, 10) || new Date().getFullYear(),
         description: cleanDescription,
         price: parseFloat(price) || 0,
-        regularPrice: parseFloat(price) || 0,
-        discount: parseFloat(discount) || 0,
-        offer: parseFloat(discount) || 0,
+        discountPercent: parseFloat(discount) || 0,
+        wholesalePrice: parseFloat(wholesalePrice) || 0,
+        royaltyRate: parseFloat(royaltyRate) || 0,
+        alertLimit: parseInt(alertLimit, 10) || 5,
+        ...(trimmedCover ? { coverImageUrl: trimmedCover } : {}),
+        imageUrls: parsedImageUrls,
+        ...(trimmedPdf ? { samplePdfUrl: trimmedPdf } : {}),
         salePrice: parseFloat(sellingPrice) || 0,
-        offerPrice: parseFloat(sellingPrice) || 0,
-        stock: parseInt(stockQuantity, 10) || 0,
-        availability: isPreOrder ? 'Pre-Order' : availabilityStatus,
-        status: finalStatus,
-        isPreOrder,
-        releaseDate: isPreOrder ? toDateOnly(releaseDate) : null,
-        isScheduled: !isAuthor && !isPreOrder && Boolean(isScheduled),
-        scheduledAt:
-          !isAuthor && !isPreOrder && isScheduled
-            ? toLocalIso(scheduleAt)
-            : null,
-        cover: coverImg,
-        image: coverImg,
-        samplePdfName: hasPdf ? samplePdfName || 'sample-preview.pdf' : null,
-        samplePdfUrl: samplePdfUrl || null,
-        isNew: true,
-        featured: existingBook?.featured ?? false,
       };
 
       if (isEditMode) {
-        if (typeof updateBook === 'function') updateBook(editBookId, payload);
+        await booksApi.updateBook(editBookId, baseBody);
+
+        const prevStatus = String(existingBook?.status || '').toUpperCase();
+        const nextScheduledIso =
+          finalStatus === 'SCHEDULED' ? scheduleAt.toISOString() : null;
+        const prevScheduledIso = existingBook?.scheduledAt
+          ? new Date(existingBook.scheduledAt).toISOString()
+          : null;
+
+        if (
+          finalStatus !== prevStatus ||
+          (finalStatus === 'SCHEDULED' && nextScheduledIso !== prevScheduledIso)
+        ) {
+          await booksApi.updateBookStatus(editBookId, {
+            status: finalStatus,
+            ...(nextScheduledIso ? { scheduledAt: nextScheduledIso } : {}),
+          });
+        }
+
         toast.success(
-          isAuthor && finalStatus === 'pending'
-            ? `Book "${payload.title}" updated and submitted for editorial review!`
-            : `Book "${payload.title}" updated successfully!`,
+          isAuthor && finalStatus === 'PENDING'
+            ? `Book "${baseBody.title}" updated and submitted for editorial review!`
+            : `Book "${baseBody.title}" updated successfully!`,
         );
       } else {
-        if (typeof addBook === 'function') addBook(payload);
-        if (finalStatus === 'pending') {
+        const createPayload = {
+          ...baseBody,
+          stock: parseInt(stockQuantity, 10) || 0,
+          status: finalStatus,
+          ...(finalStatus === 'SCHEDULED'
+            ? { scheduledAt: scheduleAt.toISOString() }
+            : {}),
+        };
+
+        await booksApi.createBook(createPayload);
+
+        if (finalStatus === 'PENDING') {
           toast.success('Book submitted for editorial review!');
-        } else if (finalStatus === 'published' && isPreOrder) {
+        } else if (finalStatus === 'PUBLISHED' && isPreOrder) {
           toast.success(
             `Pre-order opened — releases on ${formatDay(releaseDate)}!`,
           );
-        } else if (finalStatus === 'scheduled') {
+        } else if (finalStatus === 'SCHEDULED') {
           toast.success(`Book scheduled for ${formatNice(scheduleAt)}!`);
-        } else if (finalStatus === 'draft') {
+        } else if (finalStatus === 'DRAFT') {
           toast.success('Book saved as draft successfully!');
         } else {
           toast.success('Book published to catalog successfully!');
@@ -430,11 +651,33 @@ export default function AddBook() {
       navigate(backRoute);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to save book. Please try again.');
+      toast.error(err?.message || 'Failed to save book. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (loadingBook) {
+    return (
+      <div className="flex min-h-[320px] items-center justify-center">
+        <LoadingSpinner label="Loading book details..." />
+      </div>
+    );
+  }
+
+  if (isEditMode && bookLoadError) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-8 text-center">
+        <p className="text-sm font-semibold text-red-700">{bookLoadError}</p>
+        <Link
+          to={backRoute}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-dark hover:bg-red-100/40"
+        >
+          <FiArrowLeft size={14} /> Back to Books
+        </Link>
+      </div>
+    );
+  }
 
   if (isUnauthorizedAuthorEdit) {
     return (
@@ -444,7 +687,7 @@ export default function AddBook() {
         </p>
         <Link
           to="/dashboard/my-books"
-          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-dark border border-red-200 hover:bg-red-100/40"
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-dark hover:bg-red-100/40"
         >
           <FiArrowLeft size={14} /> Back to My Books
         </Link>
@@ -469,11 +712,8 @@ export default function AddBook() {
           ? 'Schedule Book'
           : 'Publish Product';
 
-  const subCategoryHints = SUB_CATEGORY_SUGGESTIONS[category] || [];
-
   return (
     <div className="mx-auto max-w-5xl space-y-4 pb-12 font-sans">
-      {/* Scoped styling for the editor and the calendar */}
       <style>{`
         .book-editor .ql-toolbar { border-radius: 0.5rem 0.5rem 0 0; border-color: rgb(0 0 0 / 0.15); background: #fafafa; }
         .book-editor .ql-container { border-radius: 0 0 0.5rem 0.5rem; border-color: rgb(0 0 0 / 0.15); font-size: 0.875rem; min-height: 140px; }
@@ -501,11 +741,11 @@ export default function AddBook() {
         <div>
           <Link
             to={backRoute}
-            className="sm:hidden inline-flex items-center gap-1.5 text-xs font-semibold text-dark/60 transition hover:text-dark"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-dark/60 transition hover:text-dark"
           >
-            <FiArrowLeft size={18} />
+            <FiArrowLeft size={15} /> Back to Books
           </Link>
-          <h1 className="mt-0.5 font-heading text-md font-bold tracking-tight text-dark sm:text-xl">
+          <h1 className="mt-1 font-heading text-md font-bold tracking-tight text-dark sm:text-xl">
             {isEditMode
               ? `Edit Book: ${existingBook?.title || ''}`
               : 'Add New Book'}
@@ -519,7 +759,7 @@ export default function AddBook() {
             onClick={() => handleSave('draft')}
             className="rounded-lg border border-dark/20 bg-white px-4 py-2 text-xs font-bold text-dark transition hover:bg-cream disabled:opacity-50"
           >
-            Save Draft
+            {isSubmitting ? 'Saving...' : 'Save Draft'}
           </button>
           <button
             type="button"
@@ -527,7 +767,7 @@ export default function AddBook() {
             onClick={() => handleSave('publish')}
             className="rounded-lg bg-primary px-5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
           >
-            {publishLabel}
+            {isSubmitting ? 'Saving...' : publishLabel}
           </button>
         </div>
       </div>
@@ -593,76 +833,120 @@ export default function AddBook() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelCls}>Category</label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-dark/80">
+                    Category <span className="text-red-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsCategoryModalOpen(true)}
+                    className="text-[11px] font-semibold text-primary-hover hover:underline"
+                  >
+                    + New
+                  </button>
+                </div>
                 <select
-                  value={category}
+                  value={categoryId}
                   onChange={e => {
-                    setCategory(e.target.value);
-                    setSubCategory('');
+                    setCategoryId(e.target.value);
+                    setSubCategoryId('');
+                    if (errors.categoryId)
+                      setErrors({ ...errors, categoryId: null });
                   }}
-                  className={inputCls}
+                  className={`${inputCls} ${errors.categoryId ? 'border-red-500' : ''}`}
                 >
-                  {categoryOptions.map(cat => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  <option value="">
+                    {loadingLookups ? 'Loading...' : 'Select category'}
+                  </option>
+                  {topLevelCategories.map(cat => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.nameBn}
+                      {cat.nameEn && cat.nameEn !== cat.nameBn
+                        ? ` (${cat.nameEn})`
+                        : ''}
                     </option>
                   ))}
-                  <option value="Other">Other Category...</option>
                 </select>
+                {errors.categoryId && (
+                  <span className="mt-1 block text-xs text-red-500">
+                    {errors.categoryId}
+                  </span>
+                )}
               </div>
+
               <div>
                 <label className={labelCls}>Sub Category</label>
-                <input
-                  type="text"
-                  list="sub-category-list"
-                  placeholder="Select or type"
-                  value={subCategory}
-                  onChange={e => setSubCategory(e.target.value)}
-                  className={inputCls}
-                />
-                <datalist id="sub-category-list">
-                  {subCategoryHints.map(s => (
-                    <option key={s} value={s} />
+                <select
+                  value={subCategoryId}
+                  onChange={e => setSubCategoryId(e.target.value)}
+                  disabled={subCategories.length === 0}
+                  className={`${inputCls} disabled:cursor-not-allowed disabled:bg-cream/50`}
+                >
+                  <option value="">
+                    {subCategories.length > 0
+                      ? 'Optional sub-category'
+                      : 'No sub-categories'}
+                  </option>
+                  {subCategories.map(sub => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.nameBn}
+                      {sub.nameEn && sub.nameEn !== sub.nameBn
+                        ? ` (${sub.nameEn})`
+                        : ''}
+                    </option>
                   ))}
-                </datalist>
+                </select>
               </div>
-              {category === 'Other' && (
-                <input
-                  type="text"
-                  placeholder="Enter custom category"
-                  value={customCategory}
-                  onChange={e => setCustomCategory(e.target.value)}
-                  className={`${inputCls} col-span-2`}
-                />
-              )}
             </div>
           </div>
 
-          {/* Publisher | Author | Translator */}
+          {/* Publisher | Author Account | Author Name */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className={labelCls}>Publisher</label>
+              <label className={labelCls}>
+                Publisher <span className="text-red-500">*</span>
+              </label>
               <select
-                value={publisher}
-                onChange={e => setPublisher(e.target.value)}
-                className={inputCls}
+                value={publisherId}
+                onChange={e => {
+                  setPublisherId(e.target.value);
+                  if (errors.publisherId)
+                    setErrors({ ...errors, publisherId: null });
+                }}
+                className={`${inputCls} ${errors.publisherId ? 'border-red-500' : ''}`}
               >
-                {publisherOptions.map(pub => (
-                  <option key={pub} value={pub}>
-                    {pub}
+                <option value="">
+                  {loadingLookups ? 'Loading...' : 'Select publisher'}
+                </option>
+                {publishersList.map(pub => (
+                  <option key={pub.id} value={pub.id}>
+                    {pub.nameBn || pub.nameEn || pub.name}
+                    {pub.code ? ` (${pub.code})` : ''}
                   </option>
                 ))}
-                <option value="Other Publisher">Other Publisher...</option>
               </select>
-              {publisher === 'Other Publisher' && (
-                <input
-                  type="text"
-                  placeholder="Enter publisher name"
-                  value={customPublisher}
-                  onChange={e => setCustomPublisher(e.target.value)}
-                  className={`${inputCls} mt-2`}
-                />
+              {errors.publisherId && (
+                <span className="mt-1 block text-xs text-red-500">
+                  {errors.publisherId}
+                </span>
               )}
+            </div>
+
+            <div>
+              <label className={labelCls}>Registered Author (Optional)</label>
+              <select
+                value={authorId}
+                onChange={e => handleAuthorSelect(e.target.value)}
+                disabled={isAuthor && Boolean(authorId)}
+                className={`${inputCls} disabled:cursor-not-allowed disabled:bg-cream/50`}
+              >
+                <option value="">Not linked / External author</option>
+                {authorsList.map(a => (
+                  <option key={a.id} value={a.id}>
+                    {a.user?.name || a.name || a.id}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -686,20 +970,9 @@ export default function AddBook() {
                 </span>
               )}
             </div>
-
-            <div>
-              <label className={labelCls}>Translator Name</label>
-              <input
-                type="text"
-                placeholder="If translated"
-                value={translatorName}
-                onChange={e => setTranslatorName(e.target.value)}
-                className={inputCls}
-              />
-            </div>
           </div>
 
-          {/* Pages | Cover | Year | ISBN */}
+          {/* Pages | Cover | Year | Royalty Rate */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div>
               <label className={labelCls}>Total Pages</label>
@@ -719,8 +992,8 @@ export default function AddBook() {
                 onChange={e => setCoverType(e.target.value)}
                 className={inputCls}
               >
-                <option value="Paperback">পেপারব্যাক</option>
-                <option value="Hardcover">হার্ডকভার</option>
+                <option value="PAPERBACK">পেপারব্যাক (Paperback)</option>
+                <option value="HARDCOVER">হার্ডকভার (Hardcover)</option>
               </select>
             </div>
             <div>
@@ -736,15 +1009,15 @@ export default function AddBook() {
               />
             </div>
             <div>
-              <label className={labelCls}>ISBN</label>
+              <label className={labelCls}>Royalty Rate (%)</label>
               <input
-                type="text"
-                inputMode="numeric"
-                placeholder="978-984-..."
-                value={isbn}
-                onChange={e =>
-                  setIsbn(e.target.value.replace(/[^0-9Xx-]/g, ''))
-                }
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                placeholder="10"
+                value={royaltyRate}
+                onChange={e => setRoyaltyRate(e.target.value)}
                 className={inputCls}
               />
             </div>
@@ -768,7 +1041,7 @@ export default function AddBook() {
 
       {/* ============ Pricing & Availability ============ */}
       <Section title="Pricing & Availability">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <div>
             <label className={labelCls}>
               Price <span className="text-red-500">*</span>
@@ -779,26 +1052,34 @@ export default function AddBook() {
               min="0"
               placeholder="0.00"
               value={price}
-              onChange={e => setPrice(e.target.value)}
+              onChange={e => {
+                setPrice(e.target.value);
+                if (errors.price) setErrors({ ...errors, price: null });
+              }}
               className={`${inputCls} ${errors.price ? 'border-red-500' : ''}`}
             />
+            {errors.price && (
+              <span className="mt-1 block text-xs text-red-500">
+                {errors.price}
+              </span>
+            )}
           </div>
 
           <div>
-            <label className={labelCls}>Discount</label>
+            <label className={labelCls}>Discount (%)</label>
             <input
-              type="text"
-              placeholder="0%"
-              value={discount ? `${discount}%` : ''}
-              onChange={e =>
-                setDiscount(e.target.value.replace(/%/g, '').trim())
-              }
+              type="number"
+              min="0"
+              max="100"
+              placeholder="0"
+              value={discount}
+              onChange={e => setDiscount(e.target.value)}
               className={inputCls}
             />
           </div>
 
           <div>
-            <label className={labelCls}>Selling Price</label>
+            <label className={labelCls}>Sale Price</label>
             <input
               type="text"
               readOnly
@@ -808,12 +1089,28 @@ export default function AddBook() {
           </div>
 
           <div>
-            <label className={labelCls}>Stock Quantity</label>
+            <label className={labelCls}>Wholesale Price</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={wholesalePrice}
+              onChange={e => setWholesalePrice(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+
+          <div>
+            <label className={labelCls}>
+              Stock Quantity{isEditMode ? ' (Read-only)' : ''}
+            </label>
             <div className="flex h-10 w-full items-center overflow-hidden rounded-lg border border-dark/15 bg-white">
               <button
                 type="button"
+                disabled={isEditMode}
                 onClick={handleDecrementStock}
-                className="flex h-full w-9 shrink-0 items-center justify-center border-r border-dark/10 text-dark/70 transition hover:bg-cream"
+                className="flex h-full w-9 shrink-0 items-center justify-center border-r border-dark/10 text-dark/70 transition hover:bg-cream disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Decrease quantity"
               >
                 <FiMinus size={14} />
@@ -821,18 +1118,20 @@ export default function AddBook() {
               <input
                 type="number"
                 min="0"
+                disabled={isEditMode}
                 value={stockQuantity}
                 onChange={e =>
                   setStockQuantity(
                     Math.max(0, parseInt(e.target.value, 10) || 0),
                   )
                 }
-                className="h-full w-full min-w-0 bg-transparent text-center text-sm font-semibold text-dark focus:outline-none"
+                className="h-full w-full min-w-0 bg-transparent text-center text-sm font-semibold text-dark focus:outline-none disabled:cursor-not-allowed disabled:text-dark/50"
               />
               <button
                 type="button"
+                disabled={isEditMode}
                 onClick={handleIncrementStock}
-                className="flex h-full w-9 shrink-0 items-center justify-center border-l border-dark/10 text-dark/70 transition hover:bg-cream"
+                className="flex h-full w-9 shrink-0 items-center justify-center border-l border-dark/10 text-dark/70 transition hover:bg-cream disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Increase quantity"
               >
                 <FiPlus size={14} />
@@ -841,18 +1140,17 @@ export default function AddBook() {
           </div>
 
           <div>
-            <label className={labelCls}>Availability</label>
-            <select
-              value={isPreOrder ? 'Pre-Order' : availabilityStatus}
-              onChange={e => setAvailabilityStatus(e.target.value)}
-              disabled={isPreOrder}
-              className={`${inputCls} disabled:cursor-not-allowed disabled:bg-cream/50`}
-            >
-              <option value="In Stock">In Stock</option>
-              <option value="Out of Stock">Out of Stock</option>
-              <option value="Pre-Order">Pre-Order</option>
-              <option value="Upcoming">Upcoming</option>
-            </select>
+            <label className={labelCls}>Low Stock Alert</label>
+            <input
+              type="number"
+              min="0"
+              placeholder="5"
+              value={alertLimit}
+              onChange={e =>
+                setAlertLimit(Math.max(0, parseInt(e.target.value, 10) || 0))
+              }
+              className={inputCls}
+            />
           </div>
         </div>
       </Section>
@@ -869,7 +1167,7 @@ export default function AddBook() {
             className="hidden"
           />
 
-          {!imagePreview ? (
+          {!coverImageUrl ? (
             <div
               onClick={() => fileInputRef.current?.click()}
               onDragOver={e => e.preventDefault()}
@@ -877,7 +1175,7 @@ export default function AddBook() {
                 e.preventDefault();
                 processImageFile(e.dataTransfer.files?.[0]);
               }}
-              className="flex h-52 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
+              className="flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
             >
               <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-dark/10 bg-white text-dark/70">
                 <FiUploadCloud size={20} />
@@ -890,11 +1188,11 @@ export default function AddBook() {
               </p>
             </div>
           ) : (
-            <div className="flex h-52 items-center gap-4 rounded-xl border border-dark/15 bg-cream/20 p-3">
+            <div className="flex h-44 items-center gap-4 rounded-xl border border-dark/15 bg-cream/20 p-3">
               <img
-                src={imagePreview}
+                src={coverImageUrl}
                 alt="Book cover preview"
-                className="h-full w-32 shrink-0 rounded-lg border border-dark/10 object-cover"
+                className="h-full w-28 shrink-0 rounded-lg border border-dark/10 object-cover"
               />
               <div className="flex-1 space-y-2">
                 <p className="text-sm font-bold text-dark">Cover selected</p>
@@ -908,7 +1206,7 @@ export default function AddBook() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setImagePreview('')}
+                    onClick={() => setCoverImageUrl('')}
                     className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
                   >
                     <FiTrash2 size={13} /> Remove
@@ -917,6 +1215,31 @@ export default function AddBook() {
               </div>
             </div>
           )}
+
+          <div className="mt-3 space-y-2.5">
+            <div>
+              <label className={labelCls}>Cover Image URL</label>
+              <input
+                type="url"
+                placeholder="https://example.com/cover.jpg"
+                value={coverImageUrl}
+                onChange={e => setCoverImageUrl(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>
+                Additional Gallery Image URLs (optional, one per line)
+              </label>
+              <textarea
+                rows={2}
+                placeholder="https://example.com/page-1.jpg"
+                value={imageUrlsInput}
+                onChange={e => setImageUrlsInput(e.target.value)}
+                className="w-full rounded-lg border border-dark/15 bg-white p-2.5 text-xs text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none"
+              />
+            </div>
+          </div>
         </Section>
 
         {/* Sample PDF */}
@@ -937,7 +1260,7 @@ export default function AddBook() {
                 e.preventDefault();
                 processPdfFile(e.dataTransfer.files?.[0]);
               }}
-              className="flex h-52 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
+              className="flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
             >
               <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-dark/10 bg-white text-dark/70">
                 <FiFileText size={20} />
@@ -950,7 +1273,7 @@ export default function AddBook() {
               </p>
             </div>
           ) : (
-            <div className="flex h-52 flex-col items-center justify-center gap-3 rounded-xl border border-dark/15 bg-emerald-50/60 p-4 text-center">
+            <div className="flex h-44 flex-col items-center justify-center gap-3 rounded-xl border border-dark/15 bg-emerald-50/60 p-4 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
                 <FiFileText size={22} />
               </div>
@@ -982,6 +1305,22 @@ export default function AddBook() {
               </div>
             </div>
           )}
+
+          <div className="mt-3">
+            <label className={labelCls}>Sample PDF URL</label>
+            <input
+              type="url"
+              placeholder="https://example.com/sample.pdf"
+              value={samplePdfUrl}
+              onChange={e => {
+                setSamplePdfUrl(e.target.value);
+                if (e.target.value && !samplePdfName) {
+                  setSamplePdfName('Sample Preview PDF');
+                }
+              }}
+              className={inputCls}
+            />
+          </div>
         </Section>
       </div>
 
@@ -1061,7 +1400,7 @@ export default function AddBook() {
                   <DatePicker
                     selected={scheduleAt}
                     onChange={d => d && setScheduleAt(d)}
-                    minDate={new Date()}
+                    minDate={startOfToday}
                     showTimeSelect
                     timeIntervals={15}
                     timeCaption="Time"
@@ -1089,7 +1428,7 @@ export default function AddBook() {
           onClick={() => handleSave('draft')}
           className="rounded-lg border border-dark/20 bg-white px-5 py-2 text-sm font-semibold text-dark transition hover:bg-cream disabled:opacity-50"
         >
-          Save Draft
+          {isSubmitting ? 'Saving...' : 'Save Draft'}
         </button>
         <button
           type="button"
@@ -1097,9 +1436,28 @@ export default function AddBook() {
           onClick={() => handleSave('publish')}
           className="rounded-lg bg-primary px-6 py-2 text-sm font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
         >
-          {publishLabel}
+          {isSubmitting ? 'Saving...' : publishLabel}
         </button>
       </div>
+
+      {isCategoryModalOpen && (
+        <QuickCategoryModal
+          parentOptions={topLevelCategories}
+          onClose={() => setIsCategoryModalOpen(false)}
+          onCreated={created => {
+            loadLookups();
+            if (created?.id) {
+              if (created.parentId) {
+                setCategoryId(created.parentId);
+                setSubCategoryId(created.id);
+              } else {
+                setCategoryId(created.id);
+                setSubCategoryId('');
+              }
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

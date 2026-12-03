@@ -1,0 +1,356 @@
+import { apiRequest } from '../../../services/apiClient'
+
+export function normalizeApiCategory(cat, parent = null) {
+  if (!cat || typeof cat !== 'object') return null
+  return {
+    id: cat.id,
+    nameBn: cat.nameBn || cat.nameEn || '',
+    nameEn: cat.nameEn || cat.nameBn || '',
+    slug: cat.slug || '',
+    parentId: cat.parentId ?? parent?.id ?? null,
+    parentName: parent ? parent.nameBn || parent.nameEn || '' : '',
+    bookCount: Number(cat.bookCount ?? 0),
+    children: Array.isArray(cat.children)
+      ? cat.children.map((child) => normalizeApiCategory(child, cat)).filter(Boolean)
+      : [],
+  }
+}
+
+export function flattenCategories(categories = []) {
+  const result = []
+  const visit = (list, parent = null, depth = 0) => {
+    list.forEach((item) => {
+      const normalized = normalizeApiCategory(item, parent)
+      if (!normalized) return
+      result.push({ ...normalized, depth })
+      if (normalized.children.length > 0) {
+        visit(normalized.children, normalized, depth + 1)
+      }
+    })
+  }
+  visit(Array.isArray(categories) ? categories : [])
+  return result
+}
+
+export function normalizeApiBook(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const categoryName =
+    raw.category?.nameBn || raw.category?.nameEn || raw.categoryName || ''
+  const publisherName =
+    raw.publisher?.nameBn || raw.publisher?.nameEn || raw.publisherName || ''
+  const authorName =
+    raw.authorName || raw.author?.user?.name || raw.author?.name || ''
+  const price = Number(raw.price ?? 0)
+  const discountPercent = Number(raw.discountPercent ?? raw.discount ?? 0)
+  const salePrice =
+    raw.salePrice !== undefined && raw.salePrice !== null
+      ? Number(raw.salePrice)
+      : Math.max(0, Math.round(price * (1 - discountPercent / 100)))
+  const wholesalePrice =
+    raw.wholesalePrice !== undefined && raw.wholesalePrice !== null
+      ? Number(raw.wholesalePrice)
+      : null
+  const royaltyRate =
+    raw.royaltyRate !== undefined && raw.royaltyRate !== null
+      ? Number(raw.royaltyRate)
+      : null
+  const imageUrls = Array.isArray(raw.bookImages)
+    ? raw.bookImages
+        .map((img) => (typeof img === 'string' ? img : img?.imageUrl || img?.url || ''))
+        .filter(Boolean)
+    : Array.isArray(raw.imageUrls)
+      ? raw.imageUrls.filter(Boolean)
+      : []
+
+  const statusUpper = String(raw.status || 'DRAFT').toUpperCase()
+
+  return {
+    ...raw,
+    id: raw.id,
+    title: raw.title || '',
+    slug: raw.slug || '',
+    sku: raw.sku || '',
+    isbn: raw.isbn || raw.sku || '',
+    description: raw.description || '',
+    categoryId: raw.categoryId || raw.category?.id || '',
+    categoryObj: raw.category || null,
+    category: categoryName,
+    publisherId: raw.publisherId || raw.publisher?.id || '',
+    publisherObj: raw.publisher || null,
+    publisher: publisherName,
+    authorId: raw.authorId || raw.author?.id || '',
+    authorObj: raw.author || null,
+    authorName,
+    author: authorName || 'Unknown Author',
+    totalPages: Number(raw.totalPages ?? raw.pages ?? 0),
+    pages: Number(raw.totalPages ?? raw.pages ?? 0),
+    coverType: String(raw.coverType || 'PAPERBACK').toUpperCase(),
+    publishYear: raw.publishYear ?? raw.publishedYear ?? null,
+    publishedYear: raw.publishYear ?? raw.publishedYear ?? null,
+    price,
+    retailPrice: price,
+    discountPercent,
+    discount: discountPercent,
+    offer: discountPercent,
+    salePrice,
+    wholesalePrice,
+    royaltyRate,
+    stock: Number(raw.stock ?? 0),
+    alertLimit: Number(raw.alertLimit ?? raw.lowStockLimit ?? 5),
+    lowStockLimit: Number(raw.alertLimit ?? raw.lowStockLimit ?? 5),
+    availability: raw.availability || '',
+    coverImageUrl: raw.coverImageUrl || raw.cover || raw.image || '',
+    cover: raw.coverImageUrl || raw.cover || raw.image || '',
+    image: raw.coverImageUrl || raw.cover || raw.image || '',
+    bookImages: Array.isArray(raw.bookImages) ? raw.bookImages : [],
+    imageUrls,
+    samplePdfUrl: raw.samplePdfUrl || '',
+    status: statusUpper,
+    isScheduled: statusUpper === 'SCHEDULED' || Boolean(raw.scheduledAt),
+    scheduledAt: raw.scheduledAt || null,
+    publishedAt: raw.publishedAt || null,
+    createdAt: raw.createdAt || null,
+    updatedAt: raw.updatedAt || null,
+  }
+}
+
+export function normalizeBookHistoryEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null
+  let changesList = []
+  if (Array.isArray(entry.changes)) {
+    changesList = entry.changes
+  } else if (entry.changes && typeof entry.changes === 'object') {
+    changesList = Object.entries(entry.changes).map(([field, value]) => {
+      if (value && typeof value === 'object' && ('from' in value || 'to' in value)) {
+        return { field, from: value.from ?? '—', to: value.to ?? '—' }
+      }
+      if (value && typeof value === 'object' && ('old' in value || 'new' in value)) {
+        return { field, from: value.old ?? '—', to: value.new ?? '—' }
+      }
+      if (value && typeof value === 'object' && ('before' in value || 'after' in value)) {
+        return { field, from: value.before ?? '—', to: value.after ?? '—' }
+      }
+      return {
+        field,
+        from: '—',
+        to: typeof value === 'object' && value !== null ? JSON.stringify(value) : value,
+      }
+    })
+  }
+
+  return {
+    ...entry,
+    id: entry.id,
+    bookId: entry.bookId,
+    bookTitle: entry.book?.title || entry.bookTitle || 'Untitled Book',
+    bookSku: entry.book?.sku || '',
+    bookSlug: entry.book?.slug || '',
+    action: String(entry.action || 'UPDATED').toLowerCase(),
+    editedBy: entry.editor?.name || entry.editedBy || 'System',
+    role: entry.editor?.role || entry.role || '',
+    editedAt: entry.createdAt || entry.editedAt || null,
+    changes: changesList,
+  }
+}
+
+export function normalizeBookSubmission(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const book = raw.book || {}
+  const authorName =
+    raw.authorName ||
+    book.authorName ||
+    raw.author?.user?.name ||
+    raw.author?.name ||
+    raw.submittedBy?.name ||
+    'Unknown Author'
+  const categoryName =
+    raw.category?.nameBn ||
+    raw.category?.nameEn ||
+    book.category?.nameBn ||
+    book.category?.nameEn ||
+    raw.categoryName ||
+    ''
+  return {
+    ...raw,
+    id: raw.id,
+    bookId: raw.bookId || book.id || '',
+    title: raw.title || book.title || 'Untitled Submission',
+    author: authorName,
+    authorName,
+    category: categoryName || 'General',
+    price: Number(raw.price ?? book.price ?? 0),
+    publishedYear: raw.publishYear ?? book.publishYear ?? raw.publishedYear ?? '—',
+    description: raw.description || book.description || raw.note || '',
+    cover: raw.coverImageUrl || book.coverImageUrl || raw.cover || '',
+    samplePdfUrl: raw.samplePdfUrl || book.samplePdfUrl || '',
+    status: String(raw.status || 'PENDING').toUpperCase(),
+    reviewNote: raw.reviewNote || '',
+    submittedAt: raw.createdAt || raw.submittedAt || null,
+    reviewedAt: raw.reviewedAt || null,
+  }
+}
+
+export const booksApi = {
+  // Categories
+  async getCategories() {
+    const response = await apiRequest('/categories', { method: 'GET' })
+    const rawList = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: rawList.map((c) => normalizeApiCategory(c)).filter(Boolean),
+    }
+  },
+
+  createCategory({ nameBn, nameEn, parentId }) {
+    return apiRequest('/categories', {
+      method: 'POST',
+      body: {
+        nameBn: String(nameBn || '').trim(),
+        nameEn: String(nameEn || '').trim(),
+        ...(parentId ? { parentId } : {}),
+      },
+    })
+  },
+
+  updateCategory(id, { nameBn, nameEn, parentId, clearParent = false }) {
+    return apiRequest(`/categories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: {
+        nameBn: String(nameBn || '').trim(),
+        nameEn: String(nameEn || '').trim(),
+        ...(parentId ? { parentId } : clearParent ? { parentId: null } : {}),
+      },
+    })
+  },
+
+  deleteCategory(id) {
+    return apiRequest(`/categories/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // Publishers (lookup for AddBook / BooksView)
+  async getPublishers({ page = 1, limit = 100 } = {}) {
+    const response = await apiRequest(`/publishers?page=${page}&limit=${limit}`, {
+      method: 'GET',
+    })
+    return {
+      ...response,
+      data: Array.isArray(response?.data) ? response.data : [],
+    }
+  },
+
+  // Books CRUD
+  async getBooks({ page = 1, limit = 20, search = '', categoryId = '', publisherId = '', status = '' } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    if (search.trim()) params.set('search', search.trim())
+    if (categoryId) params.set('categoryId', categoryId)
+    if (publisherId) params.set('publisherId', publisherId)
+    if (status) params.set('status', String(status).toUpperCase())
+
+    const response = await apiRequest(`/books?${params.toString()}`, { method: 'GET' })
+    const items = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: items.map(normalizeApiBook).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  async getBookById(id) {
+    const response = await apiRequest(`/books/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    })
+    return {
+      ...response,
+      data: normalizeApiBook(response?.data),
+    }
+  },
+
+  async createBook(payload) {
+    const response = await apiRequest('/books', {
+      method: 'POST',
+      body: payload,
+    })
+    return {
+      ...response,
+      data: normalizeApiBook(response?.data),
+    }
+  },
+
+  async updateBook(id, payload) {
+    const response = await apiRequest(`/books/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: payload,
+    })
+    return {
+      ...response,
+      data: normalizeApiBook(response?.data),
+    }
+  },
+
+  async updateBookStatus(id, { status, scheduledAt }) {
+    const body = {
+      status: String(status || '').toUpperCase(),
+      ...(scheduledAt ? { scheduledAt } : {}),
+    }
+    const response = await apiRequest(`/books/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body,
+    })
+    return {
+      ...response,
+      data: response?.data ? normalizeApiBook(response.data) : null,
+    }
+  },
+
+  deleteBook(id) {
+    return apiRequest(`/books/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getBooksHistory({ page = 1, limit = 20 } = {}) {
+    const response = await apiRequest(`/books/history?page=${page}&limit=${limit}`, {
+      method: 'GET',
+    })
+    const items = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: items.map(normalizeBookHistoryEntry).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  // Book Submissions
+  async getBookSubmissions({ page = 1, limit = 20, status = '' } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    if (status) params.set('status', String(status).toUpperCase())
+
+    const response = await apiRequest(`/book-submissions?${params.toString()}`, {
+      method: 'GET',
+    })
+    const items = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: items.map(normalizeBookSubmission).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  reviewBookSubmission(id, { status, reviewNote = '' }) {
+    return apiRequest(`/book-submissions/${encodeURIComponent(id)}/review`, {
+      method: 'PATCH',
+      body: {
+        status: String(status || '').toUpperCase(),
+        reviewNote: String(reviewNote || '').trim(),
+      },
+    })
+  },
+}
+
+export default booksApi
