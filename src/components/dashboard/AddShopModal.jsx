@@ -1,58 +1,74 @@
-import { useState } from 'react';
-import { FiShoppingBag, FiX } from 'react-icons/fi';
-import toast from 'react-hot-toast';
-import { addStoredShop, updateStoredShop } from '../../data/shops';
+import { useState } from 'react'
+import { FiShoppingBag, FiX } from 'react-icons/fi'
+import toast from 'react-hot-toast'
+import { counterSalesApi } from '../../features/dashboard/counterSales/counterSalesApi'
 
 const inputCls =
-  'w-full rounded-lg border border-dark/15 px-3 py-2 text-sm text-dark focus:border-primary focus:outline-none';
+  'w-full rounded-lg border border-dark/15 px-3 py-2 text-sm text-dark focus:border-primary focus:outline-none'
 
 export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }) {
-  const isEditing = Boolean(shop?.id);
+  const isEditing = Boolean(shop?.id)
+  const [submitting, setSubmitting] = useState(false)
   const [form, setForm] = useState({
-    shopName: shop?.shopName || '',
-    representative: shop?.representative || shop?.ownerName || '',
+    name: shop?.name || shop?.shopName || '',
+    shopType: shop?.shopType || shop?.category || 'Wholesale',
+    ownerName: shop?.ownerName || shop?.representative || '',
     phone: shop?.phone || '',
-    altPhone: shop?.altPhone || '',
-    email: shop?.email || '',
-    address: shop?.address || '',
+    whatsapp: shop?.whatsapp || shop?.altPhone || '',
     district: shop?.district || 'Dhaka',
-    category: shop?.category || 'Wholesale',
-    defaultCommission: shop?.defaultCommission ?? 35,
-    tradeLicense: shop?.tradeLicense || '',
-    notes: shop?.notes || '',
-  });
+    area: shop?.area || '',
+    address: shop?.address || '',
+    commissionRate: shop?.commissionRate ?? shop?.defaultCommission ?? 0,
+    status: String(shop?.status || 'ACTIVE').toUpperCase(),
+  })
 
-  if (!isOpen) return null;
+  if (!isOpen) return null
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.shopName.trim()) {
-      toast.error('Shop name is required');
-      return;
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    if (!form.name.trim()) {
+      toast.error('Shop name is required')
+      return
     }
     if (!form.phone.trim()) {
-      toast.error('Phone number is required');
-      return;
+      toast.error('Phone number is required')
+      return
     }
 
-    const payload = {
-      ...form,
-      ownerName: form.representative || form.shopName,
-      defaultCommission:
-        form.defaultCommission === '' ? 30 : Number(form.defaultCommission),
-    };
-
-    if (isEditing) {
-      updateStoredShop(shop.id, payload);
-      toast.success('Wholesale account updated!');
-      if (onCreated) onCreated({ ...shop, ...payload });
-    } else {
-      const newShop = addStoredShop(payload);
-      toast.success('Wholesale account added successfully!');
-      if (onCreated) onCreated(newShop);
+    const baseBody = {
+      name: form.name.trim(),
+      shopType: form.shopType.trim() || 'Wholesale',
+      ownerName: form.ownerName.trim() || form.name.trim(),
+      phone: form.phone.trim(),
+      ...(form.whatsapp.trim() ? { whatsapp: form.whatsapp.trim() } : {}),
+      ...(form.district.trim() ? { district: form.district.trim() } : {}),
+      ...(form.area.trim() ? { area: form.area.trim() } : {}),
+      ...(form.address.trim() ? { address: form.address.trim() } : {}),
+      commissionRate:
+        form.commissionRate === '' ? 0 : Number(form.commissionRate),
     }
-    onClose();
-  };
+
+    setSubmitting(true)
+    try {
+      if (isEditing) {
+        const res = await counterSalesApi.updateShop(shop.id, {
+          ...baseBody,
+          status: form.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        })
+        toast.success('Wholesale account updated!')
+        onCreated?.(res?.data || { ...shop, ...baseBody, status: form.status })
+      } else {
+        const res = await counterSalesApi.createShop(baseBody)
+        toast.success('Wholesale account added successfully!')
+        onCreated?.(res?.data || baseBody)
+      }
+      onClose()
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save wholesale account')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs sm:items-center sm:p-4">
@@ -68,7 +84,7 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 p-1 text-dark/50 hover:text-dark transition"
+            className="shrink-0 p-1 text-dark/50 transition hover:text-dark"
             aria-label="Close"
           >
             <FiX size={18} />
@@ -78,18 +94,34 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
         {/* Form */}
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-dark">
-                Wholesale Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Batighar Bookshop"
-                value={form.shopName}
-                onChange={(e) => setForm({ ...form, shopName: e.target.value })}
-                className={inputCls}
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-dark">
+                  Wholesale Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Batighar Bookshop"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-dark">
+                  Shop Type
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Wholesale, Library"
+                  value={form.shopType}
+                  onChange={(e) =>
+                    setForm({ ...form, shopType: e.target.value })
+                  }
+                  className={inputCls}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -99,10 +131,10 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
                 </label>
                 <input
                   type="text"
-                  placeholder="Representative name"
-                  value={form.representative}
+                  placeholder="Owner name"
+                  value={form.ownerName}
                   onChange={(e) =>
-                    setForm({ ...form, representative: e.target.value })
+                    setForm({ ...form, ownerName: e.target.value })
                   }
                   className={inputCls}
                 />
@@ -114,7 +146,7 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
                 <input
                   type="text"
                   required
-                  placeholder="01711-XXXXXX"
+                  placeholder="01712345678"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   className={inputCls}
@@ -125,13 +157,15 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-bold text-dark">
-                  Email (Optional)
+                  WhatsApp Number
                 </label>
                 <input
-                  type="email"
-                  placeholder="shop@example.com"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  type="text"
+                  placeholder="01712345678"
+                  value={form.whatsapp}
+                  onChange={(e) =>
+                    setForm({ ...form, whatsapp: e.target.value })
+                  }
                   className={inputCls}
                 />
               </div>
@@ -141,7 +175,9 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
                 </label>
                 <select
                   value={form.district}
-                  onChange={(e) => setForm({ ...form, district: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, district: e.target.value })
+                  }
                   className={inputCls}
                 >
                   <option value="Dhaka">Dhaka</option>
@@ -156,21 +192,19 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-dark">
-                Shop Address <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="Market, street, area address"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className={inputCls}
-              />
-            </div>
-
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-dark">
+                  Area
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Banglabazar"
+                  value={form.area}
+                  onChange={(e) => setForm({ ...form, area: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-dark">
                   Commission Rate (%)
@@ -178,25 +212,12 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
                 <input
                   type="number"
                   min="0"
-                  max="60"
-                  placeholder="35"
-                  value={form.defaultCommission}
+                  max="100"
+                  step="0.5"
+                  placeholder="0"
+                  value={form.commissionRate}
                   onChange={(e) =>
-                    setForm({ ...form, defaultCommission: e.target.value })
-                  }
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-dark">
-                  Trade License No.
-                </label>
-                <input
-                  type="text"
-                  placeholder="TRD-XXXXX"
-                  value={form.tradeLicense}
-                  onChange={(e) =>
-                    setForm({ ...form, tradeLicense: e.target.value })
+                    setForm({ ...form, commissionRate: e.target.value })
                   }
                   className={inputCls}
                 />
@@ -205,16 +226,32 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
 
             <div>
               <label className="mb-1 block text-xs font-bold text-dark">
-                Notes / Description
+                Shop Address
               </label>
-              <textarea
-                rows={2}
-                placeholder="Notes about shop or partnership..."
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              <input
+                type="text"
+                placeholder="Dhaka, Bangladesh"
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
                 className={inputCls}
               />
             </div>
+
+            {isEditing && (
+              <div>
+                <label className="mb-1 block text-xs font-bold text-dark">
+                  Status
+                </label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Sticky footer actions */}
@@ -222,19 +259,25 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-4 py-2.5 text-xs font-semibold text-dark/70 hover:bg-dark/5 transition"
+              disabled={submitting}
+              className="rounded-lg px-4 py-2.5 text-xs font-semibold text-dark/70 transition hover:bg-dark/5 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-5 py-2.5 text-xs font-bold text-dark shadow-2xs hover:bg-primary-hover transition"
+              disabled={submitting}
+              className="rounded-lg bg-primary px-5 py-2.5 text-xs font-bold text-dark shadow-2xs transition hover:bg-primary-hover disabled:opacity-50"
             >
-              {isEditing ? 'Save Changes' : 'Save Wholesale'}
+              {submitting
+                ? 'Saving...'
+                : isEditing
+                  ? 'Save Changes'
+                  : 'Save Wholesale'}
             </button>
           </div>
         </form>
       </div>
     </div>
-  );
+  )
 }

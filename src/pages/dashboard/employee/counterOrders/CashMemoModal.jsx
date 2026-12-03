@@ -1,34 +1,56 @@
-import { FiPrinter, FiX } from 'react-icons/fi';
+import { FiPrinter, FiX } from 'react-icons/fi'
 
 export default function CashMemoModal({ order, onClose }) {
-  if (!order) return null;
+  if (!order) return null
 
-  const items = order.items || [];
-  const subtotal = order.subtotal || items.reduce((s, i) => s + Number(i.price * i.quantity), 0);
-  const commission = Number(order.commission || 0);
-  const commissionDeduction =
-    order.commissionAmount !== undefined
-      ? order.commissionAmount
-      : Math.round((subtotal * commission) / 100);
-  const total = Number(order.total || subtotal - commissionDeduction);
-  const paid = order.amountPaid !== undefined ? Number(order.amountPaid) : total;
-  const due = order.dueAmount !== undefined ? Number(order.dueAmount) : Math.max(0, total - paid);
+  const items = Array.isArray(order.items) ? order.items : []
+  const subtotal = Number(
+    order.subtotal ??
+      order.grossAmount ??
+      items.reduce(
+        (s, i) =>
+          s +
+          Number(i.unitPrice ?? i.price ?? i.book?.price ?? 0) *
+            Number(i.quantity ?? i.qty ?? 1),
+        0,
+      ),
+  )
+  const commission = Number(order.commissionRate ?? order.commission ?? 0)
+  const commissionDeduction = Number(
+    order.commissionAmount ?? Math.round((subtotal * commission) / 100),
+  )
+  const total = Number(
+    order.totalAmount ??
+      order.total ??
+      order.netAmount ??
+      Math.max(0, subtotal - commissionDeduction),
+  )
+  const paid = Number(order.paidAmount ?? order.amountPaid ?? 0)
+  const due = Number(order.dueAmount ?? Math.max(0, total - paid))
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const shopName =
+    order.shop?.name || order.shopName || order.customerName || '—'
+  const repName =
+    order.repName || order.representative || order.shop?.ownerName || ''
+  const phone = order.shop?.phone || order.phone || '—'
+  const address =
+    order.shop?.address || order.address || 'Showroom Counter'
+  const rawDate = order.createdAt || order.date
+  const formattedDate = rawDate ? String(rawDate).slice(0, 10) : '—'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs print:static print:p-0 print:bg-white">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-xl print:max-h-none print:w-full print:shadow-none print:rounded-none">
-        {/* Print Controls (hidden when printing) */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs print:static print:bg-white print:p-0">
+      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-xl print:max-h-none print:w-full print:rounded-none print:shadow-none">
+        {/* Print Controls */}
         <div className="flex items-center justify-between border-b border-gray-100 p-4 print:hidden">
-          <span className="text-sm font-bold text-gray-800">Cash Memo Preview</span>
+          <span className="text-sm font-bold text-gray-800">
+            Cash Memo Preview
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-dark transition hover:bg-primary-hover shadow-2xs"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-dark shadow-2xs transition hover:bg-primary-hover"
             >
               <FiPrinter size={14} />
               <span>Print</span>
@@ -45,12 +67,14 @@ export default function CashMemoModal({ order, onClose }) {
         </div>
 
         {/* Printable Receipt */}
-        <div className="p-6 md:p-8 print:p-4 text-gray-800">
+        <div className="p-6 text-gray-800 md:p-8 print:p-4">
           <div className="border-b border-gray-300 pb-3 text-center">
             <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900">
               Hosonta Prokashon
             </h1>
-            <p className="text-xs text-gray-500">Banglabazar, Dhaka • Phone: 01711-000001</p>
+            <p className="text-xs text-gray-500">
+              Banglabazar, Dhaka • Phone: 01711-000001
+            </p>
             <span className="mt-1.5 inline-block rounded bg-gray-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-gray-700">
               Counter Cash Memo / Invoice
             </span>
@@ -58,42 +82,74 @@ export default function CashMemoModal({ order, onClose }) {
 
           <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
             <div>
-              <p><strong>Wholesale:</strong> {order.shopName || order.customerName}</p>
-              {order.representative && <p><strong>Representative:</strong> {order.representative}</p>}
-              <p><strong>Phone:</strong> {order.phone}</p>
-              <p><strong>Address:</strong> {order.address || 'Showroom Counter'}</p>
+              <p>
+                <strong>Wholesale:</strong> {shopName}
+              </p>
+              {repName && (
+                <p>
+                  <strong>Representative:</strong> {repName}
+                </p>
+              )}
+              <p>
+                <strong>Phone:</strong> {phone}
+              </p>
+              <p>
+                <strong>Address:</strong> {address}
+              </p>
             </div>
             <div className="text-right">
-              <p><strong>Memo No:</strong> {order.id}</p>
-              <p><strong>Date:</strong> {order.date}</p>
-              <p><strong>Payment:</strong> {order.paymentMethod || 'cash'}</p>
-              <p><strong>Served By:</strong> {order.servedBy || 'Counter Staff'}</p>
+              <p>
+                <strong>Memo No:</strong> {order.orderNumber || order.id}
+              </p>
+              <p>
+                <strong>Date:</strong> {formattedDate}
+              </p>
+              <p>
+                <strong>Payment:</strong> {order.paymentMethod || 'CASH'}
+              </p>
+              {order.servedBy && (
+                <p>
+                  <strong>Served By:</strong> {order.servedBy}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs border border-gray-200">
+            <table className="w-full border border-gray-200 text-left text-xs">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-200 font-bold">
-                  <th className="py-2 px-2 text-center w-8">#</th>
-                  <th className="py-2 px-2">Book Name</th>
-                  <th className="py-2 px-2 text-center">Quantity</th>
-                  <th className="py-2 px-2 text-right">Price (৳)</th>
-                  <th className="py-2 px-2 text-right">Total (৳)</th>
+                <tr className="border-b border-gray-200 bg-gray-50 font-bold">
+                  <th className="w-8 px-2 py-2 text-center">#</th>
+                  <th className="px-2 py-2">Book Name</th>
+                  <th className="px-2 py-2 text-center">Quantity</th>
+                  <th className="px-2 py-2 text-right">Price (৳)</th>
+                  <th className="px-2 py-2 text-right">Total (৳)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {items.map((item, index) => (
-                  <tr key={index}>
-                    <td className="py-2 px-2 text-center text-gray-400">{index + 1}</td>
-                    <td className="py-2 px-2 font-medium">{item.title}</td>
-                    <td className="py-2 px-2 text-center font-bold">{item.quantity}</td>
-                    <td className="py-2 px-2 text-right">{item.price}</td>
-                    <td className="py-2 px-2 text-right font-semibold">
-                      {Number(item.price) * Number(item.quantity)}
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item, index) => {
+                  const title = item.book?.title || item.title || 'Book'
+                  const price = Number(
+                    item.unitPrice ?? item.price ?? item.book?.price ?? 0,
+                  )
+                  const qty = Number(item.quantity ?? item.qty ?? 1)
+                  const lineTotal = Number(
+                    item.lineTotal ?? item.total ?? price * qty,
+                  )
+                  return (
+                    <tr key={item.id || index}>
+                      <td className="px-2 py-2 text-center text-gray-400">
+                        {index + 1}
+                      </td>
+                      <td className="px-2 py-2 font-medium">{title}</td>
+                      <td className="px-2 py-2 text-center font-bold">{qty}</td>
+                      <td className="px-2 py-2 text-right">{price}</td>
+                      <td className="px-2 py-2 text-right font-semibold">
+                        {lineTotal}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -108,7 +164,7 @@ export default function CashMemoModal({ order, onClose }) {
                 <span>Commission Discount ({commission}%):</span>
                 <span>- ৳{commissionDeduction}</span>
               </div>
-              <div className="border-t border-gray-300 pt-1 flex justify-between font-bold text-sm text-gray-900">
+              <div className="flex justify-between border-t border-gray-300 pt-1 text-sm font-bold text-gray-900">
                 <span>Grand Total:</span>
                 <span>৳{total}</span>
               </div>
@@ -126,11 +182,15 @@ export default function CashMemoModal({ order, onClose }) {
           </div>
 
           <div className="mt-10 grid grid-cols-2 gap-4 text-center text-xs text-gray-400">
-            <div className="border-t border-dashed border-gray-300 pt-1">Customer Signature</div>
-            <div className="border-t border-dashed border-gray-300 pt-1">Authorized Signature</div>
+            <div className="border-t border-dashed border-gray-300 pt-1">
+              Customer Signature
+            </div>
+            <div className="border-t border-dashed border-gray-300 pt-1">
+              Authorized Signature
+            </div>
           </div>
         </div>
       </div>
     </div>
-  );
+  )
 }

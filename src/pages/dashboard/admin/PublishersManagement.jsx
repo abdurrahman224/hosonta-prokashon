@@ -1,11 +1,13 @@
-import { useState, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiBookOpen,
-  FiPlus,
   FiEdit2,
-  FiTrash2,
+  FiExternalLink,
   FiEye,
+  FiPlus,
+  FiRefreshCw,
   FiSearch,
+  FiTrash2,
   FiX,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
@@ -13,7 +15,10 @@ import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
-import { useData } from '../../../features/data/useData';
+import Pagination from '../../../components/common/Pagination';
+import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import { publishersApi } from '../../../features/dashboard/publishers/publishersApi';
+import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ------------------------------------------------------------------ */
@@ -22,6 +27,17 @@ import { getKpiTone } from '../../../utils/statCardTones';
 
 const formatTaka = value =>
   `৳${Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 2 })}`;
+
+const formatDate = value => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
 
 const FALLBACK_COVER =
   'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80';
@@ -34,32 +50,47 @@ const DEFAULT_LOGOS = [
   'https://images.unsplash.com/photo-1543002588-bfa74002ed7e?auto=format&fit=crop&w=400&q=80',
 ];
 
-const DEFAULT_PUBLISHER = 'হসন্ত প্রকাশন';
-
-const emptyPublisher = (logo = DEFAULT_LOGOS[0]) => ({
-  name: '',
+const emptyPublisher = (logoUrl = DEFAULT_LOGOS[0]) => ({
+  nameBn: '',
   nameEn: '',
   code: '',
-  established: '২০২৬',
   phone: '',
   email: '',
   website: '',
   address: '',
   description: '',
-  logo,
-  status: 'active',
+  logoUrl,
+  status: 'ACTIVE',
 });
 
-const emptyBook = {
-  title: '',
-  author: '',
-  category: '',
-  price: '',
-  salePrice: '',
-  stock: '',
-  status: 'published',
-  cover: '',
-};
+const buildFormFromPublisher = pub => ({
+  nameBn: pub?.nameBn || pub?.name || '',
+  nameEn: pub?.nameEn || '',
+  code: pub?.code || '',
+  phone: pub?.phone || '',
+  email: pub?.email || '',
+  website: pub?.website || '',
+  address: pub?.address || '',
+  description: pub?.description || '',
+  logoUrl: pub?.logoUrl || pub?.logo || DEFAULT_LOGOS[0],
+  status:
+    String(pub?.status || 'ACTIVE').toUpperCase() === 'INACTIVE'
+      ? 'INACTIVE'
+      : 'ACTIVE',
+});
+
+function safeExternalUrl(url) {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.href
+      : '';
+  } catch {
+    return '';
+  }
+}
 
 const inputCls =
   'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-primary focus:outline-none sm:h-10 sm:text-sm';
@@ -73,8 +104,27 @@ const stockTone = stock =>
       : 'text-slate-800';
 
 /* ------------------------------------------------------------------ */
-/* Shared modal shell (bottom sheet on mobile, dialog on >= sm)        */
+/* Shared UI pieces                                                    */
 /* ------------------------------------------------------------------ */
+
+function ErrorBanner({ message, onRetry }) {
+  if (!message) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+      <span>{message}</span>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+        >
+          <FiRefreshCw size={12} />
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
 
 function ModalShell({ title, subtitle, onClose, onSubmit, footer, children }) {
   return (
@@ -121,20 +171,22 @@ function ModalShell({ title, subtitle, onClose, onSubmit, footer, children }) {
   );
 }
 
-const CancelBtn = ({ onClick }) => (
+const CancelBtn = ({ onClick, disabled }) => (
   <button
     type="button"
+    disabled={disabled}
     onClick={onClick}
-    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
   >
     Cancel
   </button>
 );
 
-const SubmitBtn = ({ children }) => (
+const SubmitBtn = ({ children, disabled }) => (
   <button
     type="submit"
-    className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-dark hover:bg-primary-hover"
+    disabled={disabled}
+    className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
   >
     {children}
   </button>
@@ -144,12 +196,16 @@ const SubmitBtn = ({ children }) => (
 /* Modal: Add / Edit Publisher                                         */
 /* ------------------------------------------------------------------ */
 
-function PublisherModal({ initial, isEdit, onClose, onSave }) {
+function PublisherModal({ initial, isEdit, saving, onClose, onSave }) {
   const [form, setForm] = useState(initial);
-  const set = key => e => setForm({ ...form, [key]: e.target.value });
+  const set = key => e => setForm(prev => ({ ...prev, [key]: e.target.value }));
 
   const submit = e => {
     e.preventDefault();
+    if (!form.nameBn.trim() && !form.nameEn.trim()) {
+      toast.error('Publisher name is required');
+      return;
+    }
     onSave(form);
   };
 
@@ -160,26 +216,32 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
       onSubmit={submit}
       footer={
         <>
-          <CancelBtn onClick={onClose} />
-          <SubmitBtn>{isEdit ? 'Save Changes' : 'Save Publisher'}</SubmitBtn>
+          <CancelBtn onClick={onClose} disabled={saving} />
+          <SubmitBtn disabled={saving}>
+            {saving
+              ? 'Saving...'
+              : isEdit
+                ? 'Save Changes'
+                : 'Save Publisher'}
+          </SubmitBtn>
         </>
       }
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls}>
-            Publisher Name <span className="text-red-500">*</span>
+            Bengali Name (nameBn) <span className="text-red-500">*</span>
           </label>
           <input
             required
-            value={form.name}
-            onChange={set('name')}
-            placeholder="e.g. Hosonta Prokashon"
+            value={form.nameBn}
+            onChange={set('nameBn')}
+            placeholder="e.g. হসন্ত প্রকাশন"
             className={inputCls}
           />
         </div>
         <div>
-          <label className={labelCls}>English Name</label>
+          <label className={labelCls}>English Name (nameEn)</label>
           <input
             value={form.nameEn}
             onChange={set('nameEn')}
@@ -189,7 +251,7 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls}>Code</label>
           <input
@@ -200,23 +262,14 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
           />
         </div>
         <div>
-          <label className={labelCls}>Established</label>
-          <input
-            value={form.established}
-            onChange={set('established')}
-            placeholder="2026"
-            className={inputCls}
-          />
-        </div>
-        <div>
           <label className={labelCls}>Status</label>
           <select
             value={form.status}
             onChange={set('status')}
             className={inputCls}
           >
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
           </select>
         </div>
       </div>
@@ -228,7 +281,7 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
             type="tel"
             value={form.phone}
             onChange={set('phone')}
-            placeholder="+880..."
+            placeholder="01712345678"
             className={inputCls}
           />
         </div>
@@ -249,7 +302,7 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
         <input
           value={form.address}
           onChange={set('address')}
-          placeholder="38/2 Banglabazar, Dhaka-1100"
+          placeholder="Dhaka, Bangladesh"
           className={inputCls}
         />
       </div>
@@ -257,9 +310,10 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
       <div>
         <label className={labelCls}>Website (optional)</label>
         <input
+          type="url"
           value={form.website}
           onChange={set('website')}
-          placeholder="https://..."
+          placeholder="https://example.com"
           className={inputCls}
         />
       </div>
@@ -268,7 +322,7 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
         <label className={labelCls}>Logo URL</label>
         <div className="flex items-center gap-3">
           <img
-            src={form.logo || DEFAULT_LOGOS[0]}
+            src={form.logoUrl || DEFAULT_LOGOS[0]}
             alt="Logo"
             onError={e => {
               e.currentTarget.src = DEFAULT_LOGOS[0];
@@ -276,9 +330,10 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
             className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover"
           />
           <input
-            value={form.logo}
-            onChange={set('logo')}
-            placeholder="https://..."
+            type="url"
+            value={form.logoUrl}
+            onChange={set('logoUrl')}
+            placeholder="https://example.com/logo.jpg"
             className={inputCls}
           />
         </div>
@@ -299,221 +354,141 @@ function PublisherModal({ initial, isEdit, onClose, onSave }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Modal: Add / Edit Book (always belongs to one publisher)            */
-/* ------------------------------------------------------------------ */
-
-function BookModal({ publisher, book, categories, onClose, onSave }) {
-  const isEdit = Boolean(book);
-  const [form, setForm] = useState(() =>
-    book
-      ? {
-          title: book.title || '',
-          author: book.author || '',
-          category: book.category || '',
-          price: book.price ?? book.retailPrice ?? '',
-          salePrice: book.salePrice ?? book.offerPrice ?? '',
-          stock: book.stock ?? '',
-          status: book.status || 'published',
-          cover: book.cover || book.image || '',
-        }
-      : emptyBook,
-  );
-  const set = key => e => setForm({ ...form, [key]: e.target.value });
-
-  const submit = e => {
-    e.preventDefault();
-    if (!form.title.trim() || !form.author.trim()) {
-      toast.error('Book title and author are required');
-      return;
-    }
-    const price = Number(form.price || 0);
-    const sale = form.salePrice === '' ? price : Number(form.salePrice);
-    if (sale > price) {
-      toast.error('Sale price cannot exceed regular price');
-      return;
-    }
-    onSave({
-      ...form,
-      title: form.title.trim(),
-      author: form.author.trim(),
-      category: form.category.trim() || 'General',
-      price,
-      retailPrice: price,
-      salePrice: sale,
-      stock: Number(form.stock || 0),
-      publisher: publisher.name,
-    });
-  };
-
-  return (
-    <ModalShell
-      title={isEdit ? 'Edit Book' : 'Add Book'}
-      subtitle={`Publisher: ${publisher.name}`}
-      onClose={onClose}
-      onSubmit={submit}
-      footer={
-        <>
-          <CancelBtn onClick={onClose} />
-          <SubmitBtn>{isEdit ? 'Save Changes' : 'Save Book'}</SubmitBtn>
-        </>
-      }
-    >
-      <div>
-        <label className={labelCls}>
-          Book Title <span className="text-red-500">*</span>
-        </label>
-        <input
-          value={form.title}
-          onChange={set('title')}
-          placeholder="Book title"
-          className={inputCls}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label className={labelCls}>
-            Author <span className="text-red-500">*</span>
-          </label>
-          <input
-            value={form.author}
-            onChange={set('author')}
-            placeholder="Author name"
-            className={inputCls}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Category</label>
-          <input
-            list="publisher-book-categories"
-            value={form.category}
-            onChange={set('category')}
-            placeholder="Select or type"
-            className={inputCls}
-          />
-          <datalist id="publisher-book-categories">
-            {categories.map(c => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
-        <div>
-          <label className={labelCls}>Price (৳)</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            value={form.price}
-            onChange={set('price')}
-            placeholder="0"
-            className={inputCls}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Sale Price (৳)</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            value={form.salePrice}
-            onChange={set('salePrice')}
-            placeholder="Defaults to regular price"
-            className={inputCls}
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
-        <div>
-          <label className={labelCls}>Stock</label>
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={form.stock}
-            onChange={set('stock')}
-            placeholder="0"
-            className={inputCls}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Status</label>
-          <select
-            value={form.status}
-            onChange={set('status')}
-            className={inputCls}
-          >
-            <option value="published">Published</option>
-            <option value="pending">Pending</option>
-            <option value="draft">Draft</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label className={labelCls}>Cover Image URL (optional)</label>
-        <input
-          value={form.cover}
-          onChange={set('cover')}
-          placeholder="https://..."
-          className={inputCls}
-        />
-      </div>
-    </ModalShell>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Main                                                                */
 /* ------------------------------------------------------------------ */
 
 export default function PublishersManagement() {
-  const {
-    books = [],
-    publishers = [],
-    addPublisher,
-    updatePublisher,
-    deletePublisher,
-    addBook,
-    updateBook,
-    deleteBook,
-  } = useData();
+  // List state
+  const [publishers, setPublishers] = useState([]);
+  const [publishersMeta, setPublishersMeta] = useState(null);
+  const [publishersPage, setPublishersPage] = useState(1);
+  const [publishersLimit, setPublishersLimit] = useState(20);
+  const [loadingList, setLoadingList] = useState(true);
+  const [listError, setListError] = useState('');
 
-  const [selectedPublisherId, setSelectedPublisherId] = useState(
-    () => publishers[0]?.id || 'pub-hosonta',
-  );
+  // Summary state
+  const [summary, setSummary] = useState({
+    totalPublishers: 0,
+    totalTitles: 0,
+    totalCopies: 0,
+  });
+
+  // Active publisher detail + paginated books state
+  const [selectedPublisherId, setSelectedPublisherId] = useState('');
+  const [activeDetail, setActiveDetail] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [booksPage, setBooksPage] = useState(1);
+  const [booksLimit, setBooksLimit] = useState(20);
+
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Publisher modals
-  const [publisherModal, setPublisherModal] = useState(null); // { initial, editing }
-  const [publisherToDelete, setPublisherToDelete] = useState(null);
-
-  // Book modals
-  const [bookModal, setBookModal] = useState(null); // { book | null }
-  const [bookToDelete, setBookToDelete] = useState(null);
-
-  // Book table filters
   const [bookSearch, setBookSearch] = useState('');
   const [bookStatus, setBookStatus] = useState('all');
 
-  const activePublisher = useMemo(
+  // Modals & action loading
+  const [publisherModal, setPublisherModal] = useState(null); // { initial, editing }
+  const [savingPublisher, setSavingPublisher] = useState(false);
+  const [loadingEditId, setLoadingEditId] = useState(null);
+  const [publisherToDelete, setPublisherToDelete] = useState(null);
+  const [bookToDelete, setBookToDelete] = useState(null);
+
+  const loadSummary = useCallback(async () => {
+    try {
+      const res = await publishersApi.getPublishersSummary();
+      if (res?.data) {
+        setSummary(res.data);
+      }
+    } catch {
+      // Fallback metrics handled from list/detail state
+    }
+  }, []);
+
+  const loadPublishers = useCallback(
+    async (page = publishersPage, limit = publishersLimit) => {
+      setLoadingList(true);
+      setListError('');
+      try {
+        const res = await publishersApi.getPublishers({ page, limit });
+        const list = res?.data || [];
+        setPublishers(list);
+        setPublishersMeta(res?.meta || null);
+        setSelectedPublisherId(prev => {
+          if (prev && list.some(p => String(p.id) === String(prev))) {
+            return prev;
+          }
+          return list[0]?.id || '';
+        });
+      } catch (err) {
+        setListError(err?.message || 'Failed to load publishers.');
+      } finally {
+        setLoadingList(false);
+      }
+    },
+    [publishersLimit, publishersPage],
+  );
+
+  const loadPublisherDetail = useCallback(
+    async (id, page = booksPage, limit = booksLimit) => {
+      if (!id) {
+        setActiveDetail(null);
+        return;
+      }
+      setLoadingDetail(true);
+      setDetailError('');
+      try {
+        const res = await publishersApi.getPublisherById(id, { page, limit });
+        setActiveDetail(res?.data || null);
+      } catch (err) {
+        setDetailError(err?.message || 'Failed to load publisher details.');
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [booksLimit, booksPage],
+  );
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
+
+  useEffect(() => {
+    loadPublishers(publishersPage, publishersLimit);
+  }, [loadPublishers, publishersLimit, publishersPage]);
+
+  useEffect(() => {
+    if (!selectedPublisherId) {
+      setActiveDetail(null);
+      return;
+    }
+    loadPublisherDetail(selectedPublisherId, booksPage, booksLimit);
+  }, [booksLimit, booksPage, loadPublisherDetail, selectedPublisherId]);
+
+  const handleSelectPublisher = pubId => {
+    if (String(pubId) === String(selectedPublisherId)) return;
+    setSelectedPublisherId(pubId);
+    setBooksPage(1);
+    setBookSearch('');
+    setBookStatus('all');
+  };
+
+  const activePublisherSummary = useMemo(
     () =>
-      publishers.find(
-        p => p.id === selectedPublisherId || p.name === selectedPublisherId,
-      ) ||
-      publishers[0] ||
+      publishers.find(p => String(p.id) === String(selectedPublisherId)) ||
       null,
     [publishers, selectedPublisherId],
   );
+
+  const activePublisher =
+    activeDetail && String(activeDetail.id) === String(selectedPublisherId)
+      ? activeDetail
+      : activePublisherSummary;
 
   const filteredPublishers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return publishers;
     return publishers.filter(p =>
-      [p.name, p.nameEn, p.code, p.phone, p.address].some(v =>
+      [p.nameBn, p.nameEn, p.code, p.status].some(v =>
         String(v || '')
           .toLowerCase()
           .includes(q),
@@ -521,53 +496,30 @@ export default function PublishersManagement() {
     );
   }, [publishers, searchQuery]);
 
-  // Per-publisher stats
-  const publisherStats = useMemo(() => {
-    const map = {};
-    publishers.forEach(pub => {
-      map[pub.name] = { totalBooks: 0, totalStock: 0, totalValue: 0 };
-    });
-    books.forEach(book => {
-      const name = book.publisher || DEFAULT_PUBLISHER;
-      if (!map[name])
-        map[name] = { totalBooks: 0, totalStock: 0, totalValue: 0 };
-      map[name].totalBooks += 1;
-      map[name].totalStock += Number(book.stock || 0);
-      map[name].totalValue +=
-        Number(book.stock || 0) * Number(book.price || book.retailPrice || 0);
-    });
-    return map;
-  }, [publishers, books]);
-
-  const overall = useMemo(
-    () => ({
-      publishers: publishers.length,
-      books: books.length,
-      stock: books.reduce((s, b) => s + Number(b.stock || 0), 0),
-    }),
-    [publishers, books],
+  const activeBooks = useMemo(
+    () =>
+      activeDetail && String(activeDetail.id) === String(selectedPublisherId)
+        ? activeDetail.books?.data || []
+        : [],
+    [activeDetail, selectedPublisherId],
   );
 
-  const categories = useMemo(
-    () => [...new Set(books.map(b => b.category).filter(Boolean))],
-    [books],
-  );
-
-  const activeBooks = useMemo(() => {
-    if (!activePublisher) return [];
-    return books.filter(b => {
-      const pub = b.publisher || DEFAULT_PUBLISHER;
-      return pub === activePublisher.name || pub === activePublisher.nameEn;
-    });
-  }, [books, activePublisher]);
+  const activeBooksMeta =
+    activeDetail && String(activeDetail.id) === String(selectedPublisherId)
+      ? activeDetail.books?.meta || null
+      : null;
 
   const visibleBooks = useMemo(() => {
     const q = bookSearch.trim().toLowerCase();
     return activeBooks.filter(b => {
-      if (bookStatus !== 'all' && (b.status || 'published') !== bookStatus)
+      if (
+        bookStatus !== 'all' &&
+        String(b.status || '').toUpperCase() !== bookStatus.toUpperCase()
+      ) {
         return false;
+      }
       if (!q) return true;
-      return [b.title, b.author, b.category].some(v =>
+      return [b.title, b.authorName, b.sku, b.slug].some(v =>
         String(v || '')
           .toLowerCase()
           .includes(q),
@@ -575,12 +527,14 @@ export default function PublishersManagement() {
     });
   }, [activeBooks, bookSearch, bookStatus]);
 
-  const activeStats = (activePublisher &&
-    publisherStats[activePublisher.name]) || {
-    totalBooks: 0,
-    totalStock: 0,
-    totalValue: 0,
-  };
+  const activeStats =
+    activeDetail && String(activeDetail.id) === String(selectedPublisherId)
+      ? activeDetail.stats
+      : {
+          titles: activePublisherSummary?.bookCount ?? 0,
+          copiesInStock: 0,
+          stockValue: 0,
+        };
 
   /* ---------- Publisher handlers ---------- */
 
@@ -592,97 +546,116 @@ export default function PublishersManagement() {
       editing: null,
     });
 
-  const openEditPublisher = (pub, e) => {
+  const openEditPublisher = async (pub, e) => {
     e?.stopPropagation();
-    setPublisherModal({
-      initial: {
-        ...emptyPublisher(),
-        ...pub,
-        logo: pub.logo || DEFAULT_LOGOS[0],
-      },
-      editing: pub,
-    });
-  };
+    if (!pub?.id) return;
 
-  const savePublisher = form => {
-    const editing = publisherModal?.editing;
-    if (!form.name.trim()) {
-      toast.error('Publisher name is required');
+    if (activeDetail && String(activeDetail.id) === String(pub.id)) {
+      setPublisherModal({
+        initial: buildFormFromPublisher(activeDetail),
+        editing: activeDetail,
+      });
       return;
     }
-    if (editing) {
-      if (typeof updatePublisher === 'function')
-        updatePublisher(editing.id, form);
-      toast.success(`"${form.name}" updated`);
-    } else {
-      const exists = publishers.some(
-        p => p.name.trim().toLowerCase() === form.name.trim().toLowerCase(),
+
+    setLoadingEditId(pub.id);
+    try {
+      const res = await publishersApi.getPublisherById(pub.id, {
+        page: 1,
+        limit: 1,
+      });
+      const detail = res?.data || pub;
+      setPublisherModal({
+        initial: buildFormFromPublisher(detail),
+        editing: detail,
+      });
+    } catch (err) {
+      toast.error(
+        err?.message || 'Failed to load publisher details for editing.',
       );
-      if (exists) {
-        toast.error('A publisher with this name already exists.');
-        return;
-      }
-      const stamp = Date.now();
-      const newPub = {
-        ...form,
-        id: `pub-${stamp}`,
-        slug: form.nameEn
-          ? form.nameEn.toLowerCase().replace(/\s+/g, '-')
-          : `pub-${stamp}`,
-      };
-      if (typeof addPublisher === 'function') addPublisher(newPub);
-      toast.success(`"${form.name}" added`);
-      setSelectedPublisherId(newPub.id);
+    } finally {
+      setLoadingEditId(null);
     }
-    setPublisherModal(null);
   };
 
-  const confirmDeletePublisher = () => {
+  const savePublisher = async form => {
+    const editing = publisherModal?.editing;
+    setSavingPublisher(true);
+    try {
+      if (editing) {
+        await publishersApi.updatePublisher(editing.id, form);
+        toast.success(`"${form.nameBn || form.nameEn}" updated`);
+        setPublisherModal(null);
+        await Promise.all([
+          loadPublishers(publishersPage, publishersLimit),
+          loadSummary(),
+          String(selectedPublisherId) === String(editing.id)
+            ? loadPublisherDetail(editing.id, booksPage, booksLimit)
+            : Promise.resolve(),
+        ]);
+      } else {
+        const res = await publishersApi.createPublisher(form);
+        const created = res?.data;
+        toast.success(`"${form.nameBn || form.nameEn}" added`);
+        setPublisherModal(null);
+        if (created?.id) {
+          setSelectedPublisherId(created.id);
+          setBooksPage(1);
+        }
+        await Promise.all([
+          loadPublishers(1, publishersLimit),
+          loadSummary(),
+        ]);
+        setPublishersPage(1);
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save publisher.');
+    } finally {
+      setSavingPublisher(false);
+    }
+  };
+
+  const confirmDeletePublisher = async () => {
     if (!publisherToDelete) return;
+    const target = publisherToDelete;
+    setPublisherToDelete(null);
     try {
-      if (typeof deletePublisher === 'function')
-        deletePublisher(publisherToDelete.id);
-      toast.success(`"${publisherToDelete.name}" deleted`);
-      if (selectedPublisherId === publisherToDelete.id) {
-        const remaining = publishers.filter(p => p.id !== publisherToDelete.id);
+      await publishersApi.deletePublisher(target.id);
+      toast.success(`"${target.nameBn || target.name}" deleted`);
+      if (String(selectedPublisherId) === String(target.id)) {
+        const remaining = publishers.filter(
+          p => String(p.id) !== String(target.id),
+        );
         setSelectedPublisherId(remaining[0]?.id || '');
+        setBooksPage(1);
       }
-    } catch {
-      toast.error('Failed to delete publisher');
-    } finally {
-      setPublisherToDelete(null);
+      await Promise.all([
+        loadPublishers(publishersPage, publishersLimit),
+        loadSummary(),
+      ]);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete publisher');
     }
   };
 
-  /* ---------- Book handlers ---------- */
+  /* ---------- Book delete handler ---------- */
 
-  const saveBook = payload => {
-    const editing = bookModal?.book;
-    if (editing) {
-      if (typeof updateBook === 'function') updateBook(editing.id, payload);
-      toast.success(`"${payload.title}" updated`);
-    } else {
-      if (typeof addBook === 'function') {
-        addBook({ ...payload, id: `book-${Date.now()}` });
-      }
-      toast.success(`"${payload.title}" added`);
-    }
-    setBookModal(null);
-  };
-
-  const confirmDeleteBook = () => {
+  const confirmDeleteBook = async () => {
     if (!bookToDelete) return;
+    const target = bookToDelete;
+    setBookToDelete(null);
     try {
-      if (typeof deleteBook === 'function') deleteBook(bookToDelete.id);
-      toast.success(`"${bookToDelete.title}" deleted`);
-    } catch {
-      toast.error('Failed to delete book');
-    } finally {
-      setBookToDelete(null);
+      await booksApi.deleteBook(target.id);
+      toast.success(`"${target.title}" deleted`);
+      await Promise.all([
+        loadPublisherDetail(selectedPublisherId, booksPage, booksLimit),
+        loadPublishers(publishersPage, publishersLimit),
+        loadSummary(),
+      ]);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete book');
     }
   };
-
-  /* ---------- Small action buttons for books ---------- */
 
   const BookActions = ({ book }) => (
     <div className="flex items-center justify-end gap-1">
@@ -694,15 +667,14 @@ export default function PublishersManagement() {
       >
         <FiEye size={15} />
       </Link>
-      <button
-        type="button"
-        onClick={() => setBookModal({ book })}
+      <Link
+        to={`/dashboard/books/edit/${book.id}`}
         className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
         title="Edit"
         aria-label={`Edit ${book.title}`}
       >
         <FiEdit2 size={15} />
-      </button>
+      </Link>
       <button
         type="button"
         onClick={() => setBookToDelete(book)}
@@ -715,6 +687,8 @@ export default function PublishersManagement() {
     </div>
   );
 
+  const safeWebsiteUrl = safeExternalUrl(activePublisher?.website);
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 pb-16">
       <PageHeader
@@ -722,12 +696,21 @@ export default function PublishersManagement() {
         description="Manage publishers and their book catalogs."
       />
 
-      {/* Overview */}
+      {/* Overview from /publishers/summary */}
       <div className="grid grid-cols-3 gap-3">
         {[
-          { label: 'Publishers', value: overall.publishers },
-          { label: 'Books', value: overall.books },
-          { label: 'Total Stock', value: overall.stock.toLocaleString() },
+          {
+            label: 'Publishers',
+            value:
+              summary.totalPublishers ||
+              publishersMeta?.total ||
+              publishers.length,
+          },
+          { label: 'Books', value: summary.totalTitles },
+          {
+            label: 'Total Stock',
+            value: Number(summary.totalCopies || 0).toLocaleString(),
+          },
         ].map((s, idx) => {
           const tone = getKpiTone(idx);
           return (
@@ -745,10 +728,10 @@ export default function PublishersManagement() {
       </div>
 
       {/* Publishers list */}
-      <section>
-        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="font-heading text-base font-bold text-slate-900">
-            All Publishers ({publishers.length})
+            All Publishers ({publishersMeta?.total ?? publishers.length})
           </h2>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:w-60">
@@ -781,28 +764,39 @@ export default function PublishersManagement() {
           </div>
         </div>
 
-        {filteredPublishers.length === 0 ? (
+        <ErrorBanner
+          message={listError}
+          onRetry={() => loadPublishers(publishersPage, publishersLimit)}
+        />
+
+        {loadingList ? (
+          <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-12">
+            <LoadingSpinner label="Loading publishers..." />
+          </div>
+        ) : filteredPublishers.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white py-10 text-center text-sm text-slate-400">
             No publishers found.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredPublishers.map(pub => {
-              const isSelected = activePublisher?.id === pub.id;
-              const stats = publisherStats[pub.name] || { totalBooks: 0 };
+              const isSelected =
+                String(activePublisher?.id) === String(pub.id);
+              const isEditingThis =
+                String(loadingEditId) === String(pub.id);
               return (
                 <div
                   key={pub.id}
-                  onClick={() => setSelectedPublisherId(pub.id)}
+                  onClick={() => handleSelectPublisher(pub.id)}
                   className={`cursor-pointer rounded-xl border bg-white p-3.5 transition ${
                     isSelected
-                      ? 'border-slate-900'
+                      ? 'border-slate-900 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <img
-                      src={pub.logo || FALLBACK_COVER}
+                      src={pub.logoUrl || FALLBACK_COVER}
                       alt=""
                       onError={e => {
                         e.currentTarget.src = FALLBACK_COVER;
@@ -810,11 +804,14 @@ export default function PublishersManagement() {
                       className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="truncate font-heading text-sm font-semibold text-slate-900">
-                        {pub.name}
-                      </h3>
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="truncate font-heading text-sm font-semibold text-slate-900">
+                          {pub.nameBn}
+                        </h3>
+                      </div>
                       <p className="truncate text-xs text-slate-400">
-                        {stats.totalBooks} books
+                        {pub.bookCount} books
+                        {pub.status === 'INACTIVE' ? ' · Inactive' : ''}
                       </p>
                     </div>
                     <div
@@ -823,27 +820,26 @@ export default function PublishersManagement() {
                     >
                       <button
                         type="button"
+                        disabled={isEditingThis}
                         onClick={e => openEditPublisher(pub, e)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
                         title="Edit"
-                        aria-label={`Edit ${pub.name}`}
+                        aria-label={`Edit ${pub.nameBn}`}
                       >
                         <FiEdit2 size={14} />
                       </button>
-                      {!pub.isPrimary && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            setPublisherToDelete(pub);
-                          }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="Delete"
-                          aria-label={`Delete ${pub.name}`}
-                        >
-                          <FiTrash2 size={14} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setPublisherToDelete(pub);
+                        }}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Delete"
+                        aria-label={`Delete ${pub.nameBn}`}
+                      >
+                        <FiTrash2 size={14} />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -851,16 +847,41 @@ export default function PublishersManagement() {
             })}
           </div>
         )}
+
+        {publishersMeta && publishersMeta.total > 0 && (
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <Pagination
+              currentPage={publishersMeta.page ?? publishersPage}
+              totalPages={publishersMeta.totalPages ?? 1}
+              totalItems={publishersMeta.total ?? publishers.length}
+              pageSize={publishersLimit}
+              pageSizeOptions={[10, 20, 50]}
+              itemLabel="publishers"
+              onPageChange={setPublishersPage}
+              onPageSizeChange={size => {
+                setPublishersLimit(size);
+                setPublishersPage(1);
+              }}
+            />
+          </div>
+        )}
       </section>
 
       {/* Selected publisher */}
       {activePublisher && (
         <section className="space-y-4">
+          <ErrorBanner
+            message={detailError}
+            onRetry={() =>
+              loadPublisherDetail(selectedPublisherId, booksPage, booksLimit)
+            }
+          />
+
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex min-w-0 items-center gap-3.5">
                 <img
-                  src={activePublisher.logo || FALLBACK_COVER}
+                  src={activePublisher.logoUrl || FALLBACK_COVER}
                   alt=""
                   onError={e => {
                     e.currentTarget.src = FALLBACK_COVER;
@@ -870,38 +891,62 @@ export default function PublishersManagement() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-heading text-lg font-bold text-slate-900">
-                      {activePublisher.name}
+                      {activePublisher.nameBn}
                     </h2>
+                    {activePublisher.nameEn &&
+                      activePublisher.nameEn !== activePublisher.nameBn && (
+                        <span className="text-xs font-medium text-slate-500">
+                          {activePublisher.nameEn}
+                        </span>
+                      )}
                     {activePublisher.code && (
-                      <span className="text-xs text-slate-400">
+                      <span className="font-mono text-xs text-slate-400">
                         ({activePublisher.code})
                       </span>
                     )}
+                    <StatusBadge status={activePublisher.status} />
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    {[
-                      activePublisher.phone,
-                      activePublisher.email,
-                      activePublisher.address,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || 'No contact details added'}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                    <span>
+                      {[
+                        activePublisher.phone,
+                        activePublisher.email,
+                        activePublisher.address,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'No contact details added'}
+                    </span>
+                    {safeWebsiteUrl && (
+                      <a
+                        href={safeWebsiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
+                      >
+                        Website <FiExternalLink size={11} />
+                      </a>
+                    )}
                   </p>
+                  {activePublisher.description && (
+                    <p className="mt-1.5 text-xs text-slate-600">
+                      {activePublisher.description}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setBookModal({ book: null })}
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to={`/dashboard/books/new?publisher=${encodeURIComponent(activePublisher.id)}`}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
                 >
                   <FiPlus size={14} /> Add Book
-                </button>
+                </Link>
                 <button
                   type="button"
+                  disabled={loadingEditId === activePublisher.id}
                   onClick={e => openEditPublisher(activePublisher, e)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   <FiEdit2 size={13} /> Edit
                 </button>
@@ -912,29 +957,29 @@ export default function PublishersManagement() {
               <div className="px-2">
                 <p className="text-xs text-slate-500">Books</p>
                 <p className="mt-0.5 text-base font-bold text-slate-900">
-                  {activeStats.totalBooks}
+                  {activeStats.titles}
                 </p>
               </div>
               <div className="px-2">
                 <p className="text-xs text-slate-500">Stock</p>
                 <p className="mt-0.5 text-base font-bold text-slate-900">
-                  {activeStats.totalStock}
+                  {Number(activeStats.copiesInStock || 0).toLocaleString()}
                 </p>
               </div>
               <div className="px-2">
                 <p className="text-xs text-slate-500">Stock Value</p>
                 <p className="mt-0.5 text-base font-bold text-slate-900">
-                  {formatTaka(activeStats.totalValue)}
+                  {formatTaka(activeStats.stockValue)}
                 </p>
               </div>
             </div>
           </div>
 
           {/* Books table */}
-          <div className="rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between">
               <h3 className="font-heading text-sm font-bold text-slate-900">
-                Catalog ({activeBooks.length})
+                Catalog ({activeBooksMeta?.total ?? activeBooks.length})
               </h3>
 
               {activeBooks.length > 0 && (
@@ -945,7 +990,7 @@ export default function PublishersManagement() {
                       type="text"
                       value={bookSearch}
                       onChange={e => setBookSearch(e.target.value)}
-                      placeholder="Search title, author..."
+                      placeholder="Search title, SKU, author..."
                       className="h-9 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-xs focus:border-slate-500 focus:outline-none"
                     />
                   </div>
@@ -955,27 +1000,32 @@ export default function PublishersManagement() {
                     className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 focus:border-slate-500 focus:outline-none"
                   >
                     <option value="all">All Status</option>
-                    <option value="published">Published</option>
-                    <option value="pending">Pending</option>
-                    <option value="draft">Draft</option>
+                    <option value="PUBLISHED">Published</option>
+                    <option value="DRAFT">Draft</option>
+                    <option value="SCHEDULED">Scheduled</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="ARCHIVED">Archived</option>
                   </select>
                 </div>
               )}
             </div>
 
-            {activeBooks.length === 0 ? (
+            {loadingDetail ? (
+              <div className="flex items-center justify-center py-12">
+                <LoadingSpinner label="Loading publisher catalog..." />
+              </div>
+            ) : activeBooks.length === 0 ? (
               <div className="px-4 py-12 text-center">
                 <FiBookOpen className="mx-auto mb-2 text-2xl text-slate-300" />
                 <p className="text-sm font-medium text-slate-600">
                   No books under this publisher
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setBookModal({ book: null })}
+                <Link
+                  to={`/dashboard/books/new?publisher=${encodeURIComponent(activePublisher.id)}`}
                   className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
                 >
                   <FiPlus size={14} /> Add Book
-                </button>
+                </Link>
               </div>
             ) : visibleBooks.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-400">
@@ -991,7 +1041,7 @@ export default function PublishersManagement() {
                       <li key={book.id} className="p-4">
                         <div className="flex gap-3">
                           <img
-                            src={book.cover || book.image || FALLBACK_COVER}
+                            src={book.coverImageUrl || FALLBACK_COVER}
                             alt=""
                             onError={e => {
                               e.currentTarget.src = FALLBACK_COVER;
@@ -1003,24 +1053,19 @@ export default function PublishersManagement() {
                               {book.title}
                             </p>
                             <p className="truncate text-xs text-slate-500">
-                              {book.author} · {book.category || 'General'}
+                              {book.authorName}
+                              {book.sku ? ` · ${book.sku}` : ''}
                             </p>
-                            <div className="mt-1.5 flex items-center gap-3 text-xs">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                               <span className="font-semibold text-slate-900">
-                                {formatTaka(
-                                  book.salePrice ||
-                                    book.offerPrice ||
-                                    book.price,
-                                )}
+                                {formatTaka(book.price)}
                               </span>
                               <span
                                 className={`font-semibold ${stockTone(stock)}`}
                               >
                                 Stock: {stock}
                               </span>
-                              <StatusBadge
-                                status={book.status || 'published'}
-                              />
+                              <StatusBadge status={book.status} />
                             </div>
                           </div>
                         </div>
@@ -1038,12 +1083,12 @@ export default function PublishersManagement() {
                     <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                       <tr>
                         <th className="whitespace-nowrap px-5 py-3">Book</th>
-                        <th className="whitespace-nowrap px-4 py-3">Category</th>
+                        <th className="whitespace-nowrap px-4 py-3">SKU</th>
                         <th className="whitespace-nowrap px-4 py-3">Price</th>
-                        <th className="whitespace-nowrap px-4 py-3">
-                          Sale Price
-                        </th>
                         <th className="whitespace-nowrap px-4 py-3">Stock</th>
+                        <th className="whitespace-nowrap px-4 py-3">
+                          Published
+                        </th>
                         <th className="whitespace-nowrap px-4 py-3">Status</th>
                         <th className="whitespace-nowrap px-5 py-3 text-right">
                           Actions
@@ -1053,15 +1098,12 @@ export default function PublishersManagement() {
                     <tbody className="divide-y divide-slate-100">
                       {visibleBooks.map(book => {
                         const stock = Number(book.stock || 0);
-                        const price = book.price || book.retailPrice;
                         return (
                           <tr key={book.id} className="hover:bg-slate-50/50">
                             <td className="px-5 py-3">
                               <div className="flex min-w-[200px] items-center gap-3">
                                 <img
-                                  src={
-                                    book.cover || book.image || FALLBACK_COVER
-                                  }
+                                  src={book.coverImageUrl || FALLBACK_COVER}
                                   alt=""
                                   onError={e => {
                                     e.currentTarget.src = FALLBACK_COVER;
@@ -1073,21 +1115,16 @@ export default function PublishersManagement() {
                                     {book.title}
                                   </p>
                                   <p className="truncate text-xs text-slate-500">
-                                    {book.author}
+                                    {book.authorName}
                                   </p>
                                 </div>
                               </div>
                             </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                              {book.category || 'General'}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                              {formatTaka(price)}
+                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-600">
+                              {book.sku || '—'}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
-                              {formatTaka(
-                                book.salePrice || book.offerPrice || price,
-                              )}
+                              {formatTaka(book.price)}
                             </td>
                             <td
                               className={`whitespace-nowrap px-4 py-3 font-semibold ${stockTone(
@@ -1096,10 +1133,11 @@ export default function PublishersManagement() {
                             >
                               {stock}
                             </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                              {formatDate(book.publishedAt)}
+                            </td>
                             <td className="px-4 py-3">
-                              <StatusBadge
-                                status={book.status || 'published'}
-                              />
+                              <StatusBadge status={book.status} />
                             </td>
                             <td className="px-5 py-3">
                               <BookActions book={book} />
@@ -1110,6 +1148,22 @@ export default function PublishersManagement() {
                     </tbody>
                   </table>
                 </div>
+
+                {activeBooksMeta && (
+                  <Pagination
+                    currentPage={activeBooksMeta.page ?? booksPage}
+                    totalPages={activeBooksMeta.totalPages ?? 1}
+                    totalItems={activeBooksMeta.total ?? activeBooks.length}
+                    pageSize={booksLimit}
+                    pageSizeOptions={[10, 20, 50]}
+                    itemLabel="books"
+                    onPageChange={setBooksPage}
+                    onPageSizeChange={size => {
+                      setBooksLimit(size);
+                      setBooksPage(1);
+                    }}
+                  />
+                )}
               </>
             )}
           </div>
@@ -1121,25 +1175,16 @@ export default function PublishersManagement() {
         <PublisherModal
           initial={publisherModal.initial}
           isEdit={Boolean(publisherModal.editing)}
-          onClose={() => setPublisherModal(null)}
+          saving={savingPublisher}
+          onClose={() => !savingPublisher && setPublisherModal(null)}
           onSave={savePublisher}
-        />
-      )}
-
-      {bookModal && activePublisher && (
-        <BookModal
-          publisher={activePublisher}
-          book={bookModal.book}
-          categories={categories}
-          onClose={() => setBookModal(null)}
-          onSave={saveBook}
         />
       )}
 
       <ConfirmModal
         isOpen={Boolean(publisherToDelete)}
         title="Delete Publisher?"
-        message={`Are you sure you want to delete "${publisherToDelete?.name}"?`}
+        message={`Are you sure you want to delete "${publisherToDelete?.nameBn || publisherToDelete?.name}"?`}
         confirmLabel="Delete"
         onConfirm={confirmDeletePublisher}
         onCancel={() => setPublisherToDelete(null)}

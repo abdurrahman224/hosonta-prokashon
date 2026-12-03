@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../services/apiClient'
+import { publishersApi } from '../publishers/publishersApi'
 
 export function normalizeApiCategory(cat, parent = null) {
   if (!cat || typeof cat !== 'object') return null
@@ -230,14 +231,8 @@ export const booksApi = {
   },
 
   // Publishers (lookup for AddBook / BooksView)
-  async getPublishers({ page = 1, limit = 100 } = {}) {
-    const response = await apiRequest(`/publishers?page=${page}&limit=${limit}`, {
-      method: 'GET',
-    })
-    return {
-      ...response,
-      data: Array.isArray(response?.data) ? response.data : [],
-    }
+  getPublishers({ page = 1, limit = 100 } = {}) {
+    return publishersApi.getPublishers({ page, limit })
   },
 
   // Books CRUD

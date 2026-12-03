@@ -22,12 +22,13 @@ import {
   FiUserCheck,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
+import AddShopModal from '../../../../components/dashboard/AddShopModal';
 import { useAuth } from '../../../../features/auth/useAuth';
-import { useData } from '../../../../features/data/useData';
+import { booksApi } from '../../../../features/dashboard/books/booksApi';
+import { counterSalesApi } from '../../../../features/dashboard/counterSales/counterSalesApi';
 import { formatCurrency } from '../../../../utils/format';
-import { FREQUENT_SHOPS, PRESET_COMMISSIONS } from './dummyData';
-import { getStoredShops } from '../../../../data/shops';
 import CashMemoModal from './CashMemoModal';
+import { PRESET_COMMISSIONS } from './dummyData';
 import {
   PAYMENT_METHODS,
   PUBLISHER,
@@ -129,9 +130,14 @@ function SumRow({ label, value, tone, strong }) {
 /* ------------------------------------------------------------------ */
 export default function CounterOrderEntry() {
   const { currentUser } = useAuth();
-  const { books, createOrder, orders = [], customers = [] } = useData();
+
+  // Remote options & catalog
+  const [shopOptions, setShopOptions] = useState([]);
+  const [apiBooks, setApiBooks] = useState([]);
+  const [loadingInit, setLoadingInit] = useState(true);
 
   // Retailer
+  const [selectedShopId, setSelectedShopId] = useState('');
   const [phone, setPhone] = useState('');
   const [shopName, setShopName] = useState('');
   const [address, setAddress] = useState('');
@@ -139,8 +145,10 @@ export default function CounterOrderEntry() {
   const [representative, setRepresentative] = useState('');
   const [salesRep, setSalesRep] = useState('');
   const [orderDate, setOrderDate] = useState(todayLocal());
-  const [retailer, setRetailer] = useState(null); // matched saved retailer
+  const [retailer, setRetailer] = useState(null); // matched saved shop
+  const [shopPreviousDue, setShopPreviousDue] = useState(0);
   const [suggestOpen, setSuggestOpen] = useState(null); // 'phone' | 'shop' | null
+  const [isAddShopOpen, setIsAddShopOpen] = useState(false);
 
   // Commission / discount / payment
   const [commissionInput, setCommissionInput] = useState('35');
@@ -158,6 +166,7 @@ export default function CounterOrderEntry() {
   const [selectedRowId, setSelectedRowId] = useState(null);
 
   // UI
+  const [submitting, setSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [hasDraft, setHasDraft] = useState(() => {
@@ -176,6 +185,30 @@ export default function CounterOrderEntry() {
   const composingRef = useRef(false);
   const submittingRef = useRef(false);
   const shortcutRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      counterSalesApi.getShopOptions(),
+      booksApi.getBooks({ page: 1, limit: 100 }),
+    ])
+      .then(([shopsRes, booksRes]) => {
+        if (!active) return;
+        setShopOptions(Array.isArray(shopsRes?.data) ? shopsRes.data : []);
+        setApiBooks(Array.isArray(booksRes?.data) ? booksRes.data : []);
+      })
+      .catch(err => {
+        if (active) {
+          toast.error(err?.message || 'Failed to load shops or books');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingInit(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /* ----- Bengali IME-safe inputs ----- */
   const onCompStart = () => {
@@ -201,76 +234,97 @@ export default function CounterOrderEntry() {
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
-  /* ----- retailer directory (saved customers + past counter orders) ----- */
-  const directory = useMemo(() => {
-    const map = new Map();
-    const push = c => {
-      const name = (c.shopName || c.name || '').trim();
-      const ph = normalizePhone(c.phone);
-      if (!name && !ph) return;
-      const key = ph || `name:${name.toLowerCase()}`; // phone = unique key, no duplicates
-      const prev = map.get(key) || {};
-      map.set(key, {
-        shopName: name || prev.shopName || '',
-        phone: c.phone || prev.phone || '',
-        address: c.address || prev.address || '',
-        email: c.email || prev.email || '',
-        representative: c.representative || prev.representative || '',
-        commission: c.commission ?? c.defaultCommission ?? prev.commission,
-        creditLimit: c.creditLimit ?? prev.creditLimit,
-      });
-    };
-    FREQUENT_SHOPS.forEach(s => push({ shopName: s }));
-    getStoredShops().forEach(s => push(s));
-    customers.forEach(push);
-    orders.filter(o => o.orderType === 'counter').forEach(push);
-    return [...map.values()];
-  }, [customers, orders]);
+  /* ----- shop options & details ----- */
+  const directory = useMemo(
+    () =>
+      shopOptions.map(s => ({
+        id: s.id,
+        shopName: s.name || '',
+        name: s.name || '',
+        ownerName: s.ownerName || '',
+        representative: s.ownerName || '',
+        phone: s.phone || '',
+        address: s.address || '',
+        email: s.email || '',
+        commissionRate: s.commissionRate,
+        commission: s.commissionRate,
+      })),
+    [shopOptions],
+  );
 
   const customerSuggestions = useMemo(() => {
     const q =
       suggestOpen === 'phone'
         ? normalizePhone(phone)
         : shopName.trim().toLowerCase();
-    if (!q) return directory.slice(0, 6);
+    if (!q) return directory.slice(0, 8);
     return directory
       .filter(c =>
         suggestOpen === 'phone'
-          ? normalizePhone(c.phone).includes(q)
+          ? normalizePhone(c.phone).includes(q) ||
+            c.shopName.toLowerCase().includes(phone.trim().toLowerCase())
           : c.shopName.toLowerCase().includes(q) ||
+            c.ownerName.toLowerCase().includes(q) ||
             normalizePhone(c.phone).includes(normalizePhone(q)),
       )
-      .slice(0, 6);
+      .slice(0, 8);
   }, [directory, phone, shopName, suggestOpen]);
 
-  const applyRetailer = c => {
-    setShopName(c.shopName || '');
-    setPhone(c.phone || '');
-    setAddress(c.address || '');
-    setEmail(c.email || '');
-    setRepresentative(c.representative || '');
-    if (c.commission != null && c.commission !== '')
-      setCommissionInput(String(c.commission));
-    setRetailer(c);
+  const selectShopOption = async option => {
+    if (!option?.id) return;
+    setSelectedShopId(option.id);
+    setShopName(option.name || option.shopName || '');
+    setRepresentative(option.ownerName || option.representative || '');
+    if (option.phone) setPhone(option.phone);
+    if (option.address) setAddress(option.address);
+    if (option.email) setEmail(option.email);
+    const rate = option.commissionRate ?? option.commission;
+    if (rate != null && rate !== '') {
+      setCommissionInput(String(rate));
+    }
+    setRetailer(option);
     setPreviousDueInput('');
+    setShopPreviousDue(0);
     setSuggestOpen(null);
+
+    try {
+      const res = await counterSalesApi.getShopById(option.id);
+      const s = res?.data;
+      if (!s) return;
+      setRetailer(s);
+      setShopName(s.name || option.name || '');
+      if (s.ownerName) setRepresentative(s.ownerName);
+      if (s.phone) setPhone(s.phone);
+      const fullAddr = [s.address, s.area, s.district].filter(Boolean).join(', ');
+      if (fullAddr) setAddress(fullAddr);
+      if (s.email) setEmail(s.email);
+      if (s.commissionRate != null && s.commissionRate !== '') {
+        setCommissionInput(String(s.commissionRate));
+      }
+      setShopPreviousDue(Number(s.stats?.dueAmount ?? s.dueAmount ?? 0));
+    } catch {
+      // Keep basic option info if detail request fails
+    }
+  };
+
+  const applyRetailer = c => {
+    selectShopOption(c);
   };
 
   const handlePhoneChange = value => {
     setPhone(value);
-    setRetailer(null);
     const n = normalizePhone(value);
     if (n.length >= 11) {
       const hit = directory.find(c => normalizePhone(c.phone) === n);
       if (hit) {
-        applyRetailer({ ...hit, phone: value });
-        toast.success(`Retailer found: "${hit.shopName}"`);
+        selectShopOption(hit);
+        toast.success(`Shop found: "${hit.shopName}"`);
       }
     }
   };
 
   const isNewRetailer =
-    !retailer &&
+    !selectedShopId &&
     normalizePhone(phone).length >= 11 &&
     !directory.some(c => normalizePhone(c.phone) === normalizePhone(phone));
 
@@ -279,10 +333,8 @@ export default function CounterOrderEntry() {
     () => clampPct(toNum(commissionInput)),
     [commissionInput],
   );
-  const defaultCommission =
-    retailer?.commission != null && retailer.commission !== ''
-      ? clampPct(Number(retailer.commission))
-      : globalCommission;
+  const retailerRate = retailer?.commissionRate ?? retailer?.commission;
+  const defaultCommission = globalCommission;
 
   /* ----- order lines & live bill ----- */
   const lines = useMemo(
@@ -343,13 +395,7 @@ export default function CounterOrderEntry() {
 
   const { netBill } = totals;
 
-  const previousDueAuto = useMemo(() => {
-    const n = normalizePhone(phone);
-    if (n.length < 11) return 0;
-    return orders
-      .filter(o => o.orderType === 'counter' && normalizePhone(o.phone) === n)
-      .reduce((sum, o) => sum + Number(o.dueAmount || 0), 0);
-  }, [orders, phone]);
+  const previousDueAuto = shopPreviousDue;
   const previousDue =
     previousDueInput === ''
       ? previousDueAuto
@@ -382,11 +428,7 @@ export default function CounterOrderEntry() {
     ),
   ].join(' + ');
 
-  const orderNumber = useMemo(
-    () =>
-      `CO-${String(orders.filter(o => o.orderType === 'counter').length + 1).padStart(4, '0')}`,
-    [orders],
-  );
+  const orderNumber = 'AUTO';
 
   /* ----- payments ----- */
   const patchPayment = (id, patch) =>
@@ -399,8 +441,12 @@ export default function CounterOrderEntry() {
   /* ----- books ----- */
   const availableBooks = useMemo(
     () =>
-      books.filter(b => b.status === 'published' || Number(b.stock || 0) > 0),
-    [books],
+      apiBooks.filter(
+        b =>
+          String(b.status || '').toUpperCase() === 'PUBLISHED' ||
+          Number(b.stock || 0) > 0,
+      ),
+    [apiBooks],
   );
 
   const bookResults = useMemo(() => {
@@ -549,8 +595,8 @@ export default function CounterOrderEntry() {
   });
 
   const ensureReady = () => {
-    if (!phone.trim() || !shopName.trim() || !address.trim()) {
-      toast.error('Enter phone number, shop name, and address');
+    if (!shopName.trim()) {
+      toast.error('Select or enter a shop name');
       return false;
     }
     if (lines.length === 0) {
@@ -573,21 +619,33 @@ export default function CounterOrderEntry() {
     URL.revokeObjectURL(url);
   };
 
-  const openPrintWindow = html => {
-    const w = window.open('', '_blank', 'width=900,height=700');
-    if (!w) {
-      toast.error('Popup blocked. Please allow popups');
-      return;
-    }
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 300);
-  };
-
   const printInvoice = () => {
     if (!ensureReady()) return;
-    openPrintWindow(buildInvoiceHtml(invoiceData()));
+    setCompletedOrder({
+      orderNumber: 'PREVIEW',
+      shopName: shopName.trim() || '—',
+      phone,
+      address,
+      repName: representative.trim(),
+      createdAt: orderDate,
+      subtotal: totals.gross,
+      commissionRate: defaultCommission,
+      commissionAmount: totals.commissionAmount,
+      totalAmount: netBill,
+      paidAmount,
+      dueAmount,
+      paymentMethod:
+        payments[0]?.method === 'due'
+          ? 'CASH'
+          : String(payments[0]?.method || 'CASH').toUpperCase(),
+      servedBy: currentUser?.name || 'Counter Staff',
+      items: lines.map(l => ({
+        title: l.title,
+        price: l.price,
+        quantity: l.qty,
+        lineTotal: l.lineTotal,
+      })),
+    });
   };
 
   /* ----- draft ----- */
@@ -596,6 +654,7 @@ export default function CounterOrderEntry() {
       localStorage.setItem(
         DRAFT_KEY,
         JSON.stringify({
+          selectedShopId,
           phone,
           shopName,
           address,
@@ -621,6 +680,7 @@ export default function CounterOrderEntry() {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
       if (!d) return;
+      if (d.selectedShopId) setSelectedShopId(d.selectedShopId);
       setPhone(d.phone || '');
       setShopName(d.shopName || '');
       setAddress(d.address || '');
@@ -650,6 +710,7 @@ export default function CounterOrderEntry() {
 
   /* ----- submit ----- */
   const resetForm = () => {
+    setSelectedShopId('');
     setPhone('');
     setShopName('');
     setAddress('');
@@ -657,6 +718,7 @@ export default function CounterOrderEntry() {
     setRepresentative('');
     setSalesRep('');
     setRetailer(null);
+    setShopPreviousDue(0);
     setCartItems([]);
     setPayments([newPayment('cash')]);
     setPaymentRef('');
@@ -669,9 +731,9 @@ export default function CounterOrderEntry() {
   };
 
   const validate = () => {
+    if (!selectedShopId)
+      return 'Please select a registered shop (or click + New Shop)';
     if (!shopName.trim()) return 'Please enter the shop name';
-    if (!phone.trim()) return 'Please enter the phone number';
-    if (!address.trim()) return 'Please enter the shop address';
     if (lines.length === 0) return 'Add at least one book to the order';
     if (lines.some(l => l.qty <= 0))
       return 'Each book quantity must be at least 1';
@@ -692,110 +754,130 @@ export default function CounterOrderEntry() {
     return null;
   };
 
-  const handleConfirm = (mode = 'confirm') => {
+  const handleConfirm = async (mode = 'confirm') => {
     if (submittingRef.current) return; // block double clicks
     const problem = validate();
     if (problem) return toast.error(problem);
-    if (
-      !window.confirm(
-        `Confirm order ${orderNumber} for ${shopName.trim()}?\nNet bill: ${formatCurrency(netBill)}  |  Paid: ${formatCurrency(paidAmount)}  |  Due: ${formatCurrency(totalDue)}`,
-      )
-    )
-      return;
 
     submittingRef.current = true;
-    const printHtml = mode === 'print' ? buildInvoiceHtml(invoiceData()) : null;
+    setSubmitting(true);
 
-    const res = createOrder({
-      orderType: 'counter',
-      shopName: shopName.trim(),
-      customerName: representative.trim()
-        ? `${shopName.trim()} (${representative.trim()})`
-        : shopName.trim(),
-      representative: representative.trim(),
-      salesRep: salesRep.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      email: email.trim(),
-      orderDate,
-      orderNumber,
-      previousDue,
-      totalDue,
-      commission: defaultCommission,
-      commissionAmount: totals.commissionAmount,
-      itemDiscount: totals.itemDiscount,
-      orderDiscount: totals.orderDiscount,
-      subtotal: totals.gross,
-      total: netBill,
-      amountPaid: paidAmount,
-      dueAmount,
-      paymentMethod: payments[0]?.method,
-      payments: payments
-        .filter(p => toNum(p.amount) > 0)
-        .map(p => ({
-          method: p.method,
-          amount: round2(toNum(p.amount)),
-          transactionId: p.txnId.trim(),
-          reference: paymentRef.trim(),
-          date: paymentDate,
-          receivedBy: currentUser?.name || 'Counter Staff',
-        })),
-      paymentStatus,
-      status: 'delivered',
-      notes: notes.trim(),
-      servedBy: currentUser?.name || 'Counter Staff',
+    const firstPositivePayment = payments.find(p => toNum(p.amount) > 0);
+    const rawMethod =
+      firstPositivePayment?.method || payments[0]?.method || 'cash';
+    const paymentMethod =
+      rawMethod === 'due' ? 'CASH' : String(rawMethod).toUpperCase();
+
+    const payload = {
+      shopId: selectedShopId,
+      repName: (
+        representative ||
+        salesRep ||
+        retailer?.ownerName ||
+        shopName
+      ).trim(),
       items: lines.map(l => ({
         bookId: l.bookId,
+        quantity: l.qty,
+      })),
+      commissionRate: defaultCommission,
+      paidAmount: Number(paidAmount) || 0,
+      paymentMethod,
+      ...(notes.trim() ? { note: notes.trim() } : {}),
+    };
+
+    const snapshotMemo = {
+      shopName: shopName.trim(),
+      repName: payload.repName,
+      phone: phone.trim(),
+      address: address.trim(),
+      createdAt: orderDate,
+      subtotal: totals.gross,
+      commissionRate: defaultCommission,
+      commissionAmount: totals.commissionAmount,
+      totalAmount: netBill,
+      paidAmount,
+      dueAmount,
+      paymentMethod,
+      servedBy: currentUser?.name || 'Counter Staff',
+      items: lines.map(l => ({
         title: l.title,
-        sku: l.sku,
-        price: l.price, // MRP snapshot
-        commission: l.pct, // commission % snapshot
-        commissionAmount: l.commissionAmt,
-        discount: l.discount,
-        netPrice: l.netPrice,
+        price: l.price,
         quantity: l.qty,
         lineTotal: l.lineTotal,
       })),
-    });
+    };
 
-    submittingRef.current = false;
-    if (res.success) {
+    try {
+      const res = await counterSalesApi.createCounterOrder(payload);
+      const created = res?.data;
+      const memoOrder = created
+        ? {
+            ...snapshotMemo,
+            ...created,
+            shop: created.shop || {
+              name: snapshotMemo.shopName,
+              phone: snapshotMemo.phone,
+              address: snapshotMemo.address,
+              ownerName: snapshotMemo.repName,
+            },
+            items:
+              Array.isArray(created.items) && created.items.length > 0
+                ? created.items
+                : snapshotMemo.items,
+          }
+        : snapshotMemo;
+
       toast.success('Counter order created successfully!');
-      if (printHtml) openPrintWindow(printHtml);
-      else if (mode === 'confirm') setCompletedOrder(res.order);
+      if (mode === 'confirm' || mode === 'print') {
+        setCompletedOrder(memoOrder);
+      }
       discardDraft();
       resetForm();
       setMobileOpen(false);
       if (mode === 'new') phoneInputRef.current?.focus();
-    } else {
-      toast.error(res.message || 'Could not create the order');
+
+      // Refresh book stock after sale
+      booksApi
+        .getBooks({ page: 1, limit: 100 })
+        .then(booksRes => {
+          if (Array.isArray(booksRes?.data)) setApiBooks(booksRes.data);
+        })
+        .catch(() => {});
+    } catch (err) {
+      toast.error(err?.message || 'Could not create the order');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
   /* ----- keyboard shortcuts ----- */
-  shortcutRef.current = e => {
-    const tag = e.target?.tagName;
-    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      bookInputRef.current?.focus();
-    } else if (e.key === 'F2') {
-      e.preventDefault();
-      phoneInputRef.current?.focus();
-    } else if (e.key === 'F4') {
-      e.preventDefault();
-      paidInputRef.current?.focus();
-    } else if (e.key === 'F8') {
-      e.preventDefault();
-      handleConfirm('confirm');
-    } else if (e.key === 'Escape') {
-      setSuggestOpen(null);
-      setBookOpen(false);
-      setMobileOpen(false);
-    } else if (e.key === 'Delete' && !typing && selectedRowId != null) {
-      removeItem(selectedRowId);
-    }
-  };
+  useEffect(() => {
+    shortcutRef.current = e => {
+      const tag = e.target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        bookInputRef.current?.focus();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        phoneInputRef.current?.focus();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        paidInputRef.current?.focus();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        handleConfirm('confirm');
+      } else if (e.key === 'Escape') {
+        setSuggestOpen(null);
+        setBookOpen(false);
+        setMobileOpen(false);
+      } else if (e.key === 'Delete' && !typing && selectedRowId != null) {
+        removeItem(selectedRowId);
+      }
+    };
+  });
   useEffect(() => {
     const handler = e => shortcutRef.current?.(e);
     window.addEventListener('keydown', handler);
@@ -953,25 +1035,68 @@ export default function CounterOrderEntry() {
           <div className={cardCls}>
             <CardHeader
               title="Shop Information"
-              desc="Saved details fill in automatically from the phone number or shop name"
+              desc="Pick a registered wholesale shop or add a new shop"
               right={
-                retailer ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf3] px-2.5 py-0.5 text-sm font-medium text-[#039855]">
-                    <FiUserCheck size={13} /> Saved retailer
-                  </span>
-                ) : isNewRetailer ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#eff4ff] px-2.5 py-0.5 text-sm font-medium text-[#465fff]">
-                    <FiPlus size={13} /> New retailer
-                  </span>
-                ) : null
+                <div className="flex items-center gap-2">
+                  {retailer ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf3] px-2.5 py-0.5 text-sm font-medium text-[#039855]">
+                      <FiUserCheck size={13} /> Saved shop
+                    </span>
+                  ) : isNewRetailer ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#eff4ff] px-2.5 py-0.5 text-sm font-medium text-[#465fff]">
+                      <FiPlus size={13} /> New shop
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setIsAddShopOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    <FiPlus size={13} /> New Shop
+                  </button>
+                </div>
               }
             />
             <div className="border-t border-gray-100 p-5 sm:p-6">
               <div ref={customerBoxRef} className="grid gap-5 sm:grid-cols-2">
-                <div className="relative">
+                <div className="sm:col-span-2">
                   <label className={labelCls}>
-                    Phone Number <span className="text-[#f04438]">*</span>
+                    Registered Shop <span className="text-[#f04438]">*</span>
                   </label>
+                  <select
+                    value={selectedShopId}
+                    onChange={e => {
+                      const id = e.target.value;
+                      if (!id) {
+                        setSelectedShopId('');
+                        setRetailer(null);
+                        setShopPreviousDue(0);
+                        return;
+                      }
+                      const opt = shopOptions.find(
+                        s => String(s.id) === String(id),
+                      );
+                      if (opt) selectShopOption(opt);
+                    }}
+                    className={inputCls}
+                    disabled={loadingInit && shopOptions.length === 0}
+                  >
+                    <option value="">
+                      {loadingInit && shopOptions.length === 0
+                        ? 'Loading registered shops...'
+                        : 'Select a registered shop'}
+                    </option>
+                    {shopOptions.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                        {s.ownerName ? ` — ${s.ownerName}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative">
+                  <label className={labelCls}>Phone Number</label>
                   <IconField icon={FiPhone}>
                     <input
                       ref={phoneInputRef}
@@ -1009,19 +1134,17 @@ export default function CounterOrderEntry() {
                       onCompositionEnd={e =>
                         onCompEnd(e, v => {
                           setShopName(v);
-                          setRetailer(null);
                           setSuggestOpen('shop');
                         })
                       }
                       onChange={e =>
                         onTextChange(e, v => {
                           setShopName(v);
-                          setRetailer(null);
                           setSuggestOpen('shop');
                         })
                       }
                       style={{ unicodeBidi: 'plaintext' }}
-                      placeholder="Example: Batighar Bookstore"
+                      placeholder="Search or select a shop"
                       className={iconInputCls}
                     />
                   </IconField>
@@ -1054,9 +1177,7 @@ export default function CounterOrderEntry() {
                 </div>
 
                 <div>
-                  <label className={labelCls}>
-                    Address <span className="text-[#f04438]">*</span>
-                  </label>
+                  <label className={labelCls}>Address</label>
                   <IconField icon={FiMapPin}>
                     <input
                       type="text"
@@ -1133,9 +1254,8 @@ export default function CounterOrderEntry() {
                   <div>
                     <p className="text-xs text-gray-500">Default commission</p>
                     <p className="text-sm font-semibold text-gray-800">
-                      {retailer?.commission != null &&
-                      retailer.commission !== ''
-                        ? `${retailer.commission}%`
+                      {retailerRate != null && retailerRate !== ''
+                        ? `${retailerRate}%`
                         : `${globalCommission}% (general)`}
                     </p>
                   </div>
@@ -1153,8 +1273,8 @@ export default function CounterOrderEntry() {
               )}
               {isNewRetailer && (
                 <p className="mt-3 text-xs text-gray-500">
-                  This phone number is not saved yet. The retailer details will
-                  be stored with this order.
+                  No matching registered shop found. Click &ldquo;+ New Shop&rdquo;
+                  above to register this shop first.
                 </p>
               )}
             </div>
@@ -1814,16 +1934,18 @@ export default function CounterOrderEntry() {
                 <button
                   type="button"
                   onClick={() => handleConfirm('confirm')}
-                  disabled={!lines.length}
+                  disabled={!lines.length || submitting}
                   className={`${btnPrimary} w-full`}
                 >
-                  <FiCheck size={16} /> Confirm Order <Kbd>F8</Kbd>
+                  <FiCheck size={16} />{' '}
+                  {submitting ? 'Creating Order...' : 'Confirm Order'}{' '}
+                  <Kbd>F8</Kbd>
                 </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => handleConfirm('print')}
-                    disabled={!lines.length}
+                    disabled={!lines.length || submitting}
                     className={btnOutline}
                   >
                     Confirm &amp; Print
@@ -1831,7 +1953,7 @@ export default function CounterOrderEntry() {
                   <button
                     type="button"
                     onClick={() => handleConfirm('new')}
-                    disabled={!lines.length}
+                    disabled={!lines.length || submitting}
                     className={btnOutline}
                   >
                     Confirm &amp; New
@@ -1870,10 +1992,10 @@ export default function CounterOrderEntry() {
           <button
             type="button"
             onClick={() => handleConfirm('confirm')}
-            disabled={!lines.length}
+            disabled={!lines.length || submitting}
             className={btnPrimary}
           >
-            <FiCheck size={16} /> Confirm
+            <FiCheck size={16} /> {submitting ? 'Saving...' : 'Confirm'}
           </button>
         </div>
       </div>
@@ -1884,6 +2006,36 @@ export default function CounterOrderEntry() {
           onClose={() => setCompletedOrder(null)}
         />
       )}
+
+      <AddShopModal
+        isOpen={isAddShopOpen}
+        onClose={() => setIsAddShopOpen(false)}
+        onCreated={async createdShop => {
+          try {
+            const res = await counterSalesApi.getShopOptions();
+            const list = Array.isArray(res?.data) ? res.data : [];
+            setShopOptions(list);
+            const matched =
+              (createdShop?.id &&
+                list.find(s => String(s.id) === String(createdShop.id))) ||
+              list.find(
+                s =>
+                  createdShop?.name &&
+                  String(s.name).toLowerCase() ===
+                    String(createdShop.name).toLowerCase(),
+              ) ||
+              createdShop;
+            if (matched?.id) {
+              selectShopOption(matched);
+            }
+          } catch {
+            if (createdShop?.id) {
+              setShopOptions(prev => [createdShop, ...prev]);
+              selectShopOption(createdShop);
+            }
+          }
+        }}
+      />
     </div>
   );
 }

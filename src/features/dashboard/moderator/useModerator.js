@@ -3,10 +3,12 @@ import { useDispatch, useSelector } from 'react-redux'
 import {
   dailyFollowUpBatchAssigned,
   fetchAuthorApplications,
+  fetchModerationReviews,
   fetchModeratorDashboardData,
   followUpLogCreated,
   followUpSettingsSaved,
   magazinesUpdated,
+  moderateReviewEntry,
   moderationActivityAdded,
   moderationMessagesUpdated,
   reviewAuthorApplication,
@@ -26,6 +28,17 @@ export function useModerator() {
   const reviewApplication = useCallback(
     ({ id, status, reviewNote = '' }) =>
       dispatch(reviewAuthorApplication({ id, status, reviewNote })).unwrap(),
+    [dispatch],
+  )
+
+  const loadModerationReviews = useCallback(
+    (params) => dispatch(fetchModerationReviews(params)).unwrap(),
+    [dispatch],
+  )
+
+  const moderateReview = useCallback(
+    ({ id, status, moderatorNote = '' }) =>
+      dispatch(moderateReviewEntry({ id, status, moderatorNote })).unwrap(),
     [dispatch],
   )
 
@@ -74,6 +87,8 @@ export function useModerator() {
       ...moderatorState,
       loadAuthorApplications,
       reviewApplication,
+      loadModerationReviews,
+      moderateReview,
       refreshModeratorData,
       updateMagazines,
       updateMessages,
@@ -88,6 +103,8 @@ export function useModerator() {
       assignFollowUp,
       createFollowUpLog,
       loadAuthorApplications,
+      loadModerationReviews,
+      moderateReview,
       moderatorState,
       recordActivity,
       refreshModeratorData,
