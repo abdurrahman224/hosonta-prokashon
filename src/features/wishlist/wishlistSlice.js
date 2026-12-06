@@ -13,6 +13,9 @@ export const fetchWishlistThunk = createAsyncThunk(
       return rejectWithValue(error?.message || 'উইশলিস্ট লোড করা যায়নি।')
     }
   },
+  {
+    condition: (_, { getState }) => getState().wishlist.status !== 'loading',
+  },
 )
 
 export const addToWishlistThunk = createAsyncThunk(

@@ -19,6 +19,7 @@ export function useWishlist() {
   const wishlistBooks = useSelector(selectWishlistBooks)
   const wishlistStatus = useSelector(selectWishlistStatus)
   const loadedForUser = useSelector(selectWishlistLoadedForUser)
+  const canUseWishlist = currentUser?.role === 'user'
 
   const refreshWishlist = useCallback(
     () => dispatch(fetchWishlistThunk()).unwrap(),
@@ -27,16 +28,22 @@ export function useWishlist() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!currentUser?.id || !token) return
+    if (!canUseWishlist || !currentUser?.id || !token) return
     if (loadedForUser !== currentUser.id && wishlistStatus === 'idle') {
       dispatch(fetchWishlistThunk())
     }
-  }, [currentUser?.id, dispatch, loadedForUser, wishlistStatus])
+  }, [canUseWishlist, currentUser?.id, dispatch, loadedForUser, wishlistStatus])
 
   const toggleWishlist = useCallback(
     async (bookId, bookObj = null) => {
       if (!currentUser || !getAccessToken()) {
         return { success: false, message: 'উইশলিস্ট ব্যবহার করতে লগইন করুন।' }
+      }
+      if (!canUseWishlist) {
+        return {
+          success: false,
+          message: 'উইশলিস্ট শুধু পাঠক অ্যাকাউন্টে ব্যবহার করা যায়।',
+        }
       }
       const exists = wishlist.some((id) => String(id) === String(bookId))
       try {
@@ -54,7 +61,7 @@ export function useWishlist() {
         }
       }
     },
-    [currentUser, dispatch, wishlist],
+    [canUseWishlist, currentUser, dispatch, wishlist],
   )
 
   const isInWishlist = useCallback(

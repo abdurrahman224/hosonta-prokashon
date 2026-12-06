@@ -6,7 +6,6 @@ import {
   FiMinus,
   FiPlus,
   FiTrash2,
-  FiUploadCloud,
   FiX,
 } from 'react-icons/fi';
 import {
@@ -203,7 +202,6 @@ export default function AddBook() {
 
   const isEditMode = Boolean(editBookId);
 
-  const fileInputRef = useRef(null);
   const pdfInputRef = useRef(null);
 
   // Remote lookup lists
@@ -446,21 +444,6 @@ export default function AddBook() {
   }, [price, discount]);
 
   // ---------- Uploads ----------
-  const processImageFile = file => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please upload an image file (PNG, JPG, SVG, WebP)');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image size must be less than 5MB');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setCoverImageUrl(String(reader.result || ''));
-    reader.readAsDataURL(file);
-  };
-
   const processPdfFile = file => {
     if (!file) return;
     if (file.type !== 'application/pdf') {
@@ -547,6 +530,12 @@ export default function AddBook() {
         publisherId: 'Please select a publisher',
       }));
       toast.error('Please select a publisher');
+      return;
+    }
+    if (coverImageUrl.trim().length > 2048) {
+      toast.error(
+        'Cover image URL must be 2048 characters or fewer. Use a public image URL; local image uploads are not supported.',
+      );
       return;
     }
 
@@ -1159,35 +1148,7 @@ export default function AddBook() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Product image */}
         <Section title="Products Image">
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={e => processImageFile(e.target.files?.[0])}
-            accept="image/png, image/jpeg, image/jpg, image/svg+xml, image/gif, image/webp"
-            className="hidden"
-          />
-
-          {!coverImageUrl ? (
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              onDragOver={e => e.preventDefault()}
-              onDrop={e => {
-                e.preventDefault();
-                processImageFile(e.dataTransfer.files?.[0]);
-              }}
-              className="flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-dark/20 bg-cream/20 p-4 text-center transition hover:border-primary hover:bg-cream/50"
-            >
-              <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-dark/10 bg-white text-dark/70">
-                <FiUploadCloud size={20} />
-              </div>
-              <p className="text-sm font-semibold text-dark">
-                Click to upload or drag and drop
-              </p>
-              <p className="mt-1 text-xs text-dark/50">
-                PNG, JPG, SVG, WebP — max 5MB
-              </p>
-            </div>
-          ) : (
+          {coverImageUrl && (
             <div className="flex h-44 items-center gap-4 rounded-xl border border-dark/15 bg-cream/20 p-3">
               <img
                 src={coverImageUrl}
@@ -1195,23 +1156,14 @@ export default function AddBook() {
                 className="h-full w-28 shrink-0 rounded-lg border border-dark/10 object-cover"
               />
               <div className="flex-1 space-y-2">
-                <p className="text-sm font-bold text-dark">Cover selected</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="rounded-lg border border-dark/20 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-cream"
-                  >
-                    Change
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCoverImageUrl('')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
-                  >
-                    <FiTrash2 size={13} /> Remove
-                  </button>
-                </div>
+                <p className="text-sm font-bold text-dark">Cover preview</p>
+                <button
+                  type="button"
+                  onClick={() => setCoverImageUrl('')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
+                >
+                  <FiTrash2 size={13} /> Remove
+                </button>
               </div>
             </div>
           )}
@@ -1222,10 +1174,15 @@ export default function AddBook() {
               <input
                 type="url"
                 placeholder="https://example.com/cover.jpg"
+                maxLength={2048}
                 value={coverImageUrl}
                 onChange={e => setCoverImageUrl(e.target.value)}
                 className={inputCls}
               />
+              <p className="mt-1 text-xs text-dark/50">
+                Use a public image URL (maximum 2048 characters). Uploads from
+                this device are not supported.
+              </p>
             </div>
             <div>
               <label className={labelCls}>

@@ -1,4 +1,5 @@
-import { FiHeart, FiShoppingCart } from 'react-icons/fi';
+import { useState } from 'react';
+import { FiBookOpen, FiHeart, FiShoppingCart } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { useCart } from '../../features/cart/useCart';
@@ -37,6 +38,7 @@ const styles = {
 };
 
 function BookCard({ book, compact = false }) {
+  const [failedCoverUrl, setFailedCoverUrl] = useState('');
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { formatCurrency, formatNumber } = useFormat();
@@ -68,16 +70,27 @@ function BookCard({ book, compact = false }) {
       className="group/card relative flex h-full flex-col overflow-hidden rounded-xl border border-dark/10 bg-white shadow-sm transition-shadow duration-300 hover:shadow-xl"
     >
       <div className="relative aspect-[3/4] overflow-hidden bg-dark-gray">
-        <img
-          src={book.cover}
-          alt={book.title?.bn || book.title}
-          width="400"
-          height="533"
-          loading="lazy"
-          className={`h-full w-full object-cover transition duration-500 group-hover/card:scale-105 ${
-            outOfStock ? 'opacity-60 grayscale' : ''
-          }`}
-        />
+        {book.cover && failedCoverUrl !== book.cover ? (
+          <img
+            src={book.cover}
+            alt={book.title?.bn || book.title}
+            width="400"
+            height="533"
+            loading="lazy"
+            onError={() => setFailedCoverUrl(book.cover)}
+            className={`h-full w-full object-cover transition duration-500 group-hover/card:scale-105 ${
+              outOfStock ? 'opacity-60 grayscale' : ''
+            }`}
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label={`${book.title?.bn || book.title} - প্রচ্ছদ পাওয়া যায়নি`}
+            className="flex h-full w-full items-center justify-center bg-cream text-primary-hover"
+          >
+            <FiBookOpen aria-hidden="true" className="text-4xl" />
+          </div>
+        )}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black/20 to-transparent" />
 
