@@ -16,6 +16,10 @@ export const API_BASE_URL = resolveApiBaseUrl()
 export const ACCESS_TOKEN_KEY = 'hosonta_access_token'
 export const REFRESH_TOKEN_KEY = 'hosonta_refresh_token'
 
+const SESSION_EXPIRED_MESSAGE =
+  'আপনার সেশনটি বৈধ নয় বা মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
+let sessionExpiryNotified = false
+
 export function getAccessToken() {
   try {
     return localStorage.getItem(ACCESS_TOKEN_KEY) || ''
@@ -25,6 +29,7 @@ export function getAccessToken() {
 }
 
 export function saveAuthTokens({ accessToken, refreshToken }) {
+  sessionExpiryNotified = false
   try {
     if (accessToken) localStorage.setItem(ACCESS_TOKEN_KEY, accessToken)
     if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
@@ -42,7 +47,18 @@ export function clearAuthTokens() {
   }
 }
 
-function extractErrorMessage(payload, status) {
+function notifySessionExpired() {
+  if (sessionExpiryNotified) return
+  sessionExpiryNotified = true
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('auth:unauthorized'))
+  }
+}
+
+function extractErrorMessage(payload, status, authRequired) {
+  if (status === 401 && authRequired) {
+    return SESSION_EXPIRED_MESSAGE
+  }
   if (payload && typeof payload === 'object') {
     if (Array.isArray(payload.message) && payload.message.length > 0) {
       return [...new Set(payload.message.map(String))].join(' • ')
@@ -65,6 +81,11 @@ export async function apiRequest(endpoint, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
   const token = auth ? getAccessToken() : ''
 
+  if (auth && !token) {
+    notifySessionExpired()
+    throw new Error(SESSION_EXPIRED_MESSAGE)
+  }
+
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,
     headers: {
@@ -80,7 +101,8 @@ export async function apiRequest(endpoint, options = {}) {
   const payload = await response.json().catch(() => null)
 
   if (!response.ok || (payload && payload.success === false)) {
-    throw new Error(extractErrorMessage(payload, response.status))
+    if (auth && response.status === 401) notifySessionExpired()
+    throw new Error(extractErrorMessage(payload, response.status, auth))
   }
 
   return payload

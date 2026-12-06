@@ -81,12 +81,14 @@ function BookDetails() {
     reviews: [],
     summary: null,
   });
+  const [reviewsLoadedSlug, setReviewsLoadedSlug] = useState('');
   const [editingReview, setEditingReview] = useState(null);
   const [selectedRating, setSelectedRating] = useState(0);
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
   const [isPdfOpen, setIsPdfOpen] = useState(
     () => new URLSearchParams(location.search).get('read') === '1',
   );
+  const [failedCoverUrl, setFailedCoverUrl] = useState('');
   const { currentUser, can } = useAuth();
   const { addToCart } = useCart();
   const { formatCurrency, formatNumber } = useFormat();
@@ -111,6 +113,13 @@ function BookDetails() {
           return;
         }
 
+        setApiState({
+          loadedSlug: slug,
+          book: fetchedBook,
+          reviews: [],
+          summary: null,
+        });
+
         const [reviewsRes, summaryRes] = await Promise.all([
           storefrontApi.getBookReviews(fetchedBook.id, { page: 1, limit: 20 }).catch(() => null),
           storefrontApi.getBookReviewsSummary(fetchedBook.id).catch(() => null),
@@ -118,18 +127,21 @@ function BookDetails() {
 
         if (!active) return;
         const summaryData = summaryRes?.data || null;
-        setApiState({
-          loadedSlug: slug,
-          book: fetchedBook,
-          reviews: Array.isArray(reviewsRes?.data) ? reviewsRes.data : [],
-          summary: summaryData
-            ? {
-                average: Number(summaryData.average ?? 0),
-                total: Number(summaryData.count ?? fetchedBook.rating?.reviewCount ?? 0),
-                distribution: summaryData.distribution || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-              }
-            : null,
+        setApiState(prev => {
+          if (prev.loadedSlug !== slug) return prev;
+          return {
+            ...prev,
+            reviews: Array.isArray(reviewsRes?.data) ? reviewsRes.data : [],
+            summary: summaryData
+              ? {
+                  average: Number(summaryData.average ?? 0),
+                  total: Number(summaryData.count ?? fetchedBook.rating?.reviewCount ?? 0),
+                  distribution: summaryData.distribution || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+                }
+              : null,
+          };
         });
+        setReviewsLoadedSlug(slug);
       })
       .catch(() => {
         if (!active) return;
@@ -147,7 +159,7 @@ function BookDetails() {
   }, [slug]);
 
   const isLoading = Boolean(slug) && apiState.loadedSlug !== slug;
-  const isReviewLoading = Boolean(slug) && apiState.loadedSlug !== slug;
+  const isReviewLoading = Boolean(slug) && reviewsLoadedSlug !== slug;
   const book = apiState.loadedSlug === slug ? apiState.book : null;
 
   if (isLoading) {
@@ -296,11 +308,22 @@ function BookDetails() {
               aria-label="বইটি একটু পড়ুন প্রিভিউ খুলুন"
               className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-lg border border-dark/10 bg-dark-gray shadow-lg"
             >
-              <img
-                src={book.cover}
-                alt={book.title?.bn || book.title}
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-              />
+              {book.cover && failedCoverUrl !== book.cover ? (
+                <img
+                  src={book.cover}
+                  alt={book.title?.bn || book.title}
+                  onError={() => setFailedCoverUrl(book.cover)}
+                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                />
+              ) : (
+                <div
+                  role="img"
+                  aria-label={`${book.title?.bn || book.title} - প্রচ্ছদ পাওয়া যায়নি`}
+                  className="flex h-full w-full items-center justify-center bg-cream text-primary-hover"
+                >
+                  <FiBookOpen aria-hidden="true" className="text-6xl" />
+                </div>
+              )}
               {hasDiscount && (
                 <span className="absolute right-2.5 top-2.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-md sm:px-3 sm:text-xs">
                   {formatNumber(discountPercent)}% ডিসকাউন্ট
@@ -356,7 +379,7 @@ function BookDetails() {
               <BookMeta label="প্রকাশের বছর" value={book.publishedYear || '—'} />
               <BookMeta
                 label="পৃষ্ঠা সংখ্যা"
-                value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : '—'}
+                value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : ''}
               />
             </dl>
 
