@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FiArrowLeft,
+  FiEdit2,
   FiImage,
   FiPlus,
   FiRefreshCw,
@@ -9,27 +10,24 @@ import {
   FiUploadCloud,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
+import Skeleton from '../../../components/common/Skeleton';
+import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { userApi } from '../../../features/dashboard/user/userApi';
 import {
   MAGAZINE_CATEGORIES,
   getLocalizedValue,
   getMagazineCategoryLabel,
 } from '../../../utils/i18n';
 import { PERMISSIONS } from '../../../utils/roles';
-import {
-  getStoredMagazines,
-  saveStoredMagazines,
-} from '../../../utils/moderationStorage';
 
-const defaultImage =
-  'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=900&q=80';
 const emptyForm = {
   title: '',
   category: '',
-  excerpt: '',
+  summary: '',
   content: '',
-  image: '',
+  coverUrl: '',
 };
 const MAX_FILE_MB = 10;
 const MAX_DIMENSION = 1200;
@@ -71,24 +69,69 @@ const compressImage = file =>
   });
 
 function MagazineSubmit() {
-  const { currentUser, can } = useAuth();
+  const { can } = useAuth();
   const [view, setView] = useState('list'); // 'list' | 'form'
-  const [magazines, setMagazines] = useState(getStoredMagazines);
+  const [editingId, setEditingId] = useState(null);
+  const [magazines, setMagazines] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState({});
   const [processingImage, setProcessingImage] = useState(false);
   const fileInputRef = useRef(null);
-  const ownMagazines = magazines.filter(
-    magazine => magazine.authorId === currentUser.id,
-  );
+
+  const loadMagazines = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const response = await userApi.getMyMagazines();
+      setMagazines(response.data || []);
+    } catch (err) {
+      setLoadError(err?.message || 'ম্যাগাজিন তালিকা লোড করা যায়নি।');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMagazines();
+  }, [loadMagazines]);
 
   const update = (name, value) => {
     setForm(current => ({ ...current, [name]: value }));
     if (errors[name]) setErrors(current => ({ ...current, [name]: undefined }));
   };
 
+  const openCreateForm = () => {
+    setEditingId(null);
+    setForm(emptyForm);
+    setErrors({});
+    setView('form');
+  };
+
+  const openEditForm = magazine => {
+    setEditingId(magazine.id);
+    const contentText = Array.isArray(magazine.content)
+      ? magazine.content.join('\n')
+      : String(magazine.content || '');
+    setForm({
+      title: String(magazine.title || ''),
+      category: String(magazine.category || ''),
+      summary: String(magazine.summary || magazine.excerpt || ''),
+      content: contentText,
+      coverUrl: String(magazine.coverUrl || magazine.image || ''),
+    });
+    setErrors({});
+    setView('form');
+  };
+
   const closeForm = () => {
+    if (submitting) return;
     setView('list');
+    setEditingId(null);
     setForm(emptyForm);
     setErrors({});
   };
@@ -108,7 +151,7 @@ function MagazineSubmit() {
     setProcessingImage(true);
     try {
       const dataUrl = await compressImage(file);
-      update('image', dataUrl);
+      update('coverUrl', dataUrl);
     } catch {
       toast.error('Failed to read image. Please try JPG or PNG.');
     } finally {
@@ -116,44 +159,66 @@ function MagazineSubmit() {
     }
   };
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault();
-    if (!can(PERMISSIONS.MAGAZINES_CREATE) || processingImage) return;
+    if (!can(PERMISSIONS.MAGAZINES_CREATE) || processingImage || submitting) {
+      return;
+    }
+
     const nextErrors = {};
     if (form.title.trim().length < 5)
       nextErrors.title = 'Title must be at least 5 characters.';
     if (!form.category) nextErrors.category = 'Please select a category.';
-    if (form.excerpt.trim().length < 20)
-      nextErrors.excerpt = 'Summary must be at least 20 characters.';
-    if (form.content.trim().length < 80)
-      nextErrors.content = 'Content must be at least 80 characters.';
+    if (form.summary.trim().length < 20)
+      nextErrors.summary = 'Summary must be at least 20 characters.';
+    if (form.content.trim().length < 20)
+      nextErrors.content = 'Content must be at least 20 characters.';
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
       return;
     }
 
-    const magazine = {
-      id: `magazine-${Date.now()}`,
+    const payload = {
       title: form.title.trim(),
-      category: form.category,
-      excerpt: form.excerpt.trim(),
-      content: form.content.trim().split(/\n+/).filter(Boolean),
-      image: form.image || defaultImage,
-      date: new Date().toISOString(),
-      status: 'pending',
-      authorId: currentUser.id,
-      author: currentUser.name,
+      category: form.category.trim(),
+      summary: form.summary.trim(),
+      content: form.content.trim(),
+      coverUrl: form.coverUrl.trim(),
     };
-    const nextMagazines = [magazine, ...magazines];
+
+    setSubmitting(true);
     try {
-      saveStoredMagazines(nextMagazines);
-    } catch {
-      toast.error('Storage is full. Use a smaller image or remove older items.');
-      return;
+      if (editingId) {
+        await userApi.updateMagazine(editingId, payload);
+        toast.success('Magazine updated.');
+      } else {
+        await userApi.createMagazine(payload);
+        toast.success('Magazine submitted for review.');
+      }
+      setView('list');
+      setEditingId(null);
+      setForm(emptyForm);
+      await loadMagazines();
+    } catch (err) {
+      toast.error(err?.message || 'ম্যাগাজিন সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSubmitting(false);
     }
-    setMagazines(nextMagazines);
-    closeForm();
-    toast.success('Magazine submitted for review.');
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await userApi.deleteMagazine(deleteTarget.id);
+      toast.success('Magazine deleted.');
+      setDeleteTarget(null);
+      await loadMagazines();
+    } catch (err) {
+      toast.error(err?.message || 'ম্যাগাজিন মুছে ফেলা যায়নি।');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   /* ───────────── Simple Single-Column Form ───────────── */
@@ -170,7 +235,7 @@ function MagazineSubmit() {
 
         <div className="mb-4">
           <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
-            Add Magazine
+            {editingId ? 'Edit Magazine' : 'Add Magazine'}
           </h1>
           <p className="mt-0.5 text-xs text-dark-muted">
             Submit an article for review.
@@ -199,9 +264,9 @@ function MagazineSubmit() {
 
           <Field
             label="Summary"
-            value={form.excerpt}
-            error={errors.excerpt}
-            onChange={v => update('excerpt', v)}
+            value={form.summary}
+            error={errors.summary}
+            onChange={v => update('summary', v)}
             placeholder="Short 1-2 line summary"
             textarea
             rows={2}
@@ -215,13 +280,13 @@ function MagazineSubmit() {
             onChange={v => update('content', v)}
             placeholder="Write article content..."
             textarea
-            rows={4}
-            min={80}
+            rows={5}
+            min={20}
           />
 
           {/* Compact Cover Row */}
-          <div>
-            <span className="mb-1 block text-xs font-semibold text-dark">
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-dark">
               Cover Image (Optional)
             </span>
             <input
@@ -232,10 +297,10 @@ function MagazineSubmit() {
               className="sr-only"
               tabIndex={-1}
             />
-            {form.image ? (
+            {form.coverUrl ? (
               <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 p-2">
                 <img
-                  src={form.image}
+                  src={form.coverUrl}
                   alt="Cover preview"
                   className="h-12 w-16 rounded object-cover"
                 />
@@ -249,7 +314,7 @@ function MagazineSubmit() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => update('image', '')}
+                    onClick={() => update('coverUrl', '')}
                     className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
                   >
                     <FiTrash2 size={12} /> Remove
@@ -267,22 +332,36 @@ function MagazineSubmit() {
                 {processingImage ? 'Processing image...' : 'Upload cover image'}
               </button>
             )}
+
+            <input
+              type="url"
+              value={form.coverUrl}
+              onChange={e => update('coverUrl', e.target.value)}
+              placeholder="Or paste cover image URL (https://...)"
+              className={inputClass(false)}
+            />
           </div>
 
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
             <button
               type="button"
+              disabled={submitting}
               onClick={closeForm}
-              className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50"
+              className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={processingImage}
+              disabled={processingImage || submitting}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
             >
-              <FiSend size={13} /> Submit
+              <FiSend size={13} />{' '}
+              {submitting
+                ? 'Saving...'
+                : editingId
+                  ? 'Update'
+                  : 'Submit'}
             </button>
           </div>
         </form>
@@ -304,75 +383,135 @@ function MagazineSubmit() {
         </div>
         <button
           type="button"
-          onClick={() => setView('form')}
+          onClick={openCreateForm}
           className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover sm:w-auto"
         >
           <FiPlus size={14} /> Add Magazine
         </button>
       </div>
 
-      {ownMagazines.length ? (
+      {loading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-xl border border-dashed border-rose-200 bg-white px-4 py-10 text-center">
+          <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadMagazines}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+          >
+            <FiRefreshCw size={14} /> আবার চেষ্টা করুন
+          </button>
+        </div>
+      ) : magazines.length ? (
         <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
-          <div className="hidden grid-cols-[minmax(0,1fr)_130px_115px_115px] gap-4 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs font-semibold text-dark-muted md:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_120px_110px_110px_76px] gap-4 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 text-xs font-semibold text-dark-muted md:grid">
             <span>Article</span>
             <span>Category</span>
             <span>Date</span>
             <span>Status</span>
+            <span className="text-right">Actions</span>
           </div>
 
           <ul className="divide-y divide-slate-100">
-            {ownMagazines.map(magazine => (
-              <li key={magazine.id} className="px-4 py-3">
-                <div className="md:grid md:grid-cols-[minmax(0,1fr)_130px_115px_115px] md:items-center md:gap-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    {magazine.image ? (
-                      <img
-                        src={magazine.image}
-                        alt=""
-                        loading="lazy"
-                        className="h-11 w-14 shrink-0 rounded bg-slate-100 object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-slate-100 text-dark-muted">
-                        <FiImage size={15} />
+            {magazines.map(magazine => {
+              const cover = magazine.coverUrl || magazine.image;
+              const note = magazine.reviewNote || magazine.reviewComment;
+              return (
+                <li key={magazine.id} className="px-4 py-3">
+                  <div className="md:grid md:grid-cols-[minmax(0,1fr)_120px_110px_110px_76px] md:items-center md:gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {cover ? (
+                        <img
+                          src={cover}
+                          alt=""
+                          loading="lazy"
+                          className="h-11 w-14 shrink-0 rounded bg-slate-100 object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-slate-100 text-dark-muted">
+                          <FiImage size={15} />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="line-clamp-1 font-heading text-xs font-bold text-dark sm:text-sm">
+                          {getLocalizedValue(magazine.title)}
+                        </h3>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
+                          {getLocalizedValue(magazine.summary || magazine.excerpt)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 md:hidden">
+                      <span className="min-w-0 truncate text-[11px] text-dark-muted">
+                        {getMagazineCategoryLabel(magazine.category)} ·{' '}
+                        {formatDate(magazine.date || magazine.createdAt)}
                       </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="line-clamp-1 font-heading text-xs font-bold text-dark sm:text-sm">
-                        {getLocalizedValue(magazine.title)}
-                      </h3>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
-                        {getLocalizedValue(magazine.excerpt)}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <StatusBadge status={magazine.status} />
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(magazine)}
+                          aria-label="Edit magazine"
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-xs text-dark"
+                        >
+                          <FiEdit2 />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(magazine)}
+                          aria-label="Delete magazine"
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 text-xs text-red-600"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      </div>
+                    </div>
+
+                    <span className="hidden text-xs text-dark md:block">
+                      {getMagazineCategoryLabel(magazine.category)}
+                    </span>
+                    <span className="hidden text-xs text-dark-muted md:block">
+                      {formatDate(magazine.date || magazine.createdAt)}
+                    </span>
+                    <span className="hidden md:block">
+                      <StatusBadge status={magazine.status} />
+                    </span>
+                    <div className="hidden items-center justify-end gap-1.5 md:flex">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(magazine)}
+                        aria-label="Edit magazine"
+                        title="Edit"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50"
+                      >
+                        <FiEdit2 />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(magazine)}
+                        aria-label="Delete magazine"
+                        title="Delete"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50"
+                      >
+                        <FiTrash2 />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between gap-2 md:hidden">
-                    <span className="min-w-0 truncate text-[11px] text-dark-muted">
-                      {getMagazineCategoryLabel(magazine.category)} ·{' '}
-                      {formatDate(magazine.date)}
-                    </span>
-                    <StatusBadge status={magazine.status} />
-                  </div>
-
-                  <span className="hidden text-xs text-dark md:block">
-                    {getMagazineCategoryLabel(magazine.category)}
-                  </span>
-                  <span className="hidden text-xs text-dark-muted md:block">
-                    {formatDate(magazine.date)}
-                  </span>
-                  <span className="hidden md:block">
-                    <StatusBadge status={magazine.status} />
-                  </span>
-                </div>
-
-                {magazine.reviewComment && (
-                  <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-                    {magazine.reviewComment}
-                  </p>
-                )}
-              </li>
-            ))}
+                  {note && (
+                    <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+                      {note}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : (
@@ -388,13 +527,23 @@ function MagazineSubmit() {
           </p>
           <button
             type="button"
-            onClick={() => setView('form')}
+            onClick={openCreateForm}
             className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
           >
             <FiPlus size={14} /> Add Magazine
           </button>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete magazine?"
+        message="This action cannot be undone."
+        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+        isDanger
+        onConfirm={confirmDelete}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+      />
     </>
   );
 }
@@ -440,7 +589,18 @@ function Field({
   );
 }
 
+const extraCategoryOptions = ['Fiction', 'Essay', 'Poetry', 'Story'];
+
 function SelectField({ value, error, onChange }) {
+  const baseCategories = MAGAZINE_CATEGORIES.map(c => c.en);
+  const options = Array.from(
+    new Set([
+      ...baseCategories,
+      ...extraCategoryOptions,
+      ...(value ? [value] : []),
+    ]),
+  );
+
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-semibold text-dark">
@@ -452,9 +612,9 @@ function SelectField({ value, error, onChange }) {
         className={inputClass(error)}
       >
         <option value="">Select category</option>
-        {MAGAZINE_CATEGORIES.map(category => (
-          <option key={category.id} value={category.en}>
-            {category.en}
+        {options.map(cat => (
+          <option key={cat} value={cat}>
+            {cat}
           </option>
         ))}
       </select>

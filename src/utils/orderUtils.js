@@ -1,5 +1,3 @@
-import books from '../data/books'
-
 export const formatDate = (value, withTime = false) => {
   if (!value) return ''
   const date = new Date(value)
@@ -22,20 +20,27 @@ export const formatTime = value => {
 }
 
 export const resolveItem = item => {
-  const book = books.find(entry => String(entry.id) === String(item.bookId))
+  const book = item?.book && typeof item.book === 'object' ? item.book : null
   return {
     ...item,
+    slug: item.slug || book?.slug || '',
     image:
       item.image ||
       item.cover ||
+      item.coverImageUrl ||
+      book?.coverImageUrl ||
       book?.cover ||
       book?.image ||
-      book?.coverImage ||
       '',
-    author: item.author || book?.author || '',
+    author:
+      item.author ||
+      book?.authorName ||
+      book?.author?.name ||
+      book?.author ||
+      '',
     title: item.title || book?.title?.bn || book?.title || '',
     qty: Number(item.quantity ?? item.qty ?? 1),
-    price: Number(item.price ?? book?.price ?? 0),
+    price: Number(item.unitPrice ?? item.salePrice ?? item.price ?? book?.salePrice ?? book?.price ?? 0),
   }
 }
 
@@ -68,11 +73,22 @@ export const getShipping = (order, currentUser) => {
     }
   }
 
-  const composed = [raw.detail, raw.area, raw.district, raw.division]
+  const composed = [
+    raw.details ?? raw.detail,
+    raw.upazila ?? raw.area ?? raw.thana,
+    raw.district,
+    raw.division,
+  ]
     .filter(Boolean)
     .join(', ')
   return {
-    name: raw.name ?? order.name ?? order.customerName ?? currentUser?.name ?? '',
+    name:
+      raw.fullName ??
+      raw.name ??
+      order.name ??
+      order.customerName ??
+      currentUser?.name ??
+      '',
     phone: raw.phone ?? order.phone ?? currentUser?.phone ?? '',
     text: raw.address || composed,
   }
@@ -110,6 +126,7 @@ export const buildTracking = order => {
         text: entry.description ?? entry.text,
         date: entry.date,
         done: true,
+        danger: Boolean(entry.danger),
       }))
   }
   const dateFor = value => value || order.date
@@ -118,7 +135,7 @@ export const buildTracking = order => {
       {
         title: 'Order Canceled',
         text: 'This order has been canceled.',
-        date: order.cancelledAt,
+        date: order.cancelledAt || order.updatedAt || order.date,
         done: true,
         danger: true,
       },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiActivity,
   FiCheckCircle,
@@ -9,26 +9,22 @@ import {
   FiLock,
   FiLogIn,
   FiLogOut,
+  FiPlus,
+  FiTrash2,
   FiUser,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import { getEmployeeExpenses } from '../../../utils/costStorage';
+import { getAllCosts } from '../../../features/dashboard/admin/costsApi';
 import {
-  calculateShiftDuration,
-  calculateTenure,
-  checkInEmployee,
-  checkOutEmployee,
-  formatDateTimeReadable,
-  formatTime12h,
-  getEmployeeActivities,
-  getEmployeeAttendance,
-  getEmployeeProfile,
-  getTodayAttendanceForEmployee,
-  recordEmployeeWebsiteVisit,
-  upsertEmployeeProfile,
-} from '../../../utils/employeeStorage';
+  calculateEmployeeTenure,
+  employeeApi,
+  formatActivityDateTime,
+  formatShiftDuration,
+  formatShiftTime12h,
+} from '../../../features/dashboard/employee/employeeApi';
+import { userApi } from '../../../features/dashboard/user/userApi';
 
 const formatCurrency = (value) =>
   `৳${Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -37,130 +33,263 @@ const formatDate = (dateStr) => {
   if (!dateStr) return '—';
   try {
     const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return dateStr;
+    if (Number.isNaN(d.getTime())) return String(dateStr);
     return d.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
     });
   } catch {
-    return dateStr;
+    return String(dateStr);
   }
 };
 
 function EmployeeProfile() {
-  const { currentUser, updateProfile, changePassword } = useAuth();
-  const [refreshTick, setRefreshTick] = useState(0);
+  const { currentUser, syncCurrentUser } = useAuth();
   const [nowTick, setNowTick] = useState(() => new Date());
+  const [loading, setLoading] = useState(true);
+  const [shiftSubmitting, setShiftSubmitting] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [addingActivity, setAddingActivity] = useState(false);
+
   const [shiftNote, setShiftNote] = useState('');
   const [activeTab, setActiveTab] = useState('attendance');
 
-  const initialHrProfile = useMemo(
-    () => getEmployeeProfile(currentUser?.id),
-    [currentUser?.id],
-  );
+  const [userProfile, setUserProfile] = useState(null);
+  const [hrProfile, setHrProfile] = useState(null);
+  const [attendanceLogs, setAttendanceLogs] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [salaryRecords, setSalaryRecords] = useState([]);
+
+  const [activityForm, setActivityForm] = useState({
+    title: '',
+    description: '',
+  });
 
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || '',
-    phone: initialHrProfile.phone || currentUser?.phone || '',
-    avatar: currentUser?.avatar || '',
-    address: initialHrProfile.address || '',
-    emergencyContact: initialHrProfile.emergencyContact || '',
+    phone: currentUser?.phone || '',
+    avatarUrl: currentUser?.avatarUrl || '',
+    language: currentUser?.language || 'bn',
   });
   const [passwords, setPasswords] = useState({ current: '', next: '' });
 
-  // Update live clock every 30 seconds and log website visit
-  useEffect(() => {
-    if (currentUser?.id && currentUser?.role === 'employee') {
-      recordEmployeeWebsiteVisit(currentUser.id, 'Employee Profile');
+  const loadProfileData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [meRes, empRes, attRes, actRes, costsRes] = await Promise.allSettled([
+        userApi.getMyProfile(),
+        employeeApi.getMyEmployeeProfile(),
+        employeeApi.getMyAttendance({ page: 1, limit: 20 }),
+        employeeApi.getMyActivities({ page: 1, limit: 20 }),
+        getAllCosts(),
+      ]);
+
+      let resolvedEmp = null;
+      if (empRes.status === 'fulfilled' && empRes.value?.data) {
+        resolvedEmp = empRes.value.data;
+        setHrProfile(resolvedEmp);
+      }
+
+      let resolvedUser = null;
+      if (meRes.status === 'fulfilled' && meRes.value?.data) {
+        resolvedUser = meRes.value.data;
+        setUserProfile(resolvedUser);
+        syncCurrentUser(resolvedUser);
+        setProfileForm({
+          name: resolvedUser.name || resolvedEmp?.name || '',
+          phone: resolvedUser.phone || resolvedEmp?.phone || '',
+          avatarUrl: resolvedUser.avatarUrl || '',
+          language: resolvedUser.language || 'bn',
+        });
+      }
+
+      if (attRes.status === 'fulfilled') {
+        setAttendanceLogs(Array.isArray(attRes.value?.data) ? attRes.value.data : []);
+      }
+
+      if (actRes.status === 'fulfilled') {
+        setActivities(Array.isArray(actRes.value?.data) ? actRes.value.data : []);
+      }
+
+      if (costsRes.status === 'fulfilled' && Array.isArray(costsRes.value)) {
+        const myId = resolvedEmp?.id || resolvedUser?.id || currentUser?.id;
+        const myEmail = String(
+          resolvedEmp?.email || resolvedUser?.email || currentUser?.email || '',
+        ).toLowerCase();
+        const myName = String(
+          resolvedEmp?.name || resolvedUser?.name || currentUser?.name || '',
+        ).toLowerCase();
+
+        const matchedSalaries = costsRes.value.filter((item) => {
+          const typeUpper = String(item.type || item.category || '').toUpperCase();
+          if (typeUpper !== 'SALARY') return false;
+          const empIdMatch = item.employeeId && myId && String(item.employeeId) === String(myId);
+          const emailMatch =
+            item.employee?.email && myEmail && String(item.employee.email).toLowerCase() === myEmail;
+          const nameMatch =
+            item.employee?.name && myName && String(item.employee.name).toLowerCase() === myName;
+          return empIdMatch || emailMatch || nameMatch;
+        });
+        setSalaryRecords(matchedSalaries);
+      }
+    } finally {
+      setLoading(false);
     }
+  }, [currentUser?.email, currentUser?.id, currentUser?.name, syncCurrentUser]);
+
+  useEffect(() => {
+    loadProfileData();
     const timer = window.setInterval(() => setNowTick(new Date()), 30000);
     return () => window.clearInterval(timer);
-  }, [currentUser?.id, currentUser?.role]);
+  }, [loadProfileData]);
 
-  const {
-    hrProfile,
-    todayRecord,
-    attendanceLogs,
-    activities,
-    salaryRecords,
-    totalPaid,
-  } = useMemo(() => {
-    void refreshTick;
-    const empId = currentUser?.id;
-    const prof = getEmployeeProfile(empId);
-    const today = getTodayAttendanceForEmployee(empId);
-    const att = getEmployeeAttendance(empId);
-    const acts = getEmployeeActivities(empId);
-    const expenses = getEmployeeExpenses().filter(
-      (e) =>
-        e.employeeId === empId ||
-        (e.employeeName && currentUser?.name && e.employeeName.includes(currentUser.name)),
-    );
-    const paidSum = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    return {
-      hrProfile: prof,
-      todayRecord: today,
-      attendanceLogs: att,
-      activities: acts,
-      salaryRecords: expenses,
-      totalPaid: paidSum,
-    };
-  }, [currentUser?.id, currentUser?.name, refreshTick]);
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const todayRecord = useMemo(() => {
+    const matchToday = attendanceLogs.find((r) => r.date === todayStr);
+    if (matchToday) return matchToday;
+    return attendanceLogs.find((r) => r.inAt && !r.outAt) || null;
+  }, [attendanceLogs, todayStr]);
+
+  const totalPaid = useMemo(
+    () => salaryRecords.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    [salaryRecords],
+  );
 
   const isCheckedIn = Boolean(todayRecord?.inAt);
   const isCheckedOut = Boolean(todayRecord?.outAt);
 
-  const handleCheckIn = () => {
-    if (!currentUser?.id) return;
-    checkInEmployee(currentUser.id, shiftNote);
-    setShiftNote('');
-    setRefreshTick((t) => t + 1);
-    toast.success(`Checked in at ${formatTime12h(new Date())}`);
+  const handleCheckIn = async () => {
+    setShiftSubmitting(true);
+    try {
+      await employeeApi.checkInShift(shiftNote);
+      setShiftNote('');
+      toast.success(`Checked in at ${formatShiftTime12h(new Date())}`);
+      await loadProfileData();
+    } catch (err) {
+      toast.error(err?.message || 'Could not check in.');
+    } finally {
+      setShiftSubmitting(false);
+    }
   };
 
-  const handleCheckOut = () => {
-    if (!currentUser?.id) return;
-    checkOutEmployee(currentUser.id, shiftNote);
-    setShiftNote('');
-    setRefreshTick((t) => t + 1);
-    toast.success(`Checked out at ${formatTime12h(new Date())}`);
+  const handleCheckOut = async () => {
+    setShiftSubmitting(true);
+    try {
+      await employeeApi.checkOutShift(shiftNote);
+      setShiftNote('');
+      toast.success(`Checked out at ${formatShiftTime12h(new Date())}`);
+      await loadProfileData();
+    } catch (err) {
+      toast.error(err?.message || 'Could not check out.');
+    } finally {
+      setShiftSubmitting(false);
+    }
   };
 
-  const handleSaveProfile = (e) => {
+  const handleCreateActivity = async (e) => {
     e.preventDefault();
-    const res = updateProfile({
-      name: profileForm.name,
-      phone: profileForm.phone,
-      avatar: profileForm.avatar,
-    });
-    if (!res.success) {
-      toast.error(res.message);
+    if (!activityForm.title.trim()) {
+      toast.error('Please enter an activity title.');
       return;
     }
-    upsertEmployeeProfile(currentUser.id, {
-      phone: profileForm.phone,
-      address: profileForm.address,
-      emergencyContact: profileForm.emergencyContact,
-    });
-    setRefreshTick((t) => t + 1);
-    toast.success('Profile updated successfully.');
+    setAddingActivity(true);
+    try {
+      const res = await employeeApi.createActivity({
+        title: activityForm.title,
+        description: activityForm.description,
+      });
+      if (res?.data) {
+        setActivities((prev) => [res.data, ...prev]);
+      } else {
+        await loadProfileData();
+      }
+      setActivityForm({ title: '', description: '' });
+      toast.success('Work activity logged.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to log activity.');
+    } finally {
+      setAddingActivity(false);
+    }
   };
 
-  const handleSavePassword = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (!profileForm.name.trim()) {
+      toast.error('Full name is required.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const res = await userApi.updateMyProfile({
+        name: profileForm.name,
+        phone: profileForm.phone,
+        avatarUrl: profileForm.avatarUrl,
+        language: profileForm.language,
+      });
+      if (res?.data) {
+        setUserProfile(res.data);
+        syncCurrentUser(res.data);
+      }
+      toast.success('Profile updated successfully.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setSavingProfile(true);
+    try {
+      const res = await userApi.deleteMyAvatar();
+      setProfileForm((prev) => ({ ...prev, avatarUrl: '' }));
+      if (res?.data) {
+        setUserProfile(res.data);
+        syncCurrentUser(res.data);
+      } else if (userProfile) {
+        const nextUser = { ...userProfile, avatarUrl: null, avatar: '' };
+        setUserProfile(nextUser);
+        syncCurrentUser(nextUser);
+      }
+      toast.success('Profile avatar removed.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to remove avatar.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault();
+    if (!passwords.current) {
+      toast.error('Enter your current password.');
+      return;
+    }
     if (passwords.next.length < 6) {
       toast.error('New password must be at least 6 characters.');
       return;
     }
-    const res = changePassword(passwords.current, passwords.next);
-    if (res.success) {
+    setSavingPassword(true);
+    try {
+      await userApi.changeMyPassword({
+        currentPassword: passwords.current,
+        newPassword: passwords.next,
+      });
       toast.success('Password updated successfully.');
       setPasswords({ current: '', next: '' });
-    } else {
-      toast.error(res.message);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update password.');
+    } finally {
+      setSavingPassword(false);
     }
   };
+
+  const displayName = userProfile?.name || hrProfile?.name || currentUser?.name || 'Employee';
+  const displayAvatar = userProfile?.avatarUrl || currentUser?.avatar;
+  const displayEmail = hrProfile?.email || userProfile?.email || currentUser?.email || '—';
 
   return (
     <div className="space-y-6">
@@ -174,14 +303,14 @@ function EmployeeProfile() {
         <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[1.2fr_1fr] lg:items-center">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <img
-              src={currentUser?.avatar}
-              alt={currentUser?.name}
+              src={displayAvatar}
+              alt={displayName}
               className="h-16 w-16 rounded-2xl object-cover ring-2 ring-primary/40 sm:h-20 sm:w-20"
             />
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-heading text-xl font-bold text-slate-900 sm:text-2xl">
-                  {currentUser?.name}
+                  {displayName}
                 </h2>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -209,22 +338,22 @@ function EmployeeProfile() {
                 </span>
               </div>
               <p className="text-sm font-medium text-slate-700">
-                {hrProfile.designation} •{' '}
-                <span className="text-slate-500">{hrProfile.department}</span>
+                {hrProfile?.designation || 'Team Member'} •{' '}
+                <span className="text-slate-500">{hrProfile?.department || 'Operations'}</span>
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                 <span>
                   Shift:{' '}
                   <strong className="text-slate-700">
-                    {hrProfile.shiftStart} – {hrProfile.shiftEnd}
+                    {hrProfile?.shiftStart || '09:00'} – {hrProfile?.shiftEnd || '18:00'}
                   </strong>
                 </span>
                 <span>
                   Joined:{' '}
                   <strong className="text-slate-700">
-                    {formatDate(hrProfile.joinedDate)}
+                    {formatDate(hrProfile?.joinedAt || hrProfile?.joinedDate)}
                   </strong>{' '}
-                  ({calculateTenure(hrProfile.joinedDate)})
+                  ({calculateEmployeeTenure(hrProfile?.joinedAt || hrProfile?.joinedDate)})
                 </span>
               </div>
             </div>
@@ -235,23 +364,28 @@ function EmployeeProfile() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Live Time • {nowTick.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  Live Time •{' '}
+                  {nowTick.toLocaleDateString('en-GB', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
                 </p>
                 <p className="font-heading text-2xl font-bold text-slate-900">
-                  {formatTime12h(nowTick)}
+                  {formatShiftTime12h(nowTick)}
                 </p>
               </div>
               <div className="text-right text-xs">
                 <p className="text-slate-500">
                   In Time:{' '}
                   <strong className="text-emerald-700">
-                    {formatTime12h(todayRecord?.inAt)}
+                    {formatShiftTime12h(todayRecord?.inAt)}
                   </strong>
                 </p>
                 <p className="text-slate-500">
                   Out Time:{' '}
                   <strong className="text-slate-800">
-                    {formatTime12h(todayRecord?.outAt)}
+                    {formatShiftTime12h(todayRecord?.outAt)}
                   </strong>
                 </p>
               </div>
@@ -275,22 +409,24 @@ function EmployeeProfile() {
               {!isCheckedIn && (
                 <button
                   type="button"
+                  disabled={shiftSubmitting}
                   onClick={handleCheckIn}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
                 >
                   <FiLogIn className="text-sm" />
-                  <span>Check In (In Time)</span>
+                  <span>{shiftSubmitting ? 'Checking In...' : 'Check In (In Time)'}</span>
                 </button>
               )}
 
               {isCheckedIn && !isCheckedOut && (
                 <button
                   type="button"
+                  disabled={shiftSubmitting}
                   onClick={handleCheckOut}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-60"
                 >
                   <FiLogOut className="text-sm" />
-                  <span>Check Out (Out Time)</span>
+                  <span>{shiftSubmitting ? 'Checking Out...' : 'Check Out (Out Time)'}</span>
                 </button>
               )}
 
@@ -298,7 +434,7 @@ function EmployeeProfile() {
                 <div className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700">
                   <FiCheckCircle className="text-sm" />
                   <span>
-                    Completed ({calculateShiftDuration(todayRecord.inAt, todayRecord.outAt)})
+                    Completed ({formatShiftDuration(todayRecord.inAt, todayRecord.outAt)})
                   </span>
                 </div>
               )}
@@ -312,10 +448,10 @@ function EmployeeProfile() {
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Joined Date</p>
           <p className="mt-1 font-heading text-lg font-bold text-slate-900">
-            {formatDate(hrProfile.joinedDate)}
+            {formatDate(hrProfile?.joinedAt || hrProfile?.joinedDate)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Tenure: <strong>{calculateTenure(hrProfile.joinedDate)}</strong>
+            Tenure: <strong>{calculateEmployeeTenure(hrProfile?.joinedAt || hrProfile?.joinedDate)}</strong>
           </p>
         </div>
 
@@ -323,11 +459,11 @@ function EmployeeProfile() {
           <p className="text-xs font-semibold text-slate-500">Today&apos;s Working Time</p>
           <p className="mt-1 font-heading text-lg font-bold text-slate-900">
             {todayRecord?.inAt
-              ? calculateShiftDuration(todayRecord.inAt, todayRecord.outAt)
+              ? formatShiftDuration(todayRecord.inAt, todayRecord.outAt)
               : 'Not Started'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Arrival: {formatTime12h(todayRecord?.websiteVisitAt)}
+            In: {formatShiftTime12h(todayRecord?.inAt)}
           </p>
         </div>
 
@@ -347,7 +483,10 @@ function EmployeeProfile() {
             {formatCurrency(totalPaid)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Base: {formatCurrency(hrProfile.monthlySalary)}/mo
+            Base:{' '}
+            {hrProfile?.monthlySalary != null
+              ? `${formatCurrency(hrProfile.monthlySalary)}/mo`
+              : 'Not set'}
           </p>
         </div>
       </div>
@@ -381,7 +520,11 @@ function EmployeeProfile() {
 
         {activeTab === 'attendance' && (
           <div className="p-4 sm:p-5">
-            {attendanceLogs.length === 0 ? (
+            {loading ? (
+              <p className="py-10 text-center text-sm text-slate-500">
+                Loading attendance logs...
+              </p>
+            ) : attendanceLogs.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 No attendance records yet. Click &quot;Check In (In Time)&quot; above to start today&apos;s shift.
               </p>
@@ -390,8 +533,7 @@ function EmployeeProfile() {
                 <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
                   <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <tr>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Website Arrival</th>
+                      <th className="px-4 py-3">Work Date</th>
                       <th className="px-4 py-3">In Time</th>
                       <th className="px-4 py-3">Out Time</th>
                       <th className="px-4 py-3">Hours</th>
@@ -403,19 +545,16 @@ function EmployeeProfile() {
                     {attendanceLogs.map((row) => (
                       <tr key={row.id} className="hover:bg-slate-50/60">
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
-                          {formatDate(row.date)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                          {formatTime12h(row.websiteVisitAt)}
+                          {formatDate(row.workDate || row.date)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-emerald-700">
-                          {formatTime12h(row.inAt)}
+                          {formatShiftTime12h(row.inAt)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
-                          {row.outAt ? formatTime12h(row.outAt) : '—'}
+                          {row.outAt ? formatShiftTime12h(row.outAt) : '—'}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                          {calculateShiftDuration(row.inAt, row.outAt)}
+                          {formatShiftDuration(row.inAt, row.outAt)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <span
@@ -442,31 +581,73 @@ function EmployeeProfile() {
 
         {activeTab === 'activity' && (
           <div className="grid gap-6 p-4 sm:p-5 lg:grid-cols-2">
-            <div>
-              <h3 className="mb-3 flex items-center gap-2 font-heading text-sm font-bold text-slate-900">
-                <FiActivity className="text-primary-hover" /> Recent Activity Timeline
-              </h3>
-              <div className="space-y-2.5">
-                {activities.length === 0 ? (
-                  <p className="text-xs text-slate-500">No activities logged yet.</p>
-                ) : (
-                  activities.slice(0, 10).map((act) => (
-                    <div
-                      key={act.id}
-                      className="rounded-xl border border-slate-100 bg-slate-50/50 p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-slate-900">{act.title}</p>
-                        <span className="text-[11px] text-slate-400">
-                          {formatDateTimeReadable(act.timestamp)}
-                        </span>
+            <div className="space-y-4">
+              <form
+                onSubmit={handleCreateActivity}
+                className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5"
+              >
+                <p className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <FiPlus className="text-primary-hover" /> Log New Work Activity
+                </p>
+                <div className="space-y-2.5">
+                  <input
+                    type="text"
+                    value={activityForm.title}
+                    onChange={(e) =>
+                      setActivityForm((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                    placeholder="Activity title (e.g. Packed 15 courier orders)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
+                  />
+                  <input
+                    type="text"
+                    value={activityForm.description}
+                    onChange={(e) =>
+                      setActivityForm((prev) => ({
+                        ...prev,
+                        description: e.target.value,
+                      }))
+                    }
+                    placeholder="Optional details or memo reference..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingActivity}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-60"
+                  >
+                    <FiPlus size={13} />
+                    <span>{addingActivity ? 'Saving...' : 'Add Activity'}</span>
+                  </button>
+                </div>
+              </form>
+
+              <div>
+                <h3 className="mb-3 flex items-center gap-2 font-heading text-sm font-bold text-slate-900">
+                  <FiActivity className="text-primary-hover" /> Recent Activity Timeline
+                </h3>
+                <div className="space-y-2.5">
+                  {activities.length === 0 ? (
+                    <p className="text-xs text-slate-500">No activities logged yet.</p>
+                  ) : (
+                    activities.slice(0, 15).map((act) => (
+                      <div
+                        key={act.id}
+                        className="rounded-xl border border-slate-100 bg-slate-50/50 p-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-slate-900">{act.title}</p>
+                          <span className="text-[11px] text-slate-400">
+                            {formatActivityDateTime(act.timestamp)}
+                          </span>
+                        </div>
+                        {act.description && (
+                          <p className="mt-1 text-xs text-slate-600">{act.description}</p>
+                        )}
                       </div>
-                      {act.description && (
-                        <p className="mt-1 text-xs text-slate-600">{act.description}</p>
-                      )}
-                    </div>
-                  ))
-                )}
+                    ))
+                  )}
+                </div>
               </div>
             </div>
 
@@ -485,7 +666,7 @@ function EmployeeProfile() {
                     >
                       <div>
                         <p className="text-xs font-bold text-slate-900">
-                          {rec.expenseType} • {formatDate(rec.date)}
+                          {rec.title || rec.type || 'Salary'} • {formatDate(rec.date || rec.createdAt)}
                         </p>
                         <p className="text-[11px] text-slate-500">{rec.note || '—'}</p>
                       </div>
@@ -510,31 +691,74 @@ function EmployeeProfile() {
                 <FiUser /> Personal Details
               </h3>
               <div className="mt-4 space-y-3">
-                {[
-                  ['name', 'Full Name'],
-                  ['phone', 'Phone Number'],
-                  ['address', 'Address'],
-                  ['emergencyContact', 'Emergency Contact'],
-                  ['avatar', 'Avatar Image URL'],
-                ].map(([key, label]) => (
-                  <label key={key} className="block text-xs font-semibold text-slate-700">
-                    {label}
-                    <input
-                      value={profileForm[key]}
-                      onChange={(e) =>
-                        setProfileForm({ ...profileForm, [key]: e.target.value })
-                      }
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary"
-                    />
-                  </label>
-                ))}
+                <label className="block text-xs font-semibold text-slate-700">
+                  Full Name
+                  <input
+                    value={profileForm.name}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, name: e.target.value })
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Phone Number
+                  <input
+                    value={profileForm.phone}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, phone: e.target.value })
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Avatar Image URL
+                  <input
+                    value={profileForm.avatarUrl}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, avatarUrl: e.target.value })
+                    }
+                    placeholder="https://..."
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Preferred Language
+                  <select
+                    value={profileForm.language}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, language: e.target.value })
+                    }
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="bn">Bangla (বাংলা)</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
               </div>
-              <button
-                type="submit"
-                className="mt-4 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-dark transition hover:bg-primary-hover"
-              >
-                Save Profile
-              </button>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-60"
+                >
+                  {savingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
+                {profileForm.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={handleRemoveAvatar}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-60"
+                  >
+                    <FiTrash2 size={13} />
+                    <span>Remove Avatar</span>
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="space-y-5">
@@ -545,26 +769,38 @@ function EmployeeProfile() {
                 <div className="mt-3 space-y-2 text-xs sm:text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Email</span>
-                    <span className="font-medium text-slate-900">{currentUser?.email}</span>
+                    <span className="font-medium text-slate-900">{displayEmail}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Role / Status</span>
+                    <span className="font-semibold text-slate-900">
+                      {hrProfile?.role || 'WORKER'} · {hrProfile?.status || 'ACTIVE'}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Designation</span>
-                    <span className="font-semibold text-slate-900">{hrProfile.designation}</span>
+                    <span className="font-semibold text-slate-900">
+                      {hrProfile?.designation || 'Team Member'}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Department</span>
-                    <span className="font-medium text-slate-900">{hrProfile.department}</span>
+                    <span className="font-medium text-slate-900">
+                      {hrProfile?.department || 'Operations'}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Joined Date</span>
                     <span className="font-medium text-slate-900">
-                      {formatDate(hrProfile.joinedDate)}
+                      {formatDate(hrProfile?.joinedAt || hrProfile?.joinedDate)}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">Monthly Base Salary</span>
                     <span className="font-bold text-emerald-700">
-                      {formatCurrency(hrProfile.monthlySalary)}
+                      {hrProfile?.monthlySalary != null
+                        ? formatCurrency(hrProfile.monthlySalary)
+                        : 'Not set'}
                     </span>
                   </div>
                 </div>
@@ -603,9 +839,10 @@ function EmployeeProfile() {
                 </div>
                 <button
                   type="submit"
-                  className="mt-4 rounded-xl bg-dark px-5 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800"
+                  disabled={savingPassword}
+                  className="mt-4 rounded-xl bg-dark px-5 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
                 >
-                  Update Password
+                  {savingPassword ? 'Updating...' : 'Update Password'}
                 </button>
               </form>
             </div>

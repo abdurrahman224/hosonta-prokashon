@@ -3,7 +3,7 @@ import { FiSearch, FiUsers } from 'react-icons/fi';
 import { useSearchParams } from 'react-router-dom';
 import AuthorCard from '../../../components/authors/AuthorCard';
 import SearchBar from '../../../components/common/SearchBar';
-import authors from '../../../data/authors';
+import { extractAuthorsFromBooks, storefrontApi } from '../../../features/storefront/storefrontApi';
 import useSearch from '../../../hooks/useSearch';
 import { AuthorCardSkeleton } from '../../../components/common/Skeleton';
 
@@ -12,10 +12,11 @@ const gridClassName =
 
 function Authors() {
   const [isLoading, setIsLoading] = useState(true);
+  const [apiAuthors, setApiAuthors] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
   const sort = searchParams.get('sort') ?? 'popular';
-  const { results } = useSearch(authors, ['name', 'bio'], query);
+  const { results } = useSearch(apiAuthors, ['name', 'bio'], query);
 
   const sortedAuthors = useMemo(
     () =>
@@ -32,8 +33,21 @@ function Authors() {
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsLoading(false), 280);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 100, sort: 'newest' })
+      .then(res => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setApiAuthors(extractAuthorsFromBooks(rows));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const updateParam = (name, value) => {

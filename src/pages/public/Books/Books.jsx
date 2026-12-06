@@ -15,14 +15,11 @@ import {
   buildActiveChips,
   withCounts,
 } from '../../../components/filters/FilterUtils';
-import authors from '../../../data/authors';
-import books from '../../../data/books';
-import categories from '../../../data/categories';
-import { useData } from '../../../features/data/useData';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 import useFormat from '../../../hooks/useFormat';
 import useSearch from '../../../hooks/useSearch';
 import { bookHasCategory, getBookPricing } from '../../../utils/bookHelpers';
-import { getCategoryLabel, getLocalizedValue } from '../../../utils/i18n';
+import { getLocalizedValue } from '../../../utils/i18n';
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
@@ -34,16 +31,6 @@ function setOrDelete(params, name, value) {
   }
 }
 
-/**
- * ফিল্টারের মান ইউআরএলে রাখে (শেয়ার/রিফ্রেশে ঠিক থাকে)।
- *
- * schema (কম্পোনেন্টের বাইরে ধ্রুবক হিসেবে রাখুন):
- *   [{ key: 'category', type: 'options' },
- *    { key: 'price', type: 'range', min: 0, max: 1000 }]
- *
- * ইউআরএল: ?category=abc&priceMin=100&priceMax=400
- * ফিল্টার বদলালে ?page মুছে যায়; q, sort ইত্যাদি অন্য প্যারামিটার অক্ষত থাকে।
- */
 function useUrlFilters(schema) {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -126,9 +113,6 @@ function useUrlFilters(schema) {
   return { values, setValue, clearValue, reset, searchParams, setSearchParams };
 }
 
-// ২) Books পেইজ — শুধু এখানেই বইয়ের ডাটা ও নিয়ম আছে
-// ==========================================================================
-
 const booksPerPage = 12;
 const searchKeys = [
   'title',
@@ -139,89 +123,146 @@ const searchKeys = [
   'description',
 ];
 
-function toNumber(value) {
-  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-  const englishValue = String(value).replace(/[০-৯]/g, digit =>
-    bengaliDigits.indexOf(digit).toString(),
-  );
-  return Number(englishValue);
-}
+const SORT_MAP = {
+  new: 'newest',
+  'price-low': 'price_asc',
+  'price-high': 'price_desc',
+  'rating-high': 'popular',
+};
 
-// Supports plain string or { en, bn } objects
 function publisherOf(book) {
   return getLocalizedValue(book.publisher);
 }
 
-const publishedBooks = books.filter(book => book.status === 'published');
-
-const priceMax =
-  Math.ceil(
-    Math.max(0, ...publishedBooks.map(book => getBookPricing(book).sellingPrice || 0)) / 100,
-  ) * 100 || 1000;
-
-const availableCategories = [
-  ...new Map(
-    books.map(book => [
-      book.categoryId,
-      categories.find(item => item.id === book.categoryId) ?? {
-        id: book.categoryId,
-        name: book.category,
-      },
-    ]),
-  ).values(),
-].map(item => ({ id: item.id, label: getCategoryLabel(item.name) }));
-
-const authorOptions = authors.map(item => ({
-  id: String(item.id),
-  label: getLocalizedValue(item.name),
-}));
-
-const publisherOptions = [
-  ...new Set(publishedBooks.map(publisherOf).filter(Boolean)),
-].map(name => ({ id: name, label: name }));
-
-// কোন কোন ফিল্টার আছে (ধ্রুবক রাখতে হবে, কম্পোনেন্টের ভেতরে নয়)
-const filterSchema = [
-  { key: 'price', type: 'range', min: 0, max: priceMax },
-  { key: 'publisher', type: 'options' },
-  { key: 'category', type: 'options' },
-  { key: 'author', type: 'options' },
-  // { key: 'rating', type: 'options' }, // রেটিং ফিল্টার বন্ধ
-];
-
 function Books() {
   const [isLoading, setIsLoading] = useState(true);
+  const [apiBooks, setApiBooks] = useState([]);
+  const [apiCategories, setApiCategories] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const { formatNumber } = useFormat();
+
+  const [urlParams] = useSearchParams();
+  const query = urlParams.get('q') ?? '';
+  const sort = urlParams.get('sort') ?? 'new';
+  const requestedPage = Number(urlParams.get('page')) || 1;
+  const apiSort = SORT_MAP[sort] || 'newest';
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getCategories()
+      .then(res => {
+        if (!active) return;
+        const list = Array.isArray(res?.flat) && res.flat.length
+          ? res.flat
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+        setApiCategories(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 100, sort: apiSort })
+      .then(res => {
+        if (!active) return;
+        if (Array.isArray(res?.data)) {
+          setApiBooks(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiSort]);
+
+  const activeCatalog = apiBooks;
+
+  const priceMax = useMemo(
+    () =>
+      Math.ceil(
+        Math.max(
+          0,
+          ...activeCatalog.map(book => getBookPricing(book).sellingPrice || 0),
+        ) / 100,
+      ) * 100 || 1000,
+    [activeCatalog],
+  );
+
+  const filterSchema = useMemo(
+    () => [
+      { key: 'price', type: 'range', min: 0, max: priceMax },
+      { key: 'publisher', type: 'options' },
+      { key: 'category', type: 'options' },
+      { key: 'author', type: 'options' },
+    ],
+    [priceMax],
+  );
+
   const { values, setValue, clearValue, reset, searchParams, setSearchParams } =
     useUrlFilters(filterSchema);
-  const { formatNumber } = useFormat();
-  const { getBookRatingStats } = useData();
 
-  const query = searchParams.get('q') ?? '';
-  const sort = searchParams.get('sort') ?? 'new';
-  const requestedPage = Number(searchParams.get('page')) || 1;
+  const availableCategories = useMemo(
+    () =>
+      apiCategories.map(c => ({
+        id: String(c.id),
+        label: c.nameBn || c.nameEn || c.slug,
+      })),
+    [apiCategories],
+  );
+
+  const authorOptions = useMemo(() => {
+    const seen = new Map();
+    apiBooks.forEach(book => {
+      const label = book.authorName || book.author;
+      const id = String(book.authorId || label || '');
+      if (id && label && !seen.has(id)) {
+        seen.set(id, { id, label });
+      }
+    });
+    return Array.from(seen.values());
+  }, [apiBooks]);
+
+  const publisherOptions = useMemo(
+    () =>
+      [...new Set(activeCatalog.map(publisherOf).filter(Boolean))].map(name => ({
+        id: name,
+        label: name,
+      })),
+    [activeCatalog],
+  );
+
   const { results: searchedBooks } = useSearch(
-    publishedBooks,
+    activeCatalog,
     searchKeys,
     query,
   );
 
-  // skip = যে ফিল্টার বাদ দিয়ে মেলাতে হবে (পাশের সংখ্যা বের করার জন্য)
   const matches = useCallback(
     (book, skip) => {
       if (
         skip !== 'category' &&
         values.category &&
+        String(book.categoryId || '') !== String(values.category) &&
         !bookHasCategory(book, values.category)
       )
         return false;
-      if (
-        skip !== 'author' &&
-        values.author &&
-        String(book.authorId) !== values.author
-      )
-        return false;
+      if (skip !== 'author' && values.author) {
+        const needle = String(values.author).toLowerCase();
+        const bookAuthorId = String(book.authorId || '').toLowerCase();
+        const bookAuthorName = String(book.authorName || book.author || '').toLowerCase();
+        if (bookAuthorId !== needle && bookAuthorName !== needle) return false;
+      }
       if (
         skip !== 'publisher' &&
         values.publisher &&
@@ -232,11 +273,9 @@ function Books() {
         const price = getBookPricing(book).sellingPrice;
         if (price < values.price[0] || price > values.price[1]) return false;
       }
-      // রেটিং ফিল্টার বন্ধ:
-      // if (values.rating === '4plus' && getBookRatingStats(book.id).average < 4) return false
       return true;
     },
-    [getBookRatingStats, values],
+    [values],
   );
 
   const filteredBooks = useMemo(() => {
@@ -244,23 +283,28 @@ function Books() {
 
     return [...filtered].sort((firstBook, secondBook) => {
       if (sort === 'price-low')
-        return getBookPricing(firstBook).sellingPrice - getBookPricing(secondBook).sellingPrice;
-      if (sort === 'price-high')
-        return getBookPricing(secondBook).sellingPrice - getBookPricing(firstBook).sellingPrice;
-      if (sort === 'rating-high') {
         return (
-          getBookRatingStats(secondBook.id).average -
-          getBookRatingStats(firstBook.id).average
+          getBookPricing(firstBook).sellingPrice -
+          getBookPricing(secondBook).sellingPrice
         );
+      if (sort === 'price-high')
+        return (
+          getBookPricing(secondBook).sellingPrice -
+          getBookPricing(firstBook).sellingPrice
+        );
+      if (sort === 'rating-high') {
+        const ratingDiff =
+          Number(secondBook.rating?.averageRating ?? 0) -
+          Number(firstBook.rating?.averageRating ?? 0);
+        if (ratingDiff !== 0) return ratingDiff;
       }
-      return String(secondBook.title?.bn || secondBook.title).localeCompare(
-        String(firstBook.title?.bn || firstBook.title),
-        'bn',
+      return (
+        new Date(secondBook.publishedAt ?? secondBook.createdAt ?? 0) -
+        new Date(firstBook.publishedAt ?? firstBook.createdAt ?? 0)
       );
     });
-  }, [getBookRatingStats, matches, searchedBooks, sort]);
+  }, [matches, searchedBooks, sort]);
 
-  // ফিল্টারের সেকশন কনফিগ — FilterPanel শুধু এটা দেখেই আঁকে
   const sections = useMemo(() => {
     const countBy = (skip, keyOf) => {
       const map = new Map();
@@ -297,7 +341,7 @@ function Books() {
         title: 'Category',
         options: withCounts(
           availableCategories,
-          countBy('category', book => book.categoryId),
+          countBy('category', book => String(book.categoryId || '')),
           values.category,
         ),
       },
@@ -307,21 +351,19 @@ function Books() {
         title: 'Author',
         options: withCounts(
           authorOptions,
-          countBy('author', book => String(book.authorId)),
+          countBy('author', book =>
+            String(book.authorId || book.authorName || book.author || ''),
+          ),
           values.author,
         ),
       },
-      // রেটিং ফিল্টার বন্ধ:
-      // {
-      //   key: 'rating',
-      //   type: 'options',
-      //   title: 'রেটিং',
-      //   defaultOpen: false,
-      //   options: [{ id: '4plus', label: 'রেটিং ৪ ও তার বেশি' }],
-      // },
     ];
   }, [
+    authorOptions,
+    availableCategories,
     matches,
+    priceMax,
+    publisherOptions,
     searchedBooks,
     values.author,
     values.category,
@@ -335,11 +377,6 @@ function Books() {
     currentPage,
     totalPages,
   } = paginateItems(filteredBooks, requestedPage, booksPerPage);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setIsLoading(false), 280);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const updateParam = (name, value, resetPage = true) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -358,21 +395,6 @@ function Books() {
 
   return (
     <div className="bg-cream">
-      {/* <section className="bg-dark px-5 py-10 text-white md:px-8 md:py-20">
-        <div className="mx-auto max-w-7xl">
-          <p className="font-heading text-sm font-semibold uppercase tracking-widest text-primary">
-            হসন্ত প্রকাশন
-          </p>
-          শিরোনাম — চাইলে আবার চালু করুন
-          <h1 className="mt-2 font-heading text-3xl font-bold md:mt-3 md:text-5xl">
-            আমাদের বই
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-white/65 md:mt-3 md:text-lg">
-            যত্নে বেছে নেওয়া গল্প, কবিতা, প্রবন্ধ ও জ্ঞানের বই।
-          </p>
-        </div>
-      </section> */}
-
       <main className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-12">
         <div className="grid gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-8">
           <FilterSidebar activeCount={chips.length} onReset={reset}>
@@ -380,7 +402,6 @@ function Books() {
           </FilterSidebar>
 
           <section className="min-w-0">
-            {/* উপরের সারি: বাম পাশে বইয়ের সংখ্যা, ডান পাশে ফিল্টার বাটন + সর্ট */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-dark-muted">
                 {filteredBooks.length} published books

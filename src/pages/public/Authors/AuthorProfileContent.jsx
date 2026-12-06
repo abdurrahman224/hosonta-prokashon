@@ -130,12 +130,18 @@ function AuthorProfileContent({ author, books: authorBooks }) {
 
         <section className="mt-5 rounded-xl border border-dark/10 bg-white p-5 shadow-sm md:p-8">
           <div className="grid items-center gap-5 md:grid-cols-[112px_minmax(0,1fr)] md:gap-8">
-            <div className="mx-auto h-24 w-24 overflow-hidden rounded-full bg-slate-100 md:h-28 md:w-28">
-              <img
-                src={author.photo}
-                alt={author.name?.bn || author.name}
-                className="h-full w-full object-cover"
-              />
+            <div className="mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-slate-100 md:h-28 md:w-28">
+              {author.photo ? (
+                <img
+                  src={author.photo}
+                  alt={author.name?.bn || author.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="font-heading text-3xl font-bold text-slate-500">
+                  {String(author.name?.bn || author.name || 'ল').charAt(0)}
+                </span>
+              )}
             </div>
             <div className="text-center md:text-left">
               <p className="font-heading text-xs font-semibold uppercase tracking-widest text-primary-hover">
@@ -144,9 +150,11 @@ function AuthorProfileContent({ author, books: authorBooks }) {
               <h1 className="mt-2 font-heading text-2xl font-bold text-dark md:text-3xl">
                 {author.name?.bn || author.name}
               </h1>
-              <p className="mt-3 leading-7 text-dark-muted">
-                {author.bio?.bn || author.bio}
-              </p>
+              {(author.bio?.bn || author.bio) && (
+                <p className="mt-3 leading-7 text-dark-muted">
+                  {author.bio?.bn || author.bio}
+                </p>
+              )}
               <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary-hover">
                 <FiBookOpen />
                 {formatNumber(authorBooks.length)}টি প্রকাশিত বই

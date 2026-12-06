@@ -26,7 +26,7 @@ const ResetPassword = lazy(() => import('../../pages/auth/ResetPassword'))
 const Unauthorized = lazy(() => import('../../pages/public/Unauthorized'))
 const NotFound = lazy(() => import('../../pages/public/NotFound'))
 const Dashboard = lazy(() => import('../../pages/dashboard/common/Dashboard'))
-const LiveChat = lazy(() => import('../../pages/dashboard/common/LiveChat'))
+const LiveChatRoute = lazy(() => import('./LiveChatRoute'))
 
 function LegacyMagazineRedirect() {
   const { id } = useParams()
@@ -78,7 +78,7 @@ export const commonDashboardRoutes = (
       path="/dashboard/live-chat"
       element={
         <ProtectedRoute allowedRoles={['admin', 'moderator', 'employee']}>
-          <LiveChat />
+          <LiveChatRoute />
         </ProtectedRoute>
       }
     />

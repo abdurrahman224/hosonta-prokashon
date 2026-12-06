@@ -1,51 +1,40 @@
 import { useCallback, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { selectCurrentUser } from '../../auth/authSlice'
 import {
-  addressesSaved,
-  authorApplicationSubmitted,
+  addressesUpdated,
+  authorApplicationUpdated,
   fetchUserDashboardData,
-  magazineSubmitted,
-  orderIssueSubmitted,
+  magazinesUpdated,
+  orderIssueUpdated,
   selectUserDashboard,
 } from './userSlice'
 
 export function useUser() {
   const dispatch = useDispatch()
-  const currentUser = useSelector(selectCurrentUser)
   const userState = useSelector(selectUserDashboard)
 
   const refreshUserData = useCallback(
-    (userId = currentUser?.id) => dispatch(fetchUserDashboardData(userId)),
-    [currentUser?.id, dispatch],
+    () => dispatch(fetchUserDashboardData()),
+    [dispatch],
   )
 
-  const saveAddresses = useCallback(
-    (addresses, userId = currentUser?.id) => {
-      if (!userId) return
-      dispatch(addressesSaved({ userId, addresses }))
-    },
-    [currentUser?.id, dispatch],
+  const setAddresses = useCallback(
+    (addresses) => dispatch(addressesUpdated(addresses)),
+    [dispatch],
   )
 
-  const submitOrderIssue = useCallback(
-    (orderId, issue, userId = currentUser?.id) => {
-      if (!userId) return
-      dispatch(orderIssueSubmitted({ userId, orderId, issue }))
-    },
-    [currentUser?.id, dispatch],
+  const setOrderIssue = useCallback(
+    (issue) => dispatch(orderIssueUpdated(issue)),
+    [dispatch],
   )
 
-  const submitAuthorApplication = useCallback(
-    (application, userId = currentUser?.id) => {
-      if (!userId) return
-      dispatch(authorApplicationSubmitted({ userId, application }))
-    },
-    [currentUser?.id, dispatch],
+  const setAuthorApplication = useCallback(
+    (application) => dispatch(authorApplicationUpdated(application)),
+    [dispatch],
   )
 
-  const submitMagazine = useCallback(
-    (magazine) => dispatch(magazineSubmitted(magazine)),
+  const setMagazines = useCallback(
+    (magazines) => dispatch(magazinesUpdated(magazines)),
     [dispatch],
   )
 
@@ -53,17 +42,17 @@ export function useUser() {
     () => ({
       ...userState,
       refreshUserData,
-      saveAddresses,
-      submitOrderIssue,
-      submitAuthorApplication,
-      submitMagazine,
+      setAddresses,
+      setOrderIssue,
+      setAuthorApplication,
+      setMagazines,
     }),
     [
       refreshUserData,
-      saveAddresses,
-      submitAuthorApplication,
-      submitMagazine,
-      submitOrderIssue,
+      setAddresses,
+      setAuthorApplication,
+      setMagazines,
+      setOrderIssue,
       userState,
     ],
   )

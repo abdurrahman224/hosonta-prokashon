@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import Pagination from '../../../components/common/Pagination'
 import DataTable from '../../../components/dashboard/DataTable'
 import PageHeader from '../../../components/dashboard/PageHeader'
 import StatusBadge from '../../../components/dashboard/StatusBadge'
@@ -11,18 +12,30 @@ function AuthorApplications() {
   const { can } = useAuth()
   const {
     authorApplications: applications,
+    authorApplicationsMeta,
     applicationsStatus,
     applicationsError,
     loadAuthorApplications,
     reviewApplication,
   } = useModerator()
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
   const [rejecting, setRejecting] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [submittingId, setSubmittingId] = useState(null)
 
+  const fetchApplications = useCallback(
+    (targetPage = page, targetLimit = limit) => {
+      loadAuthorApplications({ page: targetPage, limit: targetLimit }).catch(
+        () => {},
+      )
+    },
+    [limit, loadAuthorApplications, page],
+  )
+
   useEffect(() => {
-    loadAuthorApplications({ page: 1, limit: 20 }).catch(() => {})
-  }, [loadAuthorApplications])
+    fetchApplications(page, limit)
+  }, [fetchApplications, limit, page])
 
   const decide = async (application, status) => {
     if (!can(PERMISSIONS.AUTHOR_APPLICATIONS_REVIEW)) return
@@ -40,6 +53,7 @@ function AuthorApplications() {
           ? 'Author application approved.'
           : 'Author application rejected.',
       )
+      fetchApplications(page, limit)
     } catch (err) {
       toast.error(err?.message || 'Failed to review application.')
     } finally {
@@ -66,7 +80,7 @@ function AuthorApplications() {
           <span>{applicationsError}</span>
           <button
             type="button"
-            onClick={() => loadAuthorApplications({ page: 1, limit: 20 }).catch(() => {})}
+            onClick={() => fetchApplications(page, limit)}
             className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
           >
             Retry
@@ -76,7 +90,9 @@ function AuthorApplications() {
       <DataTable
         title="Applications Queue"
         data={normalizedRows}
-        searchKeys={['displayName', 'displayEmail', 'displayIntro', 'displaySample']}
+        loading={applicationsStatus === 'loading'}
+        pagination={false}
+        searchKeys={['displayName', 'displayEmail', 'displayIntro', 'displaySample', 'phone', 'primaryGenre']}
         searchPlaceholder="Search applicant, email or sample..."
         filters={[
           {
@@ -98,7 +114,10 @@ function AuthorApplications() {
               <div>
                 <span className="font-semibold text-slate-800 block">{item.displayName}</span>
                 {item.displayEmail && (
-                  <span className="text-[11px] text-slate-400">{item.displayEmail}</span>
+                  <span className="text-[11px] text-slate-400">
+                    {item.displayEmail}
+                    {item.phone ? ` · ${item.phone}` : ''}
+                  </span>
                 )}
               </div>
             ),
@@ -140,6 +159,23 @@ function AuthorApplications() {
             : 'No author applications found.'
         }
       />
+      {authorApplicationsMeta && (
+        <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+          <Pagination
+            currentPage={authorApplicationsMeta.page ?? page}
+            totalPages={authorApplicationsMeta.totalPages ?? 1}
+            totalItems={authorApplicationsMeta.total ?? applications.length}
+            pageSize={limit}
+            pageSizeOptions={[10, 20, 50]}
+            itemLabel="applications"
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setLimit(size)
+              setPage(1)
+            }}
+          />
+        </div>
+      )}
       {rejecting && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-dark/50 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">

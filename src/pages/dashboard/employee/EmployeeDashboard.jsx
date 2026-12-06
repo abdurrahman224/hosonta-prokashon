@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiActivity,
   FiAlertTriangle,
@@ -28,143 +28,304 @@ import {
 } from 'recharts';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
-import { formatCurrency } from '../../../utils/format';
-import { initialCounterOrders } from './counterOrders/dummyData';
+import { counterSalesApi } from '../../../features/dashboard/counterSales/counterSalesApi';
 import {
-  calculateShiftDuration,
-  checkInEmployee,
-  checkOutEmployee,
-  formatDateTimeReadable,
-  formatTime12h,
-  getEmployeeActivities,
-  getEmployeeAttendance,
-  getEmployeeProfile,
-  getTodayAttendanceForEmployee,
-  recordEmployeeWebsiteVisit,
-} from '../../../utils/employeeStorage';
+  employeeApi,
+  formatActivityDateTime,
+  formatShiftDuration,
+  formatShiftTime12h,
+} from '../../../features/dashboard/employee/employeeApi';
+import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
+import { stockApi } from '../../../features/dashboard/stock/stockApi';
+import { formatCurrency } from '../../../utils/format';
+
+function normalizeOnlineOrderStatus(raw) {
+  const upper = String(raw || 'NEW').toUpperCase();
+  if (['CANCELLED', 'CANCELED'].includes(upper)) return 'cancelled';
+  if (['DELIVERED', 'COMPLETED'].includes(upper)) return 'delivered';
+  if (['SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DISPATCHED'].includes(upper)) {
+    return 'shipped';
+  }
+  if (['PROCESSING', 'CONFIRMED', 'APPROVED', 'PACKING', 'READY_TO_SHIP'].includes(upper)) {
+    return 'processing';
+  }
+  return 'new';
+}
+
+function normalizeCounterOrder(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const total = Number(raw.totalAmount ?? raw.netAmount ?? raw.total ?? 0);
+  const gross = Number(raw.subtotal ?? raw.grossAmount ?? total);
+  const commission = Number(
+    raw.commissionAmount ?? raw.discountAmount ?? Math.max(0, gross - total),
+  );
+  const due = Number(raw.dueAmount ?? 0);
+  const paymentRaw = String(
+    raw.paymentStatus || (due <= 0 && total > 0 ? 'PAID' : 'DUE'),
+  ).toLowerCase();
+
+  return {
+    id: raw.id,
+    memoNo: raw.memoNo || raw.orderNumber || raw.code || raw.id,
+    shopName: raw.shop?.name || raw.shopName || raw.customerName || 'Wholesale Shop',
+    phone: raw.shop?.phone || raw.phone || raw.repPhone || '',
+    date: String(raw.createdAt || raw.orderDate || raw.date || '').slice(0, 10),
+    total,
+    gross,
+    commission,
+    paymentStatus: paymentRaw === 'paid' ? 'paid' : 'due',
+  };
+}
+
+function normalizeOnlineOrder(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const addrObj =
+    raw.address && typeof raw.address === 'object'
+      ? raw.address
+      : raw.shippingAddress && typeof raw.shippingAddress === 'object'
+        ? raw.shippingAddress
+        : null;
+  const addressText = addrObj
+    ? [addrObj.details, addrObj.upazila, addrObj.district].filter(Boolean).join(', ')
+    : typeof raw.shippingAddress === 'string'
+      ? raw.shippingAddress
+      : typeof raw.address === 'string'
+        ? raw.address
+        : '';
+
+  return {
+    id: raw.id,
+    orderNumber: raw.orderNumber || raw.code || raw.id,
+    customerName:
+      addrObj?.fullName ||
+      raw.customerName ||
+      raw.user?.name ||
+      'Customer',
+    phone: addrObj?.phone || raw.phone || raw.user?.phone || '',
+    address: addressText || addrObj?.district || 'Dhaka',
+    date: String(raw.placedAt || raw.createdAt || raw.date || '').slice(0, 10),
+    total: Number(raw.totalAmount ?? raw.payableAmount ?? raw.total ?? 0),
+    status: normalizeOnlineOrderStatus(raw.status),
+  };
+}
+
+function normalizeLowStockItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    id: raw.bookId || raw.book?.id || raw.id || raw.sku || Math.random(),
+    title: raw.book?.title || raw.title || 'Book',
+    stock: Number(raw.currentStock ?? raw.stock ?? raw.book?.stock ?? 0),
+    alertLimit: Number(raw.alertLimit ?? raw.lowStockLimit ?? 5),
+  };
+}
 
 export default function EmployeeDashboard() {
   const { currentUser } = useAuth();
-  const { orders, books } = useData();
 
   const [activeChannelTab, setActiveChannelTab] = useState('all'); // 'all', 'counter', 'online'
-  const [attendanceTick, setAttendanceTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [shiftSubmitting, setShiftSubmitting] = useState(false);
+
+  const [hrProfile, setHrProfile] = useState(null);
+  const [attendanceLogs, setAttendanceLogs] = useState([]);
+  const [recentActivities, setRecentActivities] = useState([]);
+  const [counterOrders, setCounterOrders] = useState([]);
+  const [counterMeta, setCounterMeta] = useState(null);
+  const [onlineOrders, setOnlineOrders] = useState([]);
+  const [onlineTotalCount, setOnlineTotalCount] = useState(null);
+  const [orderStats, setOrderStats] = useState(null);
+  const [lowStockBooks, setLowStockBooks] = useState([]);
+
+  const loadDashboardData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const results = await Promise.allSettled([
+        employeeApi.getDashboardOverview(new Date().getFullYear()),
+        employeeApi.getMyEmployeeProfile(),
+        employeeApi.getMyAttendance({ page: 1, limit: 20 }),
+        employeeApi.getMyActivities({ page: 1, limit: 20 }),
+        counterSalesApi.getCounterOrders({ page: 1, limit: 50, tab: 'all' }),
+        ordersApi.getAdminOrders({ page: 1, limit: 50, sort: 'placedAt' }),
+        ordersApi.getAdminOrderStats(),
+        stockApi.getStockAlerts(),
+      ]);
+
+      const [
+        overviewRes,
+        empRes,
+        attRes,
+        actRes,
+        counterRes,
+        onlineRes,
+        statsRes,
+        stockAlertsRes,
+      ] = results;
+
+      if (empRes.status === 'fulfilled' && empRes.value?.data) {
+        setHrProfile(empRes.value.data);
+      }
+      if (attRes.status === 'fulfilled') {
+        setAttendanceLogs(Array.isArray(attRes.value?.data) ? attRes.value.data : []);
+      }
+      if (actRes.status === 'fulfilled') {
+        setRecentActivities(Array.isArray(actRes.value?.data) ? actRes.value.data : []);
+      }
+
+      if (counterRes.status === 'fulfilled') {
+        const rows = Array.isArray(counterRes.value?.data) ? counterRes.value.data : [];
+        setCounterOrders(rows.map(normalizeCounterOrder).filter(Boolean));
+        setCounterMeta(counterRes.value?.meta || null);
+      }
+
+      if (onlineRes.status === 'fulfilled') {
+        const rows = Array.isArray(onlineRes.value?.data) ? onlineRes.value.data : [];
+        setOnlineOrders(rows.map(normalizeOnlineOrder).filter(Boolean));
+        setOnlineTotalCount(
+          onlineRes.value?.meta?.total ?? rows.length,
+        );
+      } else if (overviewRes.status === 'fulfilled' && Array.isArray(overviewRes.value?.data?.recentOrders)) {
+        const fallbackRows = overviewRes.value.data.recentOrders;
+        setOnlineOrders(fallbackRows.map(normalizeOnlineOrder).filter(Boolean));
+        setOnlineTotalCount(fallbackRows.length);
+      }
+
+      if (statsRes.status === 'fulfilled' && statsRes.value?.data) {
+        setOrderStats(statsRes.value.data);
+      } else if (overviewRes.status === 'fulfilled' && overviewRes.value?.data) {
+        setOrderStats(overviewRes.value.data);
+      }
+
+      if (stockAlertsRes.status === 'fulfilled') {
+        const payload = stockAlertsRes.value?.data;
+        const alertRows = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.alerts)
+            ? payload.alerts
+            : Array.isArray(payload?.items)
+              ? payload.items
+              : [];
+        setLowStockBooks(alertRows.map(normalizeLowStockItem).filter(Boolean));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (currentUser?.id && currentUser?.role === 'employee') {
-      recordEmployeeWebsiteVisit(currentUser.id, 'Employee Dashboard');
-    }
-  }, [currentUser?.id, currentUser?.role]);
+    loadDashboardData();
+  }, [loadDashboardData]);
 
-  const { todayAttendance, hrProfile, recentAttendance, recentActivities } = useMemo(() => {
-    void attendanceTick;
-    if (!currentUser?.id) {
-      return {
-        todayAttendance: null,
-        hrProfile: null,
-        recentAttendance: [],
-        recentActivities: [],
-      };
-    }
-    return {
-      todayAttendance: getTodayAttendanceForEmployee(currentUser.id),
-      hrProfile: getEmployeeProfile(currentUser.id),
-      recentAttendance: getEmployeeAttendance(currentUser.id).slice(0, 6),
-      recentActivities: getEmployeeActivities(currentUser.id).slice(0, 8),
-    };
-  }, [currentUser?.id, attendanceTick]);
-
-  const handleQuickCheckIn = () => {
-    if (!currentUser?.id) return;
-    checkInEmployee(currentUser.id);
-    setAttendanceTick((t) => t + 1);
-    toast.success(`Checked in at ${formatTime12h(new Date())}`);
-  };
-
-  const handleQuickCheckOut = () => {
-    if (!currentUser?.id) return;
-    checkOutEmployee(currentUser.id);
-    setAttendanceTick((t) => t + 1);
-    toast.success(`Checked out at ${formatTime12h(new Date())}`);
-  };
-
-  // Current date
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  // Filter orders by channel (merged with dummy data for counter orders)
-  const counterOrders = useMemo(() => {
-    const fromData = orders.filter(o => o.orderType === 'counter' || Boolean(o.shopName));
-    const existingIds = new Set(fromData.map(o => o.id));
-    return [...fromData, ...initialCounterOrders.filter(d => !existingIds.has(d.id))];
-  }, [orders]);
+  const todayAttendance = useMemo(() => {
+    const matchToday = attendanceLogs.find((r) => r.date === todayStr);
+    if (matchToday) return matchToday;
+    const activeShift = attendanceLogs.find((r) => r.inAt && !r.outAt);
+    return activeShift || null;
+  }, [attendanceLogs, todayStr]);
 
-  const onlineOrders = useMemo(() => {
-    return orders.filter(o => o.orderType !== 'counter' && !o.shopName);
-  }, [orders]);
+  const recentAttendance = useMemo(() => attendanceLogs.slice(0, 6), [attendanceLogs]);
 
-  const todayCounterOrders = useMemo(() => {
-    return counterOrders.filter(o => o.date === todayStr);
-  }, [counterOrders, todayStr]);
+  const handleQuickCheckIn = async () => {
+    setShiftSubmitting(true);
+    try {
+      await employeeApi.checkInShift('');
+      toast.success(`Checked in at ${formatShiftTime12h(new Date())}`);
+      await loadDashboardData();
+    } catch (err) {
+      toast.error(err?.message || 'Check-in failed.');
+    } finally {
+      setShiftSubmitting(false);
+    }
+  };
 
-  const todayOnlineOrders = useMemo(() => {
-    return onlineOrders.filter(o => o.date === todayStr);
-  }, [onlineOrders, todayStr]);
+  const handleQuickCheckOut = async () => {
+    setShiftSubmitting(true);
+    try {
+      await employeeApi.checkOutShift('');
+      toast.success(`Checked out at ${formatShiftTime12h(new Date())}`);
+      await loadDashboardData();
+    } catch (err) {
+      toast.error(err?.message || 'Check-out failed.');
+    } finally {
+      setShiftSubmitting(false);
+    }
+  };
 
-  // Financial sums for today
+  const todayCounterOrders = useMemo(
+    () => counterOrders.filter((o) => o.date === todayStr),
+    [counterOrders, todayStr],
+  );
+
+  const todayOnlineOrders = useMemo(
+    () => onlineOrders.filter((o) => o.date === todayStr),
+    [onlineOrders, todayStr],
+  );
+
+  const counterStats = counterMeta?.stats || {};
+
   const todayCounterSales = useMemo(() => {
+    if (counterStats.todaySales !== undefined && counterStats.todaySales !== null) {
+      return Number(counterStats.todaySales || 0);
+    }
     return todayCounterOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  }, [todayCounterOrders]);
-
-  const todayOnlineSales = useMemo(() => {
-    return todayOnlineOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-  }, [todayOnlineOrders]);
-
-  const todayTotalSales = useMemo(() => {
-    return todayCounterSales + todayOnlineSales;
-  }, [todayCounterSales, todayOnlineSales]);
-
-  // Gross and commission sums for today
-  const todayCounterGross = useMemo(() => {
-    return todayCounterOrders.reduce(
-      (sum, o) => sum + Number(o.subtotal || o.total || 0),
-      0,
-    );
-  }, [todayCounterOrders]);
+  }, [counterStats.todaySales, todayCounterOrders]);
 
   const todayCommissionGiven = useMemo(() => {
-    return Math.max(0, todayCounterGross - todayCounterSales);
-  }, [todayCounterGross, todayCounterSales]);
+    if (counterStats.todayCommission !== undefined && counterStats.todayCommission !== null) {
+      return Number(counterStats.todayCommission || 0);
+    }
+    return todayCounterOrders.reduce((sum, o) => sum + Number(o.commission || 0), 0);
+  }, [counterStats.todayCommission, todayCounterOrders]);
 
-  // Overall totals
-  const totalOrdersCount = orders.length;
-  const totalOnlineOrdersCount = onlineOrders.length;
+  const todayMemosCount = useMemo(() => {
+    if (counterStats.memosToday !== undefined && counterStats.memosToday !== null) {
+      return Number(counterStats.memosToday || 0);
+    }
+    return todayCounterOrders.length;
+  }, [counterStats.memosToday, todayCounterOrders.length]);
+
+  const todayOnlineSales = useMemo(
+    () => todayOnlineOrders.reduce((sum, o) => sum + Number(o.total || 0), 0),
+    [todayOnlineOrders],
+  );
+
+  const todayTotalSales = todayCounterSales + todayOnlineSales;
+
+  const totalCounterOrdersCount = Number(
+    counterStats.totalCounterOrders ?? counterMeta?.total ?? counterOrders.length,
+  );
+
+  const totalOnlineOrdersCount = Number(
+    orderStats?.totalOrders ??
+      orderStats?.allOrders ??
+      onlineTotalCount ??
+      onlineOrders.length,
+  );
+
+  const totalOrdersCount = totalCounterOrdersCount + totalOnlineOrdersCount;
 
   const pendingOnlineOrdersCount = useMemo(() => {
-    return onlineOrders.filter(o => ['new', 'processing'].includes(o.status))
-      .length;
-  }, [onlineOrders]);
-
-  const lowStockBooks = useMemo(() => {
-    return books.filter(
-      b => Number(b.stock || 0) <= Number(b.lowStockLimit || 5),
-    );
-  }, [books]);
+    if (orderStats?.pendingOrders !== undefined || orderStats?.newOrders !== undefined) {
+      return Number(orderStats.newOrders || 0) + Number(orderStats.pendingOrders || 0);
+    }
+    return onlineOrders.filter((o) => ['new', 'processing'].includes(o.status)).length;
+  }, [onlineOrders, orderStats]);
 
   // 7-day Sales Comparison Data for Chart
   const salesChartData = useMemo(() => {
     const days = [];
-    for (let i = 6; i >= 0; i--) {
+    for (let i = 6; i >= 0; i -= 1) {
       const d = new Date(Date.now() - i * 86400000);
       const dateStr = d.toISOString().slice(0, 10);
       const dayLabel = d.toLocaleDateString('bn-BD', { weekday: 'short' });
 
       const dayCounterTotal = counterOrders
-        .filter(o => o.date === dateStr)
+        .filter((o) => o.date === dateStr)
         .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
       const dayOnlineTotal = onlineOrders
-        .filter(o => o.date === dateStr)
+        .filter((o) => o.date === dateStr)
         .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
       days.push({
@@ -177,6 +338,8 @@ export default function EmployeeDashboard() {
     return days;
   }, [counterOrders, onlineOrders]);
 
+  const displayName = hrProfile?.name || currentUser?.name || 'Employee';
+
   return (
     <div className="space-y-5">
       {/* Clean Header & Shift Attendance Strip */}
@@ -184,7 +347,7 @@ export default function EmployeeDashboard() {
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-heading text-lg font-bold text-slate-900 sm:text-xl">
-              {currentUser?.name || 'Employee'}
+              {displayName}
             </h1>
             <span
               className={`text-xs font-semibold ${
@@ -206,18 +369,18 @@ export default function EmployeeDashboard() {
           <p className="text-xs text-slate-500">
             In:{' '}
             <strong className="text-emerald-700">
-              {formatTime12h(todayAttendance?.inAt)}
+              {formatShiftTime12h(todayAttendance?.inAt)}
             </strong>{' '}
             · Out:{' '}
             <strong className="text-slate-800">
-              {formatTime12h(todayAttendance?.outAt)}
+              {formatShiftTime12h(todayAttendance?.outAt)}
             </strong>
             {todayAttendance?.inAt && (
               <>
                 {' '}
                 · Duration:{' '}
                 <strong className="text-slate-800">
-                  {calculateShiftDuration(todayAttendance.inAt, todayAttendance.outAt)}
+                  {formatShiftDuration(todayAttendance.inAt, todayAttendance.outAt)}
                 </strong>
               </>
             )}
@@ -234,21 +397,23 @@ export default function EmployeeDashboard() {
           {!todayAttendance?.inAt && (
             <button
               type="button"
+              disabled={shiftSubmitting}
               onClick={handleQuickCheckIn}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
             >
               <FiLogIn className="text-sm" />
-              <span>Check In</span>
+              <span>{shiftSubmitting ? 'Checking In...' : 'Check In'}</span>
             </button>
           )}
           {todayAttendance?.inAt && !todayAttendance?.outAt && (
             <button
               type="button"
+              disabled={shiftSubmitting}
               onClick={handleQuickCheckOut}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-rose-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
             >
               <FiLogOut className="text-sm" />
-              <span>Check Out</span>
+              <span>{shiftSubmitting ? 'Checking Out...' : 'Check Out'}</span>
             </button>
           )}
           <Link
@@ -262,7 +427,7 @@ export default function EmployeeDashboard() {
             to="/dashboard/employee-profile"
             title="My Profile & Full Log"
             aria-label="My Profile & Full Log"
-            className="p-2 text-slate-600 hover:text-dark transition"
+            className="p-2 text-slate-600 transition hover:text-dark"
           >
             <FiUser size={17} />
           </Link>
@@ -277,7 +442,7 @@ export default function EmployeeDashboard() {
             <FiDollarSign className="text-base text-slate-700" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {formatCurrency(todayTotalSales)}
+            {loading ? '...' : formatCurrency(todayTotalSales)}
           </p>
         </div>
 
@@ -287,7 +452,7 @@ export default function EmployeeDashboard() {
             <FiShoppingBag className="text-base text-amber-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {formatCurrency(todayCounterSales)}
+            {loading ? '...' : formatCurrency(todayCounterSales)}
           </p>
         </div>
 
@@ -297,7 +462,7 @@ export default function EmployeeDashboard() {
             <FiGlobe className="text-base text-blue-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {formatCurrency(todayOnlineSales)}
+            {loading ? '...' : formatCurrency(todayOnlineSales)}
           </p>
         </div>
 
@@ -307,7 +472,7 @@ export default function EmployeeDashboard() {
             <FiPackage className="text-base text-emerald-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {totalOrdersCount}
+            {loading ? '...' : totalOrdersCount}
           </p>
         </div>
       </div>
@@ -331,7 +496,11 @@ export default function EmployeeDashboard() {
             </Link>
           </div>
 
-          {recentAttendance.length === 0 ? (
+          {loading ? (
+            <p className="py-6 text-center text-xs text-slate-500">
+              Loading attendance...
+            </p>
+          ) : recentAttendance.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500">
               No attendance logs yet.
             </p>
@@ -353,13 +522,13 @@ export default function EmployeeDashboard() {
                         {row.date}
                       </td>
                       <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-emerald-700">
-                        {formatTime12h(row.inAt)}
+                        {formatShiftTime12h(row.inAt)}
                       </td>
                       <td className="whitespace-nowrap py-2.5 pr-3 font-semibold text-slate-700">
-                        {row.outAt ? formatTime12h(row.outAt) : 'Active'}
+                        {row.outAt ? formatShiftTime12h(row.outAt) : 'Active'}
                       </td>
                       <td className="whitespace-nowrap py-2.5 text-right text-slate-500">
-                        {calculateShiftDuration(row.inAt, row.outAt)}
+                        {formatShiftDuration(row.inAt, row.outAt)}
                       </td>
                     </tr>
                   ))}
@@ -386,15 +555,19 @@ export default function EmployeeDashboard() {
             </Link>
           </div>
 
-          {recentActivities.length === 0 ? (
+          {loading ? (
+            <p className="py-6 text-center text-xs text-slate-500">
+              Loading activities...
+            </p>
+          ) : recentActivities.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500">
               No recent activities recorded.
             </p>
           ) : (
-            <div className="mt-2 divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1 [scrollbar-width:thin]">
-              {recentActivities.map((act) => (
+            <div className="mt-2 max-h-60 divide-y divide-slate-100 overflow-y-auto pr-1 [scrollbar-width:thin]">
+              {recentActivities.slice(0, 8).map((act) => (
                 <div key={act.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
-                  <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     <span
                       className={`mt-0.5 shrink-0 ${
                         act.type === 'attendance'
@@ -428,7 +601,7 @@ export default function EmployeeDashboard() {
                     </div>
                   </div>
                   <span className="shrink-0 text-[11px] text-slate-400">
-                    {formatDateTimeReadable(act.timestamp)}
+                    {formatActivityDateTime(act.timestamp)}
                   </span>
                 </div>
               ))}
@@ -505,48 +678,54 @@ export default function EmployeeDashboard() {
                 <div className="mt-3 grid grid-cols-3 gap-2 border-b border-slate-100 pb-3 text-center text-xs">
                   <div>
                     <p className="text-slate-500">Today&apos;s Memos</p>
-                    <p className="font-bold text-slate-900">{todayCounterOrders.length}</p>
+                    <p className="font-bold text-slate-900">{todayMemosCount}</p>
                   </div>
                   <div>
                     <p className="text-slate-500">Sales</p>
                     <p className="font-bold text-slate-900">{formatCurrency(todayCounterSales)}</p>
                   </div>
                   <div>
-                    <p className="text-slate-500">Discount</p>
+                    <p className="text-slate-500">Commission</p>
                     <p className="font-bold text-slate-900">{formatCurrency(todayCommissionGiven)}</p>
                   </div>
                 </div>
 
                 <div className="mt-3 divide-y divide-slate-100">
-                  {counterOrders.slice(0, 4).map(order => (
-                    <div
-                      key={order.id}
-                      className="flex items-center justify-between py-2.5 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-900">
-                          {order.shopName || order.customerName}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {order.id} · {order.phone}
-                        </p>
+                  {counterOrders.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-500">
+                      No counter sales recorded yet.
+                    </p>
+                  ) : (
+                    counterOrders.slice(0, 4).map((order) => (
+                      <div
+                        key={order.id}
+                        className="flex items-center justify-between py-2.5 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {order.shopName}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {order.memoNo}{order.phone ? ` · ${order.phone}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-slate-900">
+                            {formatCurrency(order.total)}
+                          </p>
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              order.paymentStatus === 'paid'
+                                ? 'text-emerald-700'
+                                : 'text-rose-600'
+                            }`}
+                          >
+                            {order.paymentStatus === 'paid' ? 'Paid' : 'Due'}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-bold text-slate-900">
-                          {formatCurrency(order.total)}
-                        </p>
-                        <span
-                          className={`text-[10px] font-semibold ${
-                            order.paymentStatus === 'paid'
-                              ? 'text-emerald-700'
-                              : 'text-rose-600'
-                          }`}
-                        >
-                          {order.paymentStatus === 'paid' ? 'Paid' : 'Due'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -588,27 +767,33 @@ export default function EmployeeDashboard() {
                 </div>
 
                 <div className="mt-3 divide-y divide-slate-100">
-                  {onlineOrders.slice(0, 4).map(order => (
-                    <div
-                      key={order.id}
-                      className="flex items-center justify-between py-2.5 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-900">
-                          {order.customerName}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {order.phone} · {order.address || 'Dhaka'}
-                        </p>
+                  {onlineOrders.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-slate-500">
+                      No online orders recorded yet.
+                    </p>
+                  ) : (
+                    onlineOrders.slice(0, 4).map((order) => (
+                      <div
+                        key={order.id}
+                        className="flex items-center justify-between py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="truncate font-semibold text-slate-900">
+                            {order.customerName}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {order.phone ? `${order.phone} · ` : ''}{order.address}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-bold text-slate-900">
+                            {formatCurrency(order.total)}
+                          </p>
+                          <StatusBadge status={order.status} />
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-bold text-slate-900">
-                          {formatCurrency(order.total)}
-                        </p>
-                        <StatusBadge status={order.status} />
-                      </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -618,7 +803,7 @@ export default function EmployeeDashboard() {
 
       {/* 7-DAY SALES COMPARISON CHART */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3">
+        <div className="flex flex-col gap-2 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="font-heading text-sm font-bold text-slate-900">
             7-Day Sales (Counter vs Online)
           </h2>
@@ -646,7 +831,7 @@ export default function EmployeeDashboard() {
               <XAxis dataKey="day" tick={{ fill: '#64748b', fontSize: 12 }} />
               <YAxis
                 tick={{ fill: '#64748b', fontSize: 11 }}
-                tickFormatter={v => `৳${v}`}
+                tickFormatter={(v) => `৳${v}`}
                 width={55}
               />
               <Tooltip
@@ -745,13 +930,13 @@ export default function EmployeeDashboard() {
             </span>
           </div>
 
-          <div className="mt-3 divide-y divide-slate-100 max-h-56 overflow-y-auto pr-1 [scrollbar-width:thin]">
+          <div className="mt-3 max-h-56 divide-y divide-slate-100 overflow-y-auto pr-1 [scrollbar-width:thin]">
             {lowStockBooks.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500">
                 Sufficient stock across catalog.
               </p>
             ) : (
-              lowStockBooks.slice(0, 5).map(book => (
+              lowStockBooks.slice(0, 5).map((book) => (
                 <div
                   key={book.id}
                   className="flex items-center justify-between py-2 text-xs"

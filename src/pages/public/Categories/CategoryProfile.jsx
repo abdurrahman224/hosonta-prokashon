@@ -1,9 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FiArrowLeft, FiBookOpen } from 'react-icons/fi';
 import { Link, useParams } from 'react-router-dom';
-import authors from '../../../data/authors';
-import books from '../../../data/books';
-import categoryNames from '../../../data/categoryNames';
 import BookCard from '../../../components/books/BookCard';
 import FilterSidebar from '../../../components/filters/FilterSidebar';
 import {
@@ -12,21 +9,87 @@ import {
   FilterPanel,
 } from '../../../components/filters/FilterComponents';
 import { buildActiveChips } from '../../../components/filters/FilterUtils';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 import useFormat from '../../../hooks/useFormat';
 import { bookHasCategory, getBookPricing } from '../../../utils/bookHelpers';
 
 function CategoryProfile() {
   const { name } = useParams();
-  const categoryName = decodeURIComponent(name ?? '');
+  const categoryParam = decodeURIComponent(name ?? '');
   const { formatNumber } = useFormat();
   const [sort, setSort] = useState('new');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [filters, setFilters] = useState({ price: [0, 0], category: categoryName, author: '' });
+  const [apiCategories, setApiCategories] = useState([]);
+  const [apiBooks, setApiBooks] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [filters, setFilters] = useState({ price: [0, 0], category: categoryParam, author: '' });
 
-  const categoryBooks = useMemo(
-    () => books.filter(book => bookHasCategory(book, categoryName)),
-    [categoryName],
-  );
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getCategories()
+      .then(res => {
+        if (!active) return;
+        const list = Array.isArray(res?.flat) && res.flat.length
+          ? res.flat
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+        setApiCategories(list);
+      })
+      .catch(() => {});
+
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 100, sort: 'newest' })
+      .then(res => {
+        if (!active) return;
+        if (Array.isArray(res?.data)) {
+          setApiBooks(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [categoryParam]);
+
+  const matchedCategory = useMemo(() => {
+    const needle = categoryParam.trim().toLowerCase();
+    return apiCategories.find(
+      c =>
+        String(c.slug || '').toLowerCase() === needle ||
+        String(c.id || '').toLowerCase() === needle ||
+        String(c.nameBn || '').toLowerCase() === needle ||
+        String(c.nameEn || '').toLowerCase() === needle,
+    );
+  }, [apiCategories, categoryParam]);
+
+  const categoryName =
+    matchedCategory?.nameBn || matchedCategory?.nameEn || categoryParam;
+
+  const sourceBooks = apiBooks;
+
+  const activeCategoryFilter = filters.category || categoryName;
+
+  const categoryBooks = useMemo(() => {
+    const needle = String(categoryParam || '').trim().toLowerCase();
+    return sourceBooks.filter(book => {
+      if (matchedCategory && String(book.categoryId) === String(matchedCategory.id)) {
+        return true;
+      }
+      if (
+        book.categorySlug &&
+        String(book.categorySlug).toLowerCase() === needle
+      ) {
+        return true;
+      }
+      return bookHasCategory(book, categoryName) || bookHasCategory(book, categoryParam);
+    });
+  }, [categoryName, categoryParam, matchedCategory, sourceBooks]);
 
   const priceMax = useMemo(() => {
     const max = Math.max(0, ...categoryBooks.map(book => getBookPricing(book).sellingPrice));
@@ -43,19 +106,36 @@ function CategoryProfile() {
     [filters.price, priceMax],
   );
 
-  const categoryOptions = categoryNames.map(nameItem => {
-    const count = books.filter(book => bookHasCategory(book, nameItem)).length;
-    return { id: nameItem, label: nameItem, count };
-  });
+  const categoryOptions = useMemo(
+    () =>
+      apiCategories.map(cat => {
+        const label = cat.nameBn || cat.nameEn || cat.slug;
+        const count = sourceBooks.filter(
+          book =>
+            String(book.categoryId) === String(cat.id) ||
+            bookHasCategory(book, label),
+        ).length;
+        return {
+          id: cat.slug || label,
+          label,
+          count: count || Number(cat.bookCount ?? 0),
+        };
+      }),
+    [apiCategories, sourceBooks],
+  );
 
-  const authorOptions = authors.map(author => {
-    const count = categoryBooks.filter(book => String(book.authorId) === String(author.id)).length;
-    return {
-      id: String(author.id),
-      label: author.name?.bn || author.name,
-      count,
-    };
-  }).filter(item => item.count > 0);
+  const authorOptions = useMemo(() => {
+    const map = new Map();
+    categoryBooks.forEach(book => {
+      const label = book.authorName || book.author;
+      const id = String(book.authorId || label || '');
+      if (!id || !label) return;
+      const prev = map.get(id) || { id, label, count: 0 };
+      prev.count += 1;
+      map.set(id, prev);
+    });
+    return Array.from(map.values());
+  }, [categoryBooks]);
 
   const sections = [
     { key: 'price', type: 'range', title: 'Price Range', min: 0, max: priceMax, prefix: '৳' },
@@ -68,15 +148,37 @@ function CategoryProfile() {
   };
 
   const resetFilters = () => {
-    setFilters({ price: [0, priceMax], category: categoryName, author: '' });
+    setFilters({ price: [0, priceMax], category: categoryParam, author: '' });
   };
 
   const visibleBooks = useMemo(() => {
-    const filtered = categoryBooks.filter(book => {
+    const baseList = filters.category && filters.category !== categoryParam
+      ? sourceBooks
+      : categoryBooks;
+    const filtered = baseList.filter(book => {
       const price = getBookPricing(book).sellingPrice;
       if (price < priceRange[0] || price > priceRange[1]) return false;
-      if (filters.category && !bookHasCategory(book, filters.category)) return false;
-      if (filters.author && String(book.authorId) !== String(filters.author)) return false;
+      if (activeCategoryFilter) {
+        const needle = String(activeCategoryFilter).toLowerCase();
+        const selectedCat = apiCategories.find(
+          c =>
+            String(c.slug || '').toLowerCase() === needle ||
+            String(c.id || '').toLowerCase() === needle ||
+            String(c.nameBn || '').toLowerCase() === needle ||
+            String(c.nameEn || '').toLowerCase() === needle,
+        );
+        const matchesCat =
+          (selectedCat && String(book.categoryId) === String(selectedCat.id)) ||
+          String(book.categorySlug || '').toLowerCase() === needle ||
+          String(book.categoryId || '').toLowerCase() === needle ||
+          bookHasCategory(book, activeCategoryFilter) ||
+          (!filters.category && bookHasCategory(book, categoryName));
+        if (!matchesCat) return false;
+      }
+      if (filters.author) {
+        const bookAuthorKey = String(book.authorId || book.authorName || book.author || '');
+        if (bookAuthorKey !== String(filters.author)) return false;
+      }
       return true;
     });
 
@@ -89,14 +191,14 @@ function CategoryProfile() {
       }
       if (sort === 'price-low') return getBookPricing(first).sellingPrice - getBookPricing(second).sellingPrice;
       if (sort === 'price-high') return getBookPricing(second).sellingPrice - getBookPricing(first).sellingPrice;
-      return Number(second.id) - Number(first.id);
+      return new Date(second.publishedAt ?? second.createdAt ?? 0) - new Date(first.publishedAt ?? first.createdAt ?? 0);
     });
-  }, [categoryBooks, filters.author, filters.category, priceRange, sort]);
+  }, [activeCategoryFilter, apiCategories, categoryBooks, categoryName, categoryParam, filters.author, filters.category, priceRange, sort, sourceBooks]);
 
   const filterValues = { ...filters, price: priceRange };
   const chips = buildActiveChips(sections, filterValues, formatNumber);
 
-  if (!categoryName) return <CategoryNotFound />;
+  if (!categoryParam) return <CategoryNotFound />;
 
   return (
     <div className="bg-cream">
@@ -116,7 +218,7 @@ function CategoryProfile() {
           <div className="text-center md:text-left">
             <p className="text-xs font-semibold uppercase tracking-widest text-primary-hover">বিষয়ভিত্তিক বই</p>
             <h1 className="mt-2 font-heading text-2xl font-bold text-dark md:text-3xl">{categoryName}</h1>
-            <p className="mt-2 text-sm text-dark-muted">{formatNumber(categoryBooks.length)}টি প্রকাশিত বই</p>
+            <p className="mt-2 text-sm text-dark-muted">{formatNumber(visibleBooks.length)}টি প্রকাশিত বই</p>
           </div>
         </section>
 
@@ -149,7 +251,11 @@ function CategoryProfile() {
               </div>
             </div>
 
-            {visibleBooks.length > 0 ? (
+            {isLoading && visibleBooks.length === 0 ? (
+              <div className="mt-5 py-12 text-center text-sm text-dark-muted">
+                বই লোড হচ্ছে...
+              </div>
+            ) : visibleBooks.length > 0 ? (
               <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
                 {visibleBooks.map(book => (
                   <BookCard key={book.id} book={book} compact />

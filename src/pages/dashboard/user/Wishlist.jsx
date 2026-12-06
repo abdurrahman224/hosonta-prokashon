@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
-import { FiBookOpen, FiHeart, FiSearch, FiX } from 'react-icons/fi';
+import { useEffect, useMemo, useState } from 'react';
+import { FiBookOpen, FiHeart, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import BookCard from '../../../components/books/BookCard';
 import Pagination, { paginateItems } from '../../../components/common/Pagination';
+import Skeleton from '../../../components/common/Skeleton';
+import { useAuth } from '../../../features/auth/useAuth';
 import { useWishlist } from '../../../features/wishlist/useWishlist';
+import { getAccessToken } from '../../../services/apiClient';
 import { getLocalizedValue } from '../../../utils/i18n';
 
 const itemsPerPage = 12;
@@ -13,9 +16,32 @@ function textValue(value) {
 }
 
 function Wishlist() {
+  const { currentUser } = useAuth();
   const [query, setQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const { wishlistBooks } = useWishlist();
+  const [loadError, setLoadError] = useState('');
+  const { wishlistBooks, wishlistStatus, refreshWishlist } = useWishlist();
+
+  useEffect(() => {
+    if (!currentUser?.id || !getAccessToken()) return;
+    let active = true;
+    setLoadError('');
+    refreshWishlist().catch(err => {
+      if (active) {
+        setLoadError(err?.message || 'উইশলিস্ট লোড করা যায়নি।');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, refreshWishlist]);
+
+  const handleRetry = () => {
+    setLoadError('');
+    refreshWishlist().catch(err => {
+      setLoadError(err?.message || 'উইশলিস্ট লোড করা যায়নি।');
+    });
+  };
 
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -37,6 +63,8 @@ function Wishlist() {
     setCurrentPage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const isLoading = wishlistStatus === 'loading' && wishlistBooks.length === 0;
 
   return (
     <>
@@ -88,7 +116,24 @@ function Wishlist() {
         )}
       </div>
 
-      {filtered.length ? (
+      {isLoading ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="aspect-[3/5] w-full rounded-xl" />
+          ))}
+        </div>
+      ) : loadError && wishlistBooks.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-rose-200 bg-white px-4 py-12 text-center">
+          <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+          >
+            <FiRefreshCw size={14} /> আবার চেষ্টা করুন
+          </button>
+        </div>
+      ) : filtered.length ? (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {visibleBooks.map(book => (

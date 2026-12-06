@@ -1,23 +1,46 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FiFileText, FiSearch } from 'react-icons/fi'
 import { useSearchParams } from 'react-router-dom'
+import LoadingSpinner from '../../../components/common/LoadingSpinner'
 import MagazineCard from '../../../components/common/MagazineCard'
 import SearchBar from '../../../components/common/SearchBar'
-import { getStoredMagazines } from '../../../utils/moderationStorage'
+import { storefrontApi } from '../../../features/storefront/storefrontApi'
 import useSearch from '../../../hooks/useSearch'
 
 function Magazine() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [magazines] = useState(getStoredMagazines)
+  const [magazines, setMagazines] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    storefrontApi
+      .getMagazines({ page: 1, limit: 50 })
+      .then((res) => {
+        if (!active) return
+        setMagazines(Array.isArray(res?.data) ? res.data : [])
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   const query = searchParams.get('q') ?? ''
   const category = searchParams.get('category') ?? 'all'
   const categoryName = (value) =>
     typeof value === 'object' ? (value?.bn || value?.name || '') : String(value ?? '')
   const categories = [{ id: 'all', name: 'সব' }, ...[...new Map(
-    magazines.map((post) => [categoryName(post.category), categoryName(post.category)]),
+    magazines
+      .map((post) => categoryName(post.category))
+      .filter(Boolean)
+      .map((name) => [name, name]),
   ).values()].map((name) => ({ id: name, name }))]
   const { results } = useSearch(
-    magazines.filter((magazine) => magazine.status === 'published'),
+    magazines,
     ['title', 'excerpt', 'category'],
     query,
   )
@@ -81,7 +104,11 @@ function Magazine() {
           ))}
         </div>
 
-        {visiblePosts.length > 0 ? (
+        {isLoading ? (
+          <div className="flex justify-center py-16">
+            <LoadingSpinner label="Magazine লোড হচ্ছে..." />
+          </div>
+        ) : visiblePosts.length > 0 ? (
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {visiblePosts.map((post) => (
               <MagazineCard key={post.id} post={post} />

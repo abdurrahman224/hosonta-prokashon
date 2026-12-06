@@ -1,5 +1,17 @@
-export const API_BASE_URL =
+const REMOTE_API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'https://book-backend-sable.vercel.app/api/v1'
+
+function resolveApiBaseUrl() {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname
+    if (host.endsWith('.run.app') || host === 'localhost' || host === '127.0.0.1') {
+      return '/api/v1'
+    }
+  }
+  return REMOTE_API_BASE_URL
+}
+
+export const API_BASE_URL = resolveApiBaseUrl()
 
 export const ACCESS_TOKEN_KEY = 'hosonta_access_token'
 export const REFRESH_TOKEN_KEY = 'hosonta_refresh_token'
@@ -56,7 +68,7 @@ export async function apiRequest(endpoint, options = {}) {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,
     headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

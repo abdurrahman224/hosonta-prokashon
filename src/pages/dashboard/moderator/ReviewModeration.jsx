@@ -18,8 +18,9 @@ import { PERMISSIONS } from '../../../utils/roles';
 
 const TABS = [
   ['pending', 'Pending'],
-  ['approved', 'Approved'],
   ['reported', 'Reported'],
+  ['approved', 'Approved'],
+  ['closed', 'Closed'],
   ['all', 'All'],
 ];
 

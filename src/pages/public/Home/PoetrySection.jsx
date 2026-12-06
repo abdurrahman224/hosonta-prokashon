@@ -1,23 +1,37 @@
+import { useEffect, useState } from 'react';
 import BookSection from './BookSection';
-import books from '../../../data/books';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
+import { getBookCategories } from '../../../utils/bookHelpers';
 
 function PoetrySection() {
-  return (
-    <BookSection
-      title="কবিতা"
-      to="/books"
-      select={() =>
-        books.filter(book => {
-          const category = String(book.category ?? '').toLowerCase();
-          return (
-            category.includes('কবিতা') ||
-            category.includes('কাব্য') ||
-            category.includes('poetry')
-          );
-        })
-      }
-    />
-  );
+  const [items, setItems] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 48, sort: 'newest' })
+      .then(res => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const matched = rows.filter(book =>
+          getBookCategories(book).some(cat => {
+            const lower = cat.toLowerCase();
+            return (
+              lower.includes('কবিতা') ||
+              lower.includes('কাব্য') ||
+              lower.includes('poetry')
+            );
+          }),
+        );
+        setItems(matched);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return <BookSection title="কবিতা" to="/books" items={items} />;
 }
 
 export default PoetrySection;

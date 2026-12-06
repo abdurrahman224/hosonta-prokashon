@@ -10,6 +10,7 @@ import {
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 // TODO: নিচের লিংকগুলো আপনার আসল লিংক দিয়ে বদলে নিন
 const LINKS = {
@@ -21,11 +22,12 @@ const LINKS = {
   email: 'mailto:hasanta.pro@gmail.com',
 };
 
-const initialForm = { name: '', email: '', subject: '', message: '' };
+const initialForm = { name: '', email: '', subject: '', message: '', website: '' };
 
 function Contact() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = event => {
     const { name, value } = event.target;
@@ -43,19 +45,35 @@ function Contact() {
     }
     if (!form.subject.trim()) nextErrors.subject = 'বিষয় লিখুন।';
     if (!form.message.trim()) nextErrors.message = 'আপনার বার্তা লিখুন।';
+    if (form.website.trim()) {
+      try {
+        new URL(form.website.trim());
+      } catch {
+        nextErrors.website = 'সঠিক ওয়েবসাইট URL দিন (যেমন: https://example.com)।';
+      }
+    }
     return nextErrors;
   };
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault();
     const nextErrors = validate();
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
     }
-    toast.success('আপনার বার্তা সফলভাবে পাঠানো হয়েছে।');
-    setForm(initialForm);
-    setErrors({});
+
+    setIsSubmitting(true);
+    try {
+      await storefrontApi.submitContact(form);
+      toast.success('আপনার বার্তা সফলভাবে পাঠানো হয়েছে।');
+      setForm(initialForm);
+      setErrors({});
+    } catch (err) {
+      toast.error(err?.message || 'বার্তা পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -105,14 +123,25 @@ function Contact() {
                 placeholder="example@email.com"
               />
             </div>
-            <FormField
-              label="বিষয়"
-              name="subject"
-              value={form.subject}
-              error={errors.subject}
-              onChange={handleChange}
-              placeholder="কী বিষয়ে লিখছেন?"
-            />
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <FormField
+                label="বিষয়"
+                name="subject"
+                value={form.subject}
+                error={errors.subject}
+                onChange={handleChange}
+                placeholder="কী বিষয়ে লিখছেন?"
+              />
+              <FormField
+                label="ওয়েবসাইট (ঐচ্ছিক)"
+                name="website"
+                type="url"
+                value={form.website}
+                error={errors.website}
+                onChange={handleChange}
+                placeholder="https://example.com"
+              />
+            </div>
             <FormField
               label="বার্তা"
               name="message"
@@ -124,9 +153,11 @@ function Contact() {
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-md bg-dark px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-dark-gray focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 rounded-md bg-dark px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-dark-gray focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <FiSend className="text-base" /> বার্তা পাঠান
+              <FiSend className="text-base" />{' '}
+              {isSubmitting ? 'পাঠানো হচ্ছে...' : 'বার্তা পাঠান'}
             </button>
           </form>
         </section>

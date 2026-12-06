@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiAlertCircle,
   FiBook,
   FiEdit2,
   FiEye,
+  FiRefreshCw,
   FiRotateCcw,
   FiSearch,
   FiTrash2,
@@ -11,67 +12,131 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import Pagination from '../../../components/common/Pagination';
+import Skeleton from '../../../components/common/Skeleton';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import StarRating from '../../../components/reviews/StarRating';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
-import books from '../../../data/books';
+import { userApi } from '../../../features/dashboard/user/userApi';
 import { getBookPath } from '../../../utils/bookSlug';
 
 const statusTabs = [
-  { value: '', label: 'All' },
+  { value: 'all', label: 'All' },
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Published' },
   { value: 'rejected', label: 'Rejected' },
-  { value: 'hidden', label: 'Hidden' },
 ];
 
 function MyReviews() {
-  const { currentUser, can } = useAuth();
-  const { reviews, deleteReview } = useData();
+  const { can } = useAuth();
+  const [reviews, setReviews] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(1);
+  const [tabCounts, setTabCounts] = useState({});
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ rating: 5, title: '', comment: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
 
-  const ownReviews = useMemo(
-    () =>
-      reviews
-        .filter(review => review.userId === currentUser.id)
-        .map(review => ({
-          ...review,
-          book: books.find(item => String(item.id) === String(review.bookId)),
-        })),
-    [currentUser.id, reviews],
-  );
+  const loadReviews = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const response = await userApi.getMyReviews({
+        page,
+        limit: 20,
+        tab: status,
+      });
+      const list = response.data || [];
+      setReviews(list);
+      setMeta(response.meta || null);
+      const serverCounts =
+        response.meta?.tabCounts || response.meta?.counts || null;
+      if (serverCounts && typeof serverCounts === 'object') {
+        setTabCounts(prev => ({ ...prev, ...serverCounts }));
+      } else if (response.meta?.total !== undefined) {
+        setTabCounts(prev => ({ ...prev, [status]: response.meta.total }));
+      }
+    } catch (err) {
+      setLoadError(err?.message || 'রিভিউ তালিকা লোড করা যায়নি।');
+    } finally {
+      setLoading(false);
+    }
+  }, [page, status]);
 
-  const counts = useMemo(() => {
-    const result = { '': ownReviews.length };
-    ownReviews.forEach(review => {
-      result[review.status] = (result[review.status] ?? 0) + 1;
-    });
-    return result;
-  }, [ownReviews]);
+  useEffect(() => {
+    loadReviews();
+  }, [loadReviews]);
 
   const myReviews = useMemo(() => {
     const search = query.trim().toLowerCase();
-    return ownReviews.filter(
-      review =>
-        (!status || review.status === status) &&
-        (!search ||
-          `${review.book?.title ?? ''} ${review.title ?? ''} ${review.comment}`
-            .toLowerCase()
-            .includes(search)),
+    if (!search) return reviews;
+    return reviews.filter(review =>
+      `${review.book?.title ?? review.bookTitle ?? ''} ${review.title ?? ''} ${review.comment ?? ''}`
+        .toLowerCase()
+        .includes(search),
     );
-  }, [ownReviews, query, status]);
+  }, [query, reviews]);
 
-  const confirmDelete = () => {
-    const result = deleteReview(deleteTarget.id, currentUser);
-    toast[result.success ? 'success' : 'error'](
-      result.success ? 'Review deleted.' : result.message,
-    );
-    setDeleteTarget(null);
+  const openEditModal = review => {
+    setEditTarget(review);
+    setEditForm({
+      rating: Number(review.rating || 5),
+      title: review.title || '',
+      comment: review.comment || '',
+    });
   };
+
+  const handleEditSubmit = async event => {
+    event.preventDefault();
+    if (!editTarget) return;
+    if (!editForm.rating) {
+      toast.error('রেটিং নির্বাচন করুন।');
+      return;
+    }
+    if (editForm.comment.trim().length < 20) {
+      toast.error('মন্তব্যে অন্তত ২০টি অক্ষর লিখুন।');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await userApi.updateReview(editTarget.id, {
+        rating: editForm.rating,
+        title: editForm.title,
+        comment: editForm.comment,
+      });
+      toast.success('রিভিউ আপডেট করা হয়েছে।');
+      setEditTarget(null);
+      await loadReviews();
+    } catch (err) {
+      toast.error(err?.message || 'রিভিউ আপডেট করা যায়নি।');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await userApi.deleteReview(deleteTarget.id);
+      toast.success('রিভিউ মুছে ফেলা হয়েছে।');
+      setDeleteTarget(null);
+      await loadReviews();
+    } catch (err) {
+      toast.error(err?.message || 'রিভিউ মুছে ফেলা যায়নি।');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const totalPages = Math.max(1, Number(meta?.totalPages ?? 1));
 
   return (
     <>
@@ -119,13 +184,17 @@ function MyReviews() {
         >
           {statusTabs.map(tab => {
             const active = status === tab.value;
+            const countValue = tabCounts[tab.value];
             return (
               <button
-                key={tab.value || 'all'}
+                key={tab.value}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setStatus(tab.value)}
+                onClick={() => {
+                  setStatus(tab.value);
+                  setPage(1);
+                }}
                 className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'border-dark bg-dark text-white'
@@ -133,132 +202,273 @@ function MyReviews() {
                 }`}
               >
                 <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-1.5 text-[10px] ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {counts[tab.value] ?? 0}
-                </span>
+                {countValue !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 text-[10px] ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {countValue}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       </div>
 
-      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white empty:hidden sm:space-y-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent">
-        {myReviews.map(review => (
-          <article
-            key={review.id}
-            className="px-3.5 py-3 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white sm:p-4"
+      {loading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} className="h-28 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-xl border border-dashed border-rose-200 bg-white px-4 py-10 text-center">
+          <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadReviews}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-dark transition hover:bg-primary-hover"
           >
-            <div className="flex items-center gap-2 sm:items-start sm:gap-3">
-              <span
-                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm text-dark-muted sm:flex"
-                aria-hidden="true"
-              >
-                <FiBook />
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <h2 className="truncate font-heading text-xs font-semibold text-dark sm:text-sm">
-                  {review.book?.title ?? 'Book'}
-                </h2>
-                <div className="mt-0.5 hidden sm:block">
-                  <StarRating value={review.rating} />
-                </div>
-              </div>
-
-              <span className="shrink-0 whitespace-nowrap">
-                <StatusBadge status={review.status} />
-              </span>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {review.status === 'rejected' && (
-                  <IconLink
-                    to={`${getBookPath(review.bookId, books)}#reviews`}
-                    label="Edit and resubmit"
-                    tone="primary"
-                  >
-                    <FiRotateCcw />
-                  </IconLink>
-                )}
-                <IconLink
-                  to={`${getBookPath(review.bookId, books)}#reviews`}
-                  label="View review"
-                  className="hidden sm:flex"
+            <FiRefreshCw size={14} /> আবার চেষ্টা করুন
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white empty:hidden sm:space-y-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent">
+            {myReviews.map(review => {
+              const bookHref = `${getBookPath(review.book || review.bookId)}#reviews`;
+              return (
+                <article
+                  key={review.id}
+                  className="px-3.5 py-3 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white sm:p-4"
                 >
-                  <FiEye />
-                </IconLink>
-                <IconLink
-                  to={`${getBookPath(review.bookId, books)}#reviews`}
-                  label="Edit review"
-                >
-                  <FiEdit2 />
-                </IconLink>
-                {can('review:delete-own') && (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(review)}
-                    aria-label="Delete review"
-                    title="Delete"
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50 sm:h-8 sm:w-8"
-                  >
-                    <FiTrash2 />
-                  </button>
-                )}
-              </div>
-            </div>
+                  <div className="flex items-center gap-2 sm:items-start sm:gap-3">
+                    <span
+                      className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm text-dark-muted sm:flex"
+                      aria-hidden="true"
+                    >
+                      <FiBook />
+                    </span>
 
-            <div className="mt-1 flex items-center gap-2 sm:hidden">
-              <span
-                className="shrink-0 origin-left scale-[0.8]"
-                style={{ marginRight: '-0.9rem' }}
-              >
-                <StarRating value={review.rating} />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate font-heading text-xs font-semibold text-dark sm:text-sm">
+                        {review.book?.title ?? review.bookTitle ?? 'Book'}
+                      </h2>
+                      <div className="mt-0.5 hidden sm:block">
+                        <StarRating value={review.rating} />
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 whitespace-nowrap">
+                      <StatusBadge status={review.status} />
+                    </span>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {review.status === 'rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(review)}
+                          aria-label="Edit and resubmit"
+                          title="Edit and resubmit"
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-primary/40 bg-primary/15 text-xs text-dark transition hover:bg-primary/25 sm:h-8 sm:w-8"
+                        >
+                          <FiRotateCcw />
+                        </button>
+                      )}
+                      {review.bookId && (
+                        <IconLink
+                          to={bookHref}
+                          label="View review"
+                          className="hidden sm:flex"
+                        >
+                          <FiEye />
+                        </IconLink>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(review)}
+                        aria-label="Edit review"
+                        title="Edit"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50 sm:h-8 sm:w-8"
+                      >
+                        <FiEdit2 />
+                      </button>
+                      {can('review:delete-own') && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(review)}
+                          aria-label="Delete review"
+                          title="Delete"
+                          className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50 sm:h-8 sm:w-8"
+                        >
+                          <FiTrash2 />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-1 flex items-center gap-2 sm:hidden">
+                    <span
+                      className="shrink-0 origin-left scale-[0.8]"
+                      style={{ marginRight: '-0.9rem' }}
+                    >
+                      <StarRating value={review.rating} />
+                    </span>
+                    {review.title && (
+                      <h3 className="min-w-0 flex-1 truncate pl-1 text-xs font-semibold text-dark">
+                        {review.title}
+                      </h3>
+                    )}
+                  </div>
+
+                  {review.title && (
+                    <h3 className="mt-2.5 hidden text-xs font-semibold text-dark sm:block">
+                      {review.title}
+                    </h3>
+                  )}
+
+                  <p className="mt-0.5 truncate text-xs text-dark-muted sm:mt-1 sm:whitespace-normal sm:leading-relaxed">
+                    {review.comment}
+                  </p>
+
+                  {review.moderatorNote && review.status === 'rejected' && (
+                    <p className="mt-2 flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
+                      <FiAlertCircle className="shrink-0 text-xs" aria-hidden="true" />
+                      <span className="truncate sm:whitespace-normal">
+                        {review.moderatorNote}
+                      </span>
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {myReviews.length === 0 && (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
+              <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
+                <FiSearch aria-hidden="true" />
               </span>
-              {review.title && (
-                <h3 className="min-w-0 flex-1 truncate pl-1 text-xs font-semibold text-dark">
-                  {review.title}
-                </h3>
-              )}
-            </div>
-
-            {review.title && (
-              <h3 className="mt-2.5 hidden text-xs font-semibold text-dark sm:block">
-                {review.title}
-              </h3>
-            )}
-
-            <p className="mt-0.5 truncate text-xs text-dark-muted sm:mt-1 sm:whitespace-normal sm:leading-relaxed">
-              {review.comment}
-            </p>
-
-            {review.moderatorNote && review.status === 'rejected' && (
-              <p className="mt-2 flex items-center gap-1.5 rounded-md bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
-                <FiAlertCircle className="shrink-0 text-xs" aria-hidden="true" />
-                <span className="truncate sm:whitespace-normal">
-                  {review.moderatorNote}
-                </span>
+              <p className="mt-2.5 text-sm font-semibold text-dark">
+                {reviews.length ? 'No matching reviews' : 'No reviews yet'}
               </p>
-            )}
-          </article>
-        ))}
-      </div>
+              <p className="mt-0.5 text-xs text-dark-muted">
+                {reviews.length
+                  ? 'Try another search or status.'
+                  : 'Visit any book page to write your first review.'}
+              </p>
+            </div>
+          )}
 
-      {myReviews.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
-          <span className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
-            <FiSearch aria-hidden="true" />
-          </span>
-          <p className="mt-2.5 text-sm font-semibold text-dark">
-            {ownReviews.length ? 'No matching reviews' : 'No reviews yet'}
-          </p>
-          <p className="mt-0.5 text-xs text-dark-muted">
-            {ownReviews.length
-              ? 'Try another search or status.'
-              : 'Visit any book page to write your first review.'}
-          </p>
+          {totalPages > 1 && (
+            <div className="mt-4">
+              <Pagination
+                variant="minimal"
+                ariaLabel="My reviews pagination"
+                currentPage={page}
+                totalPages={totalPages}
+                onPageChange={nextPage => {
+                  setPage(nextPage);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-dark/55 px-4 py-6"
+          role="dialog"
+          aria-modal="true"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget && !savingEdit) {
+              setEditTarget(null);
+            }
+          }}
+        >
+          <form
+            onSubmit={handleEditSubmit}
+            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="font-heading text-base font-bold text-dark">
+                রিভিউ সম্পাদনা করুন
+              </h2>
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditTarget(null)}
+                className="rounded-full p-1 text-dark-muted hover:bg-slate-100"
+                aria-label="বন্ধ করুন"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <p className="mb-1 text-xs font-semibold text-dark">রেটিং</p>
+                <StarRating
+                  value={editForm.rating}
+                  onChange={value => setEditForm(prev => ({ ...prev, rating: value }))}
+                  interactive
+                  size="text-xl"
+                />
+              </div>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-dark">
+                  শিরোনাম (ঐচ্ছিক)
+                </span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={editForm.title}
+                  onChange={e =>
+                    setEditForm(prev => ({ ...prev, title: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-dark outline-none focus:border-primary sm:text-sm"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-dark">
+                  মন্তব্য (কমপক্ষে ২০ অক্ষর)
+                </span>
+                <textarea
+                  rows={4}
+                  maxLength={1000}
+                  value={editForm.comment}
+                  onChange={e =>
+                    setEditForm(prev => ({ ...prev, comment: e.target.value }))
+                  }
+                  className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-xs text-dark outline-none focus:border-primary sm:text-sm"
+                />
+              </label>
+            </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingEdit}
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-dark hover:bg-slate-50"
+              >
+                বাতিল
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
+              >
+                {savingEdit ? 'আপডেট হচ্ছে...' : 'আপডেট করুন'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -266,10 +476,10 @@ function MyReviews() {
         isOpen={Boolean(deleteTarget)}
         title="Delete review?"
         message="This action cannot be undone."
-        confirmLabel="Delete"
+        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
         isDanger
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => !deleting && setDeleteTarget(null)}
       />
     </>
   );
@@ -278,20 +488,15 @@ function MyReviews() {
 function IconLink({
   to,
   label,
-  tone = 'default',
   className = 'flex',
   children,
 }) {
-  const toneClass =
-    tone === 'primary'
-      ? 'border-primary/40 bg-primary/15 text-dark hover:bg-primary/25'
-      : 'border-slate-200 bg-white text-dark hover:bg-slate-50';
   return (
     <Link
       to={to}
       aria-label={label}
       title={label}
-      className={`${className} h-7 w-7 items-center justify-center rounded-md border text-xs transition sm:h-8 sm:w-8 ${toneClass}`}
+      className={`${className} h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50 sm:h-8 sm:w-8`}
     >
       {children}
     </Link>

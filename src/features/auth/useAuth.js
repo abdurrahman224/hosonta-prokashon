@@ -15,6 +15,7 @@ import {
   selectCurrentUser,
   selectIsAuthenticated,
   selectUsers,
+  sessionUserSynced,
   usersUpdated,
   verifyEmailThunk,
 } from './authSlice'
@@ -195,6 +196,13 @@ export function useAuth() {
     [currentUser, dispatch, users],
   )
 
+  const syncCurrentUser = useCallback(
+    (user) => {
+      if (user) dispatch(sessionUserSynced(user))
+    },
+    [dispatch],
+  )
+
   const hasRole = useCallback(
     (...roles) => Boolean(currentUser && roles.includes(currentUser.role)),
     [currentUser],
@@ -219,6 +227,7 @@ export function useAuth() {
       resetPassword,
       resetError,
       updateProfile,
+      syncCurrentUser,
       changePassword,
       users,
       updateUserRole,
@@ -244,6 +253,7 @@ export function useAuth() {
       register,
       resetError,
       resetPassword,
+      syncCurrentUser,
       updateProfile,
       updateUserRole,
       updateUserStatus,

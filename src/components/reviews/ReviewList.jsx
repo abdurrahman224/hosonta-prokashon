@@ -1,24 +1,29 @@
 import { useMemo, useState } from 'react';
-import { FiSearch } from 'react-icons/fi';
 import ReviewCard from './ReviewCard';
 import { useAuth } from '../../features/auth/useAuth';
 import useData from '../../features/data/useData';
 import Skeleton from '../common/Skeleton';
 
-function ReviewList({ bookId, initialRating = 0, onEdit }) {
-  const { reviews } = useData();
+function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: externalReviews = null }) {
+  const { reviews: storeReviews } = useData();
+  const hasExternalReviews = Array.isArray(externalReviews);
+  const reviews = hasExternalReviews ? externalReviews : storeReviews;
   const { currentUser } = useAuth();
-  const [query, setQuery] = useState('');
-  const [rating, setRating] = useState(initialRating);
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [sort, setSort] = useState('new');
+  const [query] = useState('');
+  const [rating] = useState(initialRating);
+  const [verifiedOnly] = useState(false);
+  const [sort] = useState('new');
   const [visibleCount, setVisibleCount] = useState(5);
 
   const filteredReviews = useMemo(() => {
     const result = reviews.filter(review => {
       const visible =
-        review.status === 'approved' || review.userId === currentUser?.id;
-      const matchesBook = String(review.bookId) === String(bookId);
+        review.status === 'approved' ||
+        review.userId === currentUser?.id ||
+        hasExternalReviews;
+      const matchesBook =
+        hasExternalReviews ||
+        String(review.bookId) === String(bookId);
       const matchesQuery =
         !query ||
         `${review.title} ${review.comment}`
@@ -40,7 +45,7 @@ function ReviewList({ bookId, initialRating = 0, onEdit }) {
       if (sort === 'low') return first.rating - second.rating;
       return new Date(second.createdAt) - new Date(first.createdAt);
     });
-  }, [bookId, currentUser?.id, query, rating, reviews, sort, verifiedOnly]);
+  }, [bookId, currentUser?.id, hasExternalReviews, query, rating, reviews, sort, verifiedOnly]);
 
   return (
     <div>
@@ -70,7 +75,12 @@ function ReviewList({ bookId, initialRating = 0, onEdit }) {
           filteredReviews
             .slice(0, visibleCount)
             .map(review => (
-              <ReviewCard key={review.id} review={review} onEdit={onEdit} />
+              <ReviewCard
+                key={review.id}
+                review={review}
+                onEdit={onEdit}
+                onDeleted={onDeleted}
+              />
             ))
         )}
       </div>

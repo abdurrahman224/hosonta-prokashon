@@ -14,9 +14,8 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth';
 import GlobalSearch from './GlobalSearch';
 import { useCart } from '../../features/cart/useCart';
+import { storefrontApi } from '../../features/storefront/storefrontApi';
 import { useFormat } from '../../hooks/useFormat';
-import { useData } from '../../features/data/useData';
-import useSearch from '../../hooks/useSearch';
 import { getBookPath } from '../../utils/bookSlug';
 import { getBookPricing } from '../../utils/bookHelpers';
 
@@ -44,18 +43,32 @@ function Navbar() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [mobileQuery, setMobileQuery] = useState('');
+  const [mobileBookResults, setMobileBookResults] = useState([]);
   const [isMobileSuggestionsOpen, setIsMobileSuggestionsOpen] = useState(false);
   const { currentUser, isAuthenticated, logout } = useAuth();
   const { items, cartCount, cartTotal, updateQuantity, removeFromCart } =
     useCart();
-  const { books } = useData();
   const navigate = useNavigate();
   const { formatCurrency } = useFormat();
-  const { results: mobileBookResults } = useSearch(
-    books.filter(book => book.status === 'published'),
-    ['title', 'author', 'category', 'publisher', 'subject', 'description'],
-    mobileQuery,
-  );
+
+  useEffect(() => {
+    const trimmed = mobileQuery.trim();
+    if (!trimmed) return undefined;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      storefrontApi
+        .getStoreBooks({ search: trimmed, page: 1, limit: 6 })
+        .then(res => {
+          if (!active) return;
+          setMobileBookResults(Array.isArray(res?.data) ? res.data : []);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [mobileQuery]);
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 12);
@@ -262,7 +275,9 @@ function Navbar() {
             type="search"
             value={mobileQuery}
             onChange={e => {
-              setMobileQuery(e.target.value);
+              const val = e.target.value;
+              setMobileQuery(val);
+              if (!val.trim()) setMobileBookResults([]);
               setIsMobileSuggestionsOpen(true);
             }}
             onFocus={() => setIsMobileSuggestionsOpen(true)}

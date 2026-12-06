@@ -10,22 +10,19 @@ import {
   FiX,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import BookRow from '../../components/books/BookRow';
-import books from '../../data/books';
-import authors from '../../data/authors';
-import { findBookBySlugOrId, getBookPath } from '../../utils/bookSlug';
+import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { getAuthorPath } from '../../utils/authorSlug';
 import {
-  bookHasCategory,
   getBookCategories,
   getBookPricing,
 } from '../../utils/bookHelpers';
 import BookPdfModal from '../../components/books/BookPdfModal';
 import { useCart } from '../../features/cart/useCart';
 import { useWishlist } from '../../features/wishlist/useWishlist';
-import { useData } from '../../features/data/useData';
 import { useAuth } from '../../features/auth/useAuth';
+import { storefrontApi } from '../../features/storefront/storefrontApi';
 import RatingSummary from '../../components/reviews/RatingSummary';
 import ReviewForm from '../../components/reviews/ReviewForm';
 import ReviewList, {
@@ -33,19 +30,6 @@ import ReviewList, {
 } from '../../components/reviews/ReviewList';
 import StarRating from '../../components/reviews/StarRating';
 import useFormat from '../../hooks/useFormat';
-
-const bookMetadata = {
-  1: { isbn: '978-984-9851-01-1', pages: '১২৮' },
-  2: { isbn: '978-984-9851-02-8', pages: '২৪০' },
-  3: { isbn: '978-984-9851-03-5', pages: '১৬০' },
-  4: { isbn: '978-984-9851-04-2', pages: '১৯২' },
-  5: { isbn: '978-984-9851-05-9', pages: '২২৪' },
-  6: { isbn: '978-984-9851-06-6', pages: '২৮৮' },
-  7: { isbn: '978-984-9851-07-3', pages: '১৪৪' },
-  8: { isbn: '978-984-9851-08-0', pages: '১১২' },
-  9: { isbn: '978-984-9851-09-7', pages: '৩২০' },
-  12: { isbn: '978-984-9851-12-7', pages: '১৭৬' },
-};
 
 const TYPING_PROMPT = 'বইটি একটু পড়ুন';
 
@@ -90,47 +74,109 @@ function TypingReadPrompt({ onClick }) {
 function BookDetails() {
   const { slug } = useParams();
   const location = useLocation();
-  const navigate = useNavigate();
   const [quantity, setQuantity] = useState(1);
-  const [isReviewLoading, setIsReviewLoading] = useState(true);
+  const [apiState, setApiState] = useState({
+    loadedSlug: '',
+    book: null,
+    reviews: [],
+    summary: null,
+  });
   const [editingReview, setEditingReview] = useState(null);
   const [selectedRating, setSelectedRating] = useState(0);
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
   const [isPdfOpen, setIsPdfOpen] = useState(
     () => new URLSearchParams(location.search).get('read') === '1',
   );
-  const { books: stockedBooks, reviews, getBookRatingStats } = useData();
   const { currentUser, can } = useAuth();
   const { addToCart } = useCart();
   const { formatCurrency, formatNumber } = useFormat();
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const catalogBooks = stockedBooks.length ? stockedBooks : books;
-  const publishedBooks = catalogBooks.filter(item => item.status === 'published');
-  const book = findBookBySlugOrId(slug, publishedBooks);
-  const canonicalPath = book ? getBookPath(book, catalogBooks) : '';
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsReviewLoading(false), 240);
-    return () => window.clearTimeout(timer);
+    if (!slug) return undefined;
+    let active = true;
+
+    storefrontApi
+      .getStoreBookBySlug(slug)
+      .then(async res => {
+        if (!active) return;
+        const fetchedBook = res?.data || null;
+        if (!fetchedBook) {
+          setApiState({
+            loadedSlug: slug,
+            book: null,
+            reviews: [],
+            summary: null,
+          });
+          return;
+        }
+
+        const [reviewsRes, summaryRes] = await Promise.all([
+          storefrontApi.getBookReviews(fetchedBook.id, { page: 1, limit: 20 }).catch(() => null),
+          storefrontApi.getBookReviewsSummary(fetchedBook.id).catch(() => null),
+        ]);
+
+        if (!active) return;
+        const summaryData = summaryRes?.data || null;
+        setApiState({
+          loadedSlug: slug,
+          book: fetchedBook,
+          reviews: Array.isArray(reviewsRes?.data) ? reviewsRes.data : [],
+          summary: summaryData
+            ? {
+                average: Number(summaryData.average ?? 0),
+                total: Number(summaryData.count ?? fetchedBook.rating?.reviewCount ?? 0),
+                distribution: summaryData.distribution || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+              }
+            : null,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setApiState({
+          loadedSlug: slug,
+          book: null,
+          reviews: [],
+          summary: null,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
-  useEffect(() => {
-    if (
-      book &&
-      slug &&
-      String(book.id) === slug &&
-      canonicalPath !== `/books/${slug}`
-    ) {
-      navigate(`${canonicalPath}${location.hash || ''}`, { replace: true });
-    }
-  }, [book, slug, canonicalPath, location.hash, navigate]);
+  const isLoading = Boolean(slug) && apiState.loadedSlug !== slug;
+  const isReviewLoading = Boolean(slug) && apiState.loadedSlug !== slug;
+  const book = apiState.loadedSlug === slug ? apiState.book : null;
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5 py-20">
+        <LoadingSpinner label="বইয়ের তথ্য লোড হচ্ছে..." />
+      </main>
+    );
+  }
 
   if (!book) {
     return <BookNotFound />;
   }
 
-  const ratingStats = getBookRatingStats(book.id);
-  const ownReview = reviews.find(
+  const ratingStats =
+    apiState.loadedSlug === slug && apiState.summary
+      ? apiState.summary
+      : {
+          average: Number(book.rating?.averageRating ?? 0),
+          total: Number(book.rating?.reviewCount ?? 0),
+          distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+        };
+
+  const activeApiReviews =
+    apiState.loadedSlug === slug && Array.isArray(apiState.reviews)
+      ? apiState.reviews
+      : [];
+
+  const ownReview = activeApiReviews.find(
     review =>
       String(review.bookId) === String(book.id) &&
       review.userId === currentUser?.id,
@@ -141,32 +187,38 @@ function BookDetails() {
     String(book.authorId) !== String(currentUser.id),
   );
 
-  const metadata = bookMetadata[book.id] ?? {
-    isbn: '978-984-9851-00-4',
-    pages: '১৬০',
-  };
-  const stockedBook =
-    stockedBooks.find(item => String(item.id) === String(book.id)) ?? book;
+  const stockedBook = book;
   const outOfStock = Number(stockedBook.stock ?? 0) <= 0;
-  const authorBooks = books
-    .filter(
-      item =>
-        item.authorId === book.authorId &&
-        item.id !== book.id &&
-        item.status === 'published',
-    )
-    .slice(0, 6);
+  const authorBooks = [];
   const bookCategories = getBookCategories(stockedBook);
   const { originalPrice, sellingPrice, discountPercent, hasDiscount } =
     getBookPricing(stockedBook);
-  const relatedBooks = books
-    .filter(
-      item =>
-        item.id !== book.id &&
-        item.status === 'published' &&
-        bookCategories.some(cat => bookHasCategory(item, cat)),
-    )
-    .slice(0, 6);
+  const relatedBooks = Array.isArray(stockedBook.relatedBooks)
+    ? stockedBook.relatedBooks
+    : [];
+
+  const refreshBookReviews = async targetBook => {
+    if (!targetBook?.id) return;
+    const [reviewsRes, summaryRes] = await Promise.all([
+      storefrontApi.getBookReviews(targetBook.id, { page: 1, limit: 20 }).catch(() => null),
+      storefrontApi.getBookReviewsSummary(targetBook.id).catch(() => null),
+    ]);
+    const summaryData = summaryRes?.data || null;
+    setApiState(prev => {
+      if (prev.loadedSlug !== slug) return prev;
+      return {
+        ...prev,
+        reviews: reviewsRes && Array.isArray(reviewsRes.data) ? reviewsRes.data : prev.reviews,
+        summary: summaryData
+          ? {
+              average: Number(summaryData.average ?? 0),
+              total: Number(summaryData.count ?? targetBook.rating?.reviewCount ?? 0),
+              distribution: summaryData.distribution || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+            }
+          : prev.summary,
+      };
+    });
+  };
 
   const handleCart = () => {
     const result = addToCart(stockedBook, quantity);
@@ -174,8 +226,8 @@ function BookDetails() {
     else toast.error(result.message);
   };
 
-  const handleWishlist = () => {
-    const result = toggleWishlist(book.id);
+  const handleWishlist = async () => {
+    const result = await toggleWishlist(book.id, book);
     if (!result.success) toast.error(result.message);
     else
       toast.success(
@@ -203,6 +255,10 @@ function BookDetails() {
       toast.error('লিংক কপি করা যায়নি।');
     }
   };
+
+  const categoryLink = stockedBook.categoryObj?.slug
+    ? `/categories/${encodeURIComponent(stockedBook.categoryObj.slug)}`
+    : null;
 
   return (
     <div className="bg-cream">
@@ -260,17 +316,17 @@ function BookDetails() {
             <p className="mt-1 text-xs text-dark-muted sm:text-sm">
               লেখক:{' '}
               <Link
-                to={getAuthorPath({ id: book.authorId, name: book.author?.bn || book.author }, authors)}
+                to={getAuthorPath({ id: book.authorId, name: book.authorName || book.author })}
                 className="font-semibold text-dark transition hover:text-primary-hover"
               >
-                {book.author?.bn || book.author}
+                {book.authorName || book.author}
               </Link>
             </p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {bookCategories.map(cat => (
+              {bookCategories.map((cat, idx) => (
                 <Link
                   key={cat}
-                  to={`/categories/${encodeURIComponent(cat)}`}
+                  to={idx === 0 && categoryLink ? categoryLink : `/categories/${encodeURIComponent(cat)}`}
                   className="w-fit rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-semibold text-dark transition hover:border-primary hover:bg-primary"
                 >
                   {cat}
@@ -297,11 +353,10 @@ function BookDetails() {
             </div>
 
             <dl className="mt-3 grid max-w-md grid-cols-2 gap-4 border-y border-dark/10 py-2.5">
-              <BookMeta label="প্রকাশের বছর" value={book.publishedYear} />
-              {/* <BookMeta label="ISBN" value={metadata.isbn} /> */}
+              <BookMeta label="প্রকাশের বছর" value={book.publishedYear || '—'} />
               <BookMeta
                 label="পৃষ্ঠা সংখ্যা"
-                value={`${metadata.pages} পৃষ্ঠা`}
+                value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : '—'}
               />
             </dl>
 
@@ -428,31 +483,29 @@ function BookDetails() {
                   key={selectedRating}
                   bookId={book.id}
                   initialRating={selectedRating}
+                  reviews={activeApiReviews}
                   onEdit={review => {
                     setEditingReview(review);
                     setIsReviewFormOpen(true);
                   }}
+                  onDeleted={() => refreshBookReviews(book)}
                 />
               )}
             </div>
           </div>
         </section>
 
-        <section className="border-t border-dark/10 pt-5">
-          <div className="flex items-center gap-3">
-            <FiBookOpen className="text-xl text-primary-hover" />
-            <h2 className="font-heading text-base font-semibold text-slate-950 md:text-xl">
-              একই লেখকের আরও বই
-            </h2>
-          </div>
-          {authorBooks.length > 0 ? (
+        {authorBooks.length > 0 && (
+          <section className="border-t border-dark/10 pt-5">
+            <div className="flex items-center gap-3">
+              <FiBookOpen className="text-xl text-primary-hover" />
+              <h2 className="font-heading text-base font-semibold text-slate-950 md:text-xl">
+                একই লেখকের আরও বই
+              </h2>
+            </div>
             <BookRow items={authorBooks} />
-          ) : (
-            <p className="mt-2 text-dark-muted">
-              এই লেখকের অন্য কোনো বই এখনো নেই।
-            </p>
-          )}
-        </section>
+          </section>
+        )}
 
         {relatedBooks.length > 0 && (
           <section className="mt-4 border-t border-dark/10 pt-4">
@@ -507,6 +560,7 @@ function BookDetails() {
               onSubmitted={() => {
                 setEditingReview(null);
                 setIsReviewFormOpen(false);
+                refreshBookReviews(book);
               }}
             />
           </div>
@@ -521,8 +575,6 @@ function BookDetails() {
     </div>
   );
 }
-
-
 
 function BookMeta({ label, value }) {
   return (

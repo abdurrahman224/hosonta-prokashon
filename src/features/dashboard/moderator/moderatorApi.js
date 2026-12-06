@@ -54,7 +54,100 @@ export function normalizeModerationReview(raw) {
   }
 }
 
+export function normalizeApiManuscript(raw) {
+  if (!raw || typeof raw !== 'object') return null
+
+  const authorObj =
+    raw.author && typeof raw.author === 'object' ? raw.author : null
+  const authorName =
+    raw.authorName ||
+    authorObj?.name ||
+    authorObj?.user?.name ||
+    raw.submittedBy?.name ||
+    (typeof raw.author === 'string' ? raw.author : '') ||
+    'Unknown Author'
+  const authorEmail =
+    raw.authorEmail ||
+    authorObj?.email ||
+    authorObj?.user?.email ||
+    raw.submittedBy?.email ||
+    ''
+  const authorAvatar =
+    authorObj?.avatarUrl ||
+    authorObj?.avatar ||
+    authorObj?.user?.avatarUrl ||
+    raw.authorAvatar ||
+    ''
+  const categoryName =
+    raw.category?.nameBn ||
+    raw.category?.nameEn ||
+    raw.categoryName ||
+    (typeof raw.category === 'string' ? raw.category : '') ||
+    raw.type ||
+    raw.genre ||
+    'General'
+  const fileUrl =
+    raw.fileUrl ||
+    raw.manuscriptUrl ||
+    raw.documentUrl ||
+    raw.pdfUrl ||
+    raw.fileDataUrl ||
+    ''
+  const fileName =
+    raw.fileName ||
+    raw.originalFileName ||
+    (fileUrl ? String(fileUrl).split('/').pop()?.split('?')[0] || 'Manuscript' : '')
+  const fileType =
+    raw.fileType ||
+    raw.mimeType ||
+    (String(fileName || fileUrl).toLowerCase().endsWith('.pdf')
+      ? 'application/pdf'
+      : '')
+  const textContent =
+    raw.content ||
+    raw.text ||
+    raw.body ||
+    raw.sampleExcerpt ||
+    raw.excerpt ||
+    ''
+  const submitMode =
+    raw.submitMode || (fileUrl || fileName ? 'file' : 'text')
+
+  return {
+    ...raw,
+    id: raw.id,
+    title: raw.title || raw.bookTitle || 'Untitled Manuscript',
+    type: categoryName,
+    category: categoryName,
+    summary: raw.summary || raw.subtitle || '',
+    text: textContent,
+    content: textContent,
+    authorId: raw.authorId || authorObj?.id || raw.userId || '',
+    authorName,
+    authorEmail,
+    authorAvatar,
+    submitMode,
+    fileUrl,
+    fileName,
+    fileSize: Number(raw.fileSize || 0),
+    fileType,
+    wordCount: Number(raw.wordCount || 0),
+    pagesCount: Number(raw.pagesCount ?? raw.pageCount ?? raw.totalPages ?? 0),
+    status: String(raw.status || 'SUBMITTED').toUpperCase(),
+    feedback: raw.reviewNote || raw.feedback || raw.note || '',
+    reviewNote: raw.reviewNote || raw.feedback || raw.note || '',
+    comments: raw.authorNote || raw.comments || '',
+    submittedAt: raw.createdAt || raw.submittedAt || null,
+    reviewedAt: raw.reviewedAt || null,
+    updatedAt: raw.updatedAt || raw.reviewedAt || raw.createdAt || null,
+  }
+}
+
 export const moderatorApi = {
+  // Overview Queue Stats API
+  getDashboardOverview: (year = new Date().getFullYear()) =>
+    apiRequest(`/dashboard?year=${encodeURIComponent(year)}`, { method: 'GET' }),
+
   // Author Applications API
   getAuthorApplications: ({ page = 1, limit = 20 } = {}) =>
     apiRequest(`/author-applications?page=${page}&limit=${limit}`, { method: 'GET' }),
@@ -63,9 +156,60 @@ export const moderatorApi = {
       method: 'PATCH',
       body: {
         status: String(status || '').toUpperCase(),
-        reviewNote,
+        ...(String(reviewNote || '').trim()
+          ? { reviewNote: String(reviewNote).trim() }
+          : {}),
       },
     }),
+
+  // Manuscripts API
+  async getManuscripts({ page = 1, limit = 20, status = '' } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    if (status) params.set('status', String(status).toUpperCase())
+
+    const response = await apiRequest(`/manuscripts?${params.toString()}`, {
+      method: 'GET',
+    })
+    const rawItems = Array.isArray(response?.data) ? response.data : []
+    const meta = response?.meta || null
+
+    return {
+      ...response,
+      data: rawItems.map(normalizeApiManuscript).filter(Boolean),
+      meta,
+      stats: meta?.stats || response?.stats || null,
+    }
+  },
+
+  async getManuscriptById(id) {
+    const response = await apiRequest(`/manuscripts/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    })
+    return {
+      ...response,
+      data: response?.data ? normalizeApiManuscript(response.data) : null,
+    }
+  },
+
+  async reviewManuscript(id, { status, reviewNote = '' } = {}) {
+    const trimmed = String(reviewNote || '').trim()
+    const response = await apiRequest(
+      `/manuscripts/${encodeURIComponent(id)}/review`,
+      {
+        method: 'PATCH',
+        body: {
+          status: String(status || '').toUpperCase(),
+          ...(trimmed ? { reviewNote: trimmed, note: trimmed } : {}),
+        },
+      },
+    )
+    return {
+      ...response,
+      data: response?.data ? normalizeApiManuscript(response.data) : null,
+    }
+  },
 
   // Reviews Moderation API
   async getModerationReviews({ page = 1, limit = 20, tab = 'pending' } = {}) {
@@ -106,7 +250,7 @@ export const moderatorApi = {
     const trimmedNote = String(moderatorNote || '').trim()
     const body = {
       status: String(status || '').toUpperCase(),
-      ...(trimmedNote ? { moderatorNote: trimmedNote } : {}),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
     }
 
     const response = await apiRequest(

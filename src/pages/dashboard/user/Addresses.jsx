@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FiBriefcase,
   FiCheck,
@@ -7,13 +7,15 @@ import {
   FiMapPin,
   FiPhone,
   FiPlus,
+  FiRefreshCw,
   FiTrash2,
   FiX,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
+import Skeleton from '../../../components/common/Skeleton';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import { useAuth } from '../../../features/auth/useAuth';
-import { getAddresses, saveAddresses } from '../../../utils/userStorage';
+import { userApi } from '../../../features/dashboard/user/userApi';
 
 const locations = {
   ঢাকা: [
@@ -81,12 +83,19 @@ const locations = {
   ময়মনসিংহ: ['ময়মনসিংহ', 'জামালপুর', 'নেত্রকোণা', 'শেরপুর'],
 };
 const divisions = Object.keys(locations);
+const allDistricts = Object.values(locations).flat();
 
 const labelOptions = [
-  { value: 'বাড়ি', icon: FiHome },
-  { value: 'অফিস', icon: FiBriefcase },
-  { value: 'অন্যান্য', icon: FiMapPin },
+  { value: 'বাড়ি', type: 'HOME', icon: FiHome },
+  { value: 'অফিস', type: 'OFFICE', icon: FiBriefcase },
+  { value: 'অন্যান্য', type: 'OTHER', icon: FiMapPin },
 ];
+
+const labelToType = {
+  বাড়ি: 'HOME',
+  অফিস: 'OFFICE',
+  অন্যান্য: 'OTHER',
+};
 
 const emptyForm = {
   name: '',
@@ -99,47 +108,61 @@ const emptyForm = {
   isDefault: false,
 };
 
-const persist = (userId, list) => {
-  try {
-    saveAddresses(userId, list);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const normalizeDigits = value =>
-  value.replace(/[০-৯]/g, digit => '০১২৩৪৫৬৭৮৯'.indexOf(digit));
+  String(value || '').replace(/[০-৯]/g, digit => '০১২৩৪৫৬৭৮৯'.indexOf(digit));
 
 const isValidPhone = value =>
   /^01[3-9]\d{8}$/.test(normalizeDigits(value).replace(/[\s-]/g, ''));
 
 const fullAddress = address =>
-  address.detail || address.area || address.district || address.division
-    ? [address.detail, address.area, address.district, address.division]
+  address.details ||
+  address.detail ||
+  address.upazila ||
+  address.area ||
+  address.district ||
+  address.division
+    ? [
+        address.details || address.detail,
+        address.upazila || address.area,
+        address.district,
+        address.division,
+      ]
         .filter(Boolean)
         .join(', ')
     : (address.address ?? '');
 
 function Addresses() {
   const { currentUser } = useAuth();
-  const [addresses, setAddresses] = useState(
-    () => getAddresses(currentUser.id) ?? [],
-  );
+  const [addresses, setAddresses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [actingId, setActingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const save = next => {
-    if (!persist(currentUser.id, next)) {
-      toast.error('ঠিকানা সংরক্ষণ করা যায়নি।');
-      return false;
+  const loadAddresses = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const response = await userApi.getAddresses();
+      const sorted = (response.data || []).sort(
+        (a, b) => Number(b.isDefault) - Number(a.isDefault),
+      );
+      setAddresses(sorted);
+    } catch (err) {
+      setLoadError(err?.message || 'ঠিকানা লোড করা যায়নি।');
+    } finally {
+      setLoading(false);
     }
-    setAddresses(next);
-    return true;
-  };
+  }, []);
+
+  useEffect(() => {
+    loadAddresses();
+  }, [loadAddresses]);
 
   const update = (name, value) => {
     setForm(current => {
@@ -154,7 +177,8 @@ function Addresses() {
     setEditingId(null);
     setForm({
       ...emptyForm,
-      name: currentUser.name ?? '',
+      name: currentUser?.name ?? '',
+      phone: currentUser?.phone ?? '',
       isDefault: addresses.length === 0,
     });
     setErrors({});
@@ -165,78 +189,98 @@ function Addresses() {
     setEditingId(address.id);
     setForm({
       ...emptyForm,
-      ...address,
+      name: address.fullName || address.name || '',
+      phone: address.phone || '',
+      division: address.division || '',
+      district: address.district || '',
+      area: address.upazila || address.area || '',
+      detail: address.details || address.detail || address.address || '',
       label: address.label || 'বাড়ি',
-      detail: address.detail ?? address.address ?? '',
+      isDefault: Boolean(address.isDefault),
     });
     setErrors({});
     setModalOpen(true);
   };
 
   const closeModal = () => {
+    if (saving) return;
     setModalOpen(false);
     setEditingId(null);
     setErrors({});
   };
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault();
     const nextErrors = {};
-    if (form.name.trim().length < 3) nextErrors.name = 'পূর্ণ নাম লিখুন।';
+    if (form.name.trim().length < 2) nextErrors.name = 'পূর্ণ নাম লিখুন।';
     if (!isValidPhone(form.phone))
       nextErrors.phone = 'সঠিক নম্বর দিন (যেমন: 01712345678)।';
     if (!form.division) nextErrors.division = 'বিভাগ নির্বাচন করুন।';
     if (!form.district) nextErrors.district = 'জেলা নির্বাচন করুন।';
     if (!form.area.trim()) nextErrors.area = 'উপজেলা/থানা বা এলাকা লিখুন।';
-    if (form.detail.trim().length < 5)
+    if (form.detail.trim().length < 4)
       nextErrors.detail = 'বিস্তারিত ঠিকানা লিখুন।';
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
       return;
     }
 
-    const cleaned = {
-      ...form,
-      name: form.name.trim(),
+    const payload = {
+      fullName: form.name.trim(),
       phone: normalizeDigits(form.phone).replace(/[\s-]/g, ''),
-      area: form.area.trim(),
-      detail: form.detail.trim(),
+      division: form.division,
+      district: form.district,
+      upazila: form.area.trim(),
+      details: form.detail.trim(),
+      type: labelToType[form.label] || 'HOME',
+      isDefault: Boolean(form.isDefault || addresses.length === 0),
     };
-    cleaned.address = fullAddress(cleaned);
 
-    let next = editingId
-      ? addresses.map(item =>
-          item.id === editingId ? { ...item, ...cleaned } : item,
-        )
-      : [{ ...cleaned, id: `address-${Date.now()}` }, ...addresses];
-    const targetId = editingId ?? next[0].id;
-    if (cleaned.isDefault || next.length === 1) {
-      next = next.map(item => ({ ...item, isDefault: item.id === targetId }));
-    } else if (!next.some(item => item.isDefault)) {
-      next[0] = { ...next[0], isDefault: true };
+    setSaving(true);
+    try {
+      if (editingId) {
+        await userApi.updateAddress(editingId, payload);
+        toast.success('ঠিকানা আপডেট হয়েছে।');
+      } else {
+        await userApi.createAddress(payload);
+        toast.success('নতুন ঠিকানা যোগ হয়েছে।');
+      }
+      setModalOpen(false);
+      setEditingId(null);
+      await loadAddresses();
+    } catch (err) {
+      toast.error(err?.message || 'ঠিকানা সংরক্ষণ করা যায়নি।');
+    } finally {
+      setSaving(false);
     }
-
-    if (!save(next)) return;
-    toast.success(
-      editingId ? 'ঠিকানা আপডেট হয়েছে।' : 'নতুন ঠিকানা যোগ হয়েছে।',
-    );
-    closeModal();
   };
 
-  const makeDefault = id => {
-    const next = addresses
-      .map(item => ({ ...item, isDefault: item.id === id }))
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
-    if (save(next)) toast.success('ডিফল্ট ঠিকানা পরিবর্তন হয়েছে।');
+  const makeDefault = async id => {
+    setActingId(id);
+    try {
+      await userApi.setDefaultAddress(id);
+      toast.success('ডিফল্ট ঠিকানা পরিবর্তন হয়েছে।');
+      await loadAddresses();
+    } catch (err) {
+      toast.error(err?.message || 'ডিফল্ট ঠিকানা পরিবর্তন করা যায়নি।');
+    } finally {
+      setActingId(null);
+    }
   };
 
-  const confirmDelete = () => {
-    let next = addresses.filter(item => item.id !== deleteTarget.id);
-    if (next.length && !next.some(item => item.isDefault)) {
-      next = next.map((item, index) => ({ ...item, isDefault: index === 0 }));
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setActingId(deleteTarget.id);
+    try {
+      await userApi.deleteAddress(deleteTarget.id);
+      toast.success('ঠিকানা মুছে ফেলা হয়েছে।');
+      setDeleteTarget(null);
+      await loadAddresses();
+    } catch (err) {
+      toast.error(err?.message || 'ঠিকানা মুছে ফেলা যায়নি।');
+    } finally {
+      setActingId(null);
     }
-    if (save(next)) toast.success('ঠিকানা মুছে ফেলা হয়েছে।');
-    setDeleteTarget(null);
   };
 
   const editingIsDefault = Boolean(
@@ -263,7 +307,24 @@ function Addresses() {
         </button>
       </div>
 
-      {addresses.length ? (
+      {loading ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Skeleton key={index} className="h-36 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="rounded-xl border border-dashed border-rose-200 bg-white px-4 py-10 text-center">
+          <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadAddresses}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-dark transition hover:bg-primary-hover"
+          >
+            <FiRefreshCw size={14} /> আবার চেষ্টা করুন
+          </button>
+        </div>
+      ) : addresses.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {addresses.map(address => {
             const Icon =
@@ -272,6 +333,7 @@ function Addresses() {
                 : address.label === 'বাড়ি'
                   ? FiHome
                   : FiMapPin;
+            const busy = actingId === address.id;
             return (
               <article
                 key={address.id}
@@ -286,7 +348,7 @@ function Addresses() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <h2 className="truncate text-xs font-bold text-dark sm:text-sm">
-                        {address.name}
+                        {address.fullName || address.name}
                       </h2>
                       <p className="mt-0.5 flex items-center gap-1 text-[11px] text-dark-muted">
                         <FiPhone className="shrink-0" size={11} />
@@ -316,28 +378,31 @@ function Addresses() {
                   ) : (
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => makeDefault(address.id)}
-                      className="text-[11px] font-semibold text-dark-muted underline-offset-2 hover:text-dark hover:underline"
+                      className="text-[11px] font-semibold text-dark-muted underline-offset-2 hover:text-dark hover:underline disabled:opacity-50"
                     >
-                      ডিফল্ট করুন
+                      {busy ? 'আপডেট হচ্ছে...' : 'ডিফল্ট করুন'}
                     </button>
                   )}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => openEdit(address)}
                       aria-label="ঠিকানা এডিট করুন"
                       title="এডিট"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-xs text-dark transition hover:bg-slate-50 disabled:opacity-50"
                     >
                       <FiEdit2 />
                     </button>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => setDeleteTarget(address)}
                       aria-label="ঠিকানা ডিলিট করুন"
                       title="ডিলিট"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50"
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-red-200 bg-white text-xs text-red-600 transition hover:bg-red-50 disabled:opacity-50"
                     >
                       <FiTrash2 />
                     </button>
@@ -387,6 +452,7 @@ function Addresses() {
           update={update}
           onSubmit={handleSubmit}
           onClose={closeModal}
+          saving={saving}
           submitLabel={editingId ? 'আপডেট' : 'সংরক্ষণ'}
           defaultLocked={addresses.length === 0 || editingIsDefault}
         />
@@ -396,9 +462,10 @@ function Addresses() {
         isOpen={Boolean(deleteTarget)}
         title="ঠিকানা মুছে ফেলবেন?"
         message="এই কাজটি পরে ফিরিয়ে আনা যাবে না।"
-        confirmLabel="ডিলিট"
+        confirmLabel={actingId ? 'মুছে ফেলা হচ্ছে...' : 'ডিলিট'}
+        isDanger
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => !actingId && setDeleteTarget(null)}
       />
     </>
   );
@@ -411,6 +478,7 @@ function AddressModal({
   update,
   onSubmit,
   onClose,
+  saving,
   submitLabel,
   defaultLocked,
 }) {
@@ -428,6 +496,17 @@ function AddressModal({
   const labels = labelOptions.some(item => item.value === form.label)
     ? labelOptions
     : [...labelOptions, { value: form.label, icon: FiMapPin }];
+
+  const divisionOptions =
+    form.division && !divisions.includes(form.division)
+      ? [form.division, ...divisions]
+      : divisions;
+
+  const baseDistricts = locations[form.division] ?? (form.division ? allDistricts : []);
+  const districtOptions =
+    form.district && !baseDistricts.includes(form.district)
+      ? [form.district, ...baseDistricts]
+      : baseDistricts;
 
   return (
     <div
@@ -492,7 +571,7 @@ function AddressModal({
               error={errors.division}
               onChange={v => update('division', v)}
               placeholder="বিভাগ"
-              options={divisions}
+              options={divisionOptions}
             />
             <Select
               label="জেলা"
@@ -500,12 +579,12 @@ function AddressModal({
               error={errors.district}
               onChange={v => update('district', v)}
               placeholder={form.division ? 'জেলা' : 'আগে বিভাগ'}
-              options={locations[form.division] ?? []}
+              options={districtOptions}
               disabled={!form.division}
             />
             <div className="col-span-2">
               <Field
-                label="এলাকা / থানা"
+                label="এলাকা / থানা / উপজেলা"
                 value={form.area}
                 error={errors.area}
                 onChange={v => update('area', v)}
@@ -575,16 +654,18 @@ function AddressModal({
         <div className="flex justify-end gap-2 border-t border-slate-100 bg-white px-4 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50"
+            className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-dark hover:bg-slate-50 disabled:opacity-50"
           >
             বাতিল
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover"
+            disabled={saving}
+            className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
           >
-            {submitLabel}
+            {saving ? 'সংরক্ষণ হচ্ছে...' : submitLabel}
           </button>
         </div>
       </form>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiAlertCircle,
@@ -13,8 +13,9 @@ import {
 import { Link, useLocation, useParams } from 'react-router-dom';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import StarRating from '../../../components/reviews/StarRating';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
+import { userApi } from '../../../features/dashboard/user/userApi';
 import { getBookPath } from '../../../utils/bookSlug';
 import {
   buildTracking,
@@ -23,12 +24,6 @@ import {
   getShipping,
   resolveItem,
 } from '../../../utils/orderUtils';
-import {
-  getOrderIssues,
-  getReviews,
-  saveOrderIssue,
-  saveReviews,
-} from '../../../utils/userStorage';
 
 const COMPANY = {
   name: 'হসন্ত প্রকাশন',
@@ -52,31 +47,86 @@ function MyOrderDetails() {
   const { id } = useParams();
   const location = useLocation();
   const { currentUser } = useAuth();
-  const { orders, cancelOrder } = useData();
-  const order = orders.find(
-    item => item.id === id && item.userId === currentUser.id,
-  );
+  const [order, setOrder] = useState(null);
+  const [apiTracking, setApiTracking] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [canceling, setCanceling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [reviewing, setReviewing] = useState(null);
-  const [reviewText, setReviewText] = useState('');
 
-  const [issuesMap, setIssuesMap] = useState(() => getOrderIssues(currentUser.id));
-  const savedIssue = order ? issuesMap[order.id] : null;
-  const [issueReason, setIssueReason] = useState(
-    () => savedIssue?.reason || ISSUE_REASONS[0],
-  );
-  const [issueNote, setIssueNote] = useState(() => savedIssue?.note || '');
+  const [reviewing, setReviewing] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const [savedIssue, setSavedIssue] = useState(null);
+  const [issueSubject, setIssueSubject] = useState(ISSUE_REASONS[0]);
+  const [issueDetails, setIssueDetails] = useState('');
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+
+  const loadOrderData = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError('');
+    try {
+      const [orderRes, trackRes, issuesRes] = await Promise.all([
+        userApi.getMyOrderById(id),
+        userApi.getMyOrderTrack(id).catch(() => ({ data: [] })),
+        userApi.getMyOrderIssues({ page: 1, limit: 50 }).catch(() => ({ data: [] })),
+      ]);
+
+      setOrder(orderRes?.data || null);
+      setApiTracking(Array.isArray(trackRes?.data) ? trackRes.data : []);
+
+      const matchingIssue = (Array.isArray(issuesRes?.data) ? issuesRes.data : []).find(
+        issue => String(issue.orderId) === String(id),
+      );
+      if (matchingIssue) {
+        setSavedIssue(matchingIssue);
+        setIssueSubject(matchingIssue.subject || ISSUE_REASONS[0]);
+        setIssueDetails(matchingIssue.details || '');
+      } else {
+        setSavedIssue(null);
+      }
+    } catch (err) {
+      setError(err?.message || 'Failed to load order details.');
+      setOrder(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    if (location.hash === '#issue') {
+    loadOrderData();
+  }, [loadOrderData]);
+
+  useEffect(() => {
+    if (location.hash === '#issue' && order) {
       document.getElementById('issue')?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [location.hash]);
+  }, [location.hash, order]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        <div className="h-24 animate-pulse rounded-xl bg-white" />
+        <div className="h-44 animate-pulse rounded-xl bg-white" />
+        <div className="h-56 animate-pulse rounded-xl bg-white" />
+      </div>
+    );
+  }
 
   if (!order) {
     return (
-      <div className="p-8 text-center text-sm text-dark-muted">
-        Order not found.
+      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-dark-muted">
+        <p>{error || 'Order not found.'}</p>
+        <Link
+          to="/dashboard/my-orders"
+          className="mt-3 inline-block rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark"
+        >
+          Back to My Orders
+        </Link>
       </div>
     );
   }
@@ -84,47 +134,77 @@ function MyOrderDetails() {
   const items = order.items.map(resolveItem);
   const amounts = getAmounts(order, items);
   const shipping = getShipping(order, currentUser);
-  const tracking = buildTracking(order);
+  const tracking = apiTracking.length > 0 ? apiTracking : buildTracking(order);
 
-  const cancel = () => {
-    const result = cancelOrder(order.id, currentUser.id);
-    if (result.success) {
+  const cancel = async () => {
+    setCanceling(true);
+    try {
+      await userApi.cancelMyOrder(order.id);
       toast.success('Order canceled.');
       setConfirmCancel(false);
-    } else {
-      toast.error(result.message);
+      await loadOrderData();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to cancel order.');
+    } finally {
+      setCanceling(false);
     }
   };
 
-  const submitReview = () => {
-    if (!reviewText.trim()) return toast.error('Please write a review.');
-    const reviews = getReviews();
-    saveReviews([
-      ...reviews,
-      {
-        id: `review-${Date.now()}`,
-        userId: currentUser.id,
-        bookTitle: reviewing.title,
+  const submitReview = async () => {
+    if (!reviewing) return;
+    if (!reviewRating || reviewRating < 1 || reviewRating > 5) {
+      return toast.error('Please select a rating between 1 and 5.');
+    }
+    if (reviewComment.trim().length < 20) {
+      return toast.error('Review comment must be at least 20 characters.');
+    }
+
+    setSubmittingReview(true);
+    try {
+      await userApi.createReview({
         bookId: reviewing.bookId,
-        rating: 5,
-        text: reviewText.trim(),
-        status: 'pending',
-        date: new Date().toISOString().slice(0, 10),
-      },
-    ]);
-    setReviewing(null);
-    setReviewText('');
-    toast.success('Review submitted for moderation.');
+        rating: reviewRating,
+        title: reviewTitle.trim(),
+        comment: reviewComment.trim(),
+      });
+      setReviewing(null);
+      setReviewRating(5);
+      setReviewTitle('');
+      setReviewComment('');
+      toast.success('Review submitted for moderation.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to submit review.');
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
-  const submitIssue = event => {
+  const submitIssue = async event => {
     event.preventDefault();
-    const next = saveOrderIssue(currentUser.id, order.id, {
-      reason: issueReason,
-      note: issueNote.trim(),
-    });
-    setIssuesMap(next);
-    toast.success('Order issue submitted.');
+    if (issueDetails.trim().length < 5) {
+      toast.error('Please enter issue details (at least 5 characters).');
+      return;
+    }
+    setSubmittingIssue(true);
+    try {
+      const res = await userApi.submitOrderIssue(order.id, {
+        subject: issueSubject,
+        details: issueDetails.trim(),
+      });
+      setSavedIssue(
+        res?.data || {
+          orderId: order.id,
+          subject: issueSubject,
+          details: issueDetails.trim(),
+          status: 'OPEN',
+        },
+      );
+      toast.success('Order issue submitted.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to submit order issue.');
+    } finally {
+      setSubmittingIssue(false);
+    }
   };
 
   return (
@@ -151,7 +231,7 @@ function MyOrderDetails() {
             My Orders
           </Link>
           <span>/</span>
-          <span className="text-dark">Order #{order.id}</span>
+          <span className="text-dark">Order #{order.orderNumber || order.id}</span>
         </nav>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -204,7 +284,7 @@ function MyOrderDetails() {
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(order.id);
+                  navigator.clipboard?.writeText(order.orderNumber || order.id);
                   toast.success('Order ID copied.');
                 }}
                 className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-primary-shade hover:underline"
@@ -212,7 +292,9 @@ function MyOrderDetails() {
                 <FiCopy size={11} /> Copy
               </button>
             </p>
-            <p className="mt-1 break-all text-dark-muted">{order.id}</p>
+            <p className="mt-1 break-all text-dark-muted">
+              {order.orderNumber || order.id}
+            </p>
           </div>
           <div>
             <p className="font-semibold text-dark">Order Date</p>
@@ -221,7 +303,7 @@ function MyOrderDetails() {
           <div>
             <p className="font-semibold text-dark">Payment</p>
             <p className="mt-1 text-dark-muted">
-              {order.paymentMethod === 'cod'
+              {String(order.paymentMethod || '').toUpperCase() === 'COD'
                 ? 'Cash on Delivery'
                 : String(order.paymentMethod || '').toUpperCase()}
             </p>
@@ -290,7 +372,7 @@ function MyOrderDetails() {
           </div>
         </section>
 
-        {/* Order Items (Book title + Qty below, no author) */}
+        {/* Order Items */}
         <section className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5">
           <h2 className="border-b border-slate-100 pb-2.5 font-heading text-sm font-bold text-dark sm:text-base">
             Order Items
@@ -314,7 +396,11 @@ function MyOrderDetails() {
                 )}
                 <div className="min-w-0 flex-1">
                   <Link
-                    to={getBookPath({ id: item.bookId, title: item.title })}
+                    to={getBookPath({
+                      id: item.bookId,
+                      slug: item.slug,
+                      title: item.title,
+                    })}
                     className="line-clamp-1 text-xs font-semibold text-dark hover:text-primary-shade sm:text-sm"
                   >
                     {item.title}
@@ -325,7 +411,12 @@ function MyOrderDetails() {
                   {order.status === 'delivered' && (
                     <button
                       type="button"
-                      onClick={() => setReviewing(item)}
+                      onClick={() => {
+                        setReviewRating(5);
+                        setReviewTitle('');
+                        setReviewComment('');
+                        setReviewing(item);
+                      }}
                       className="mt-1 text-[11px] font-semibold text-primary-shade hover:underline"
                     >
                       Write Review
@@ -372,24 +463,29 @@ function MyOrderDetails() {
             </div>
 
             {savedIssue && (
-              <div className="mb-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-dark">
-                <p className="font-semibold">
-                  Submitted Reason: {savedIssue.reason}
-                </p>
-                {savedIssue.note && (
-                  <p className="mt-0.5 text-dark-muted">{savedIssue.note}</p>
-                )}
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-dark">
+                <div>
+                  <p className="font-semibold">
+                    Submitted Subject: {savedIssue.subject}
+                  </p>
+                  {savedIssue.details && (
+                    <p className="mt-0.5 text-dark-muted">{savedIssue.details}</p>
+                  )}
+                </div>
+                {savedIssue.status && <StatusBadge status={savedIssue.status} />}
               </div>
             )}
 
             <form onSubmit={submitIssue} className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-dark">
-                  Issue Reason
+                  Subject
                 </label>
                 <select
-                  value={issueReason}
-                  onChange={e => setIssueReason(e.target.value)}
+                  value={
+                    ISSUE_REASONS.includes(issueSubject) ? issueSubject : 'Other'
+                  }
+                  onChange={e => setIssueSubject(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
                 >
                   {ISSUE_REASONS.map(reason => (
@@ -401,12 +497,12 @@ function MyOrderDetails() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-dark">
-                  Note (Optional)
+                  Details *
                 </label>
                 <input
                   type="text"
-                  value={issueNote}
-                  onChange={e => setIssueNote(e.target.value)}
+                  value={issueDetails}
+                  onChange={e => setIssueDetails(e.target.value)}
                   placeholder="Write details..."
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
                 />
@@ -414,9 +510,14 @@ function MyOrderDetails() {
               <div className="sm:col-span-2 flex justify-end">
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+                  disabled={submittingIssue}
+                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-60"
                 >
-                  {savedIssue ? 'Update Issue' : 'Submit Issue'}
+                  {submittingIssue
+                    ? 'Submitting...'
+                    : savedIssue
+                      ? 'Submit Another Issue'
+                      : 'Submit Issue'}
                 </button>
               </div>
             </form>
@@ -427,10 +528,11 @@ function MyOrderDetails() {
           <div>
             <button
               type="button"
+              disabled={canceling}
               onClick={() => setConfirmCancel(true)}
-              className="w-full rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 sm:w-auto"
+              className="w-full rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60 sm:w-auto"
             >
-              Cancel Order
+              {canceling ? 'Canceling...' : 'Cancel Order'}
             </button>
           </div>
         )}
@@ -448,7 +550,7 @@ function MyOrderDetails() {
         message="Stock will be restored and this action cannot be undone."
         onCancel={() => setConfirmCancel(false)}
         onConfirm={cancel}
-        confirmLabel="Cancel Order"
+        confirmLabel={canceling ? 'Canceling...' : 'Cancel Order'}
         isDanger
       />
       {reviewing && (
@@ -458,14 +560,43 @@ function MyOrderDetails() {
               Write Review
             </h2>
             <p className="mt-1 text-xs text-dark-muted">{reviewing.title}</p>
-            <textarea
-              value={reviewText}
-              onChange={event => setReviewText(event.target.value)}
-              rows="3"
-              className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-dark focus:border-primary focus:bg-white focus:outline-none sm:text-sm"
-              placeholder="Write your experience..."
-            />
-            <div className="mt-3 flex justify-end gap-2">
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-semibold text-dark">
+                Rating
+              </label>
+              <StarRating
+                value={reviewRating}
+                onChange={setReviewRating}
+                interactive
+                size="text-xl"
+              />
+            </div>
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-semibold text-dark">
+                Title (Optional)
+              </label>
+              <input
+                type="text"
+                value={reviewTitle}
+                onChange={event => setReviewTitle(event.target.value)}
+                maxLength={80}
+                placeholder="Short review headline"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-dark focus:border-primary focus:bg-white focus:outline-none sm:text-sm"
+              />
+            </div>
+            <div className="mt-3">
+              <label className="mb-1 block text-xs font-semibold text-dark">
+                Comment *
+              </label>
+              <textarea
+                value={reviewComment}
+                onChange={event => setReviewComment(event.target.value)}
+                rows="3"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-dark focus:border-primary focus:bg-white focus:outline-none sm:text-sm"
+                placeholder="Write your experience (minimum 20 characters)..."
+              />
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setReviewing(null)}
@@ -475,10 +606,11 @@ function MyOrderDetails() {
               </button>
               <button
                 type="button"
+                disabled={submittingReview}
                 onClick={submitReview}
-                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark"
+                className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark disabled:opacity-60"
               >
-                Submit
+                {submittingReview ? 'Submitting...' : 'Submit'}
               </button>
             </div>
           </div>
@@ -513,7 +645,9 @@ function Invoice({ order, items, amounts, shipping }) {
           </h2>
           <p className="mt-1 text-dark-muted">
             Invoice No:{' '}
-            <span className="break-all font-bold text-dark">{order.id}</span>
+            <span className="break-all font-bold text-dark">
+              {order.orderNumber || order.id}
+            </span>
           </p>
           <p className="text-dark-muted">
             Order Date:{' '}

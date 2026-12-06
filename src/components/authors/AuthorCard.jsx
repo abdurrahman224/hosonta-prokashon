@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import useFormat from '../../hooks/useFormat';
@@ -5,6 +6,8 @@ import { getAuthorPath } from '../../utils/authorSlug';
 
 function AuthorCard({ author }) {
   const { formatNumber } = useFormat();
+  const [imgFailed, setImgFailed] = useState(false);
+  const displayName = author.name?.bn || author.name || 'লেখক';
 
   return (
     <motion.article
@@ -17,16 +20,23 @@ function AuthorCard({ author }) {
         to={getAuthorPath(author)}
         className="flex h-full flex-col items-center px-3 py-5 text-center sm:px-4 sm:py-6"
       >
-        <img
-          src={author.photo}
-          alt={author.name?.bn || author.name}
-          width="96"
-          height="96"
-          className="h-20 w-20 rounded-full object-cover sm:h-24 sm:w-24"
-          loading="lazy"
-        />
+        {author.photo && !imgFailed ? (
+          <img
+            src={author.photo}
+            alt={displayName}
+            width="96"
+            height="96"
+            onError={() => setImgFailed(true)}
+            className="h-20 w-20 rounded-full object-cover sm:h-24 sm:w-24"
+            loading="lazy"
+          />
+        ) : (
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-slate-100 font-heading text-2xl font-bold text-slate-500 sm:h-24 sm:w-24 sm:text-3xl">
+            {displayName.charAt(0)}
+          </span>
+        )}
         <h2 className="mt-4 line-clamp-2 font-heading text-sm font-bold leading-snug text-dark transition group-hover:text-primary-hover sm:text-base">
-          {author.name?.bn || author.name}
+          {displayName}
         </h2>
         <p className="mt-auto pt-2 text-xs text-dark-muted sm:text-sm">
           {formatNumber(author.booksCount)}টি বই

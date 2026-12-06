@@ -13,9 +13,7 @@ const CounterOrderEntry = lazy(
   () =>
     import('../../pages/dashboard/employee/counterOrders/CounterOrderEntry'),
 );
-const StockManagement = lazy(
-  () => import('../../pages/dashboard/employee/StockManagement'),
-);
+const StockManagement = lazy(() => import('../common/StockRoute'));
 const AddBook = lazy(
   () => import('../../pages/dashboard/employee/AddBook'),
 );

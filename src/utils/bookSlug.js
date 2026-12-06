@@ -1,4 +1,3 @@
-import defaultBooks from '../data/books.js'
 import { createEntitySlugHelpers, transliterateBengaliToSlug } from './slug.js'
 
 function getTitleText(book) {
@@ -12,7 +11,7 @@ const {
   getPath: getBookPath,
   findBySlugOrId: findBookBySlugOrId,
 } = createEntitySlugHelpers({
-  defaultList: defaultBooks,
+  defaultList: [],
   basePath: '/books',
   fallbackPrefix: 'book',
   getText: getTitleText,

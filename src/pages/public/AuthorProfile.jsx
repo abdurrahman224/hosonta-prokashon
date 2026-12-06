@@ -1,37 +1,68 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiArrowLeft,
   FiUsers,
 } from 'react-icons/fi';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import authors from '../../data/authors';
-import books from '../../data/books';
+import { Link, useParams } from 'react-router-dom';
+import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { extractAuthorsFromBooks, storefrontApi } from '../../features/storefront/storefrontApi';
 import AuthorProfileContent from './Authors/AuthorProfileContent';
-import { findAuthorBySlugOrId, getAuthorPath } from '../../utils/authorSlug';
+import { getAuthorSlug } from '../../utils/authorSlug';
 
 function AuthorProfile() {
   const { slug } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const author = findAuthorBySlugOrId(slug, authors);
-  const canonicalPath = author ? getAuthorPath(author, authors) : '';
+  const decodedSlug = decodeURIComponent(slug ?? '').trim().toLowerCase();
+  const [isLoading, setIsLoading] = useState(true);
+  const [storeBooks, setStoreBooks] = useState([]);
 
   useEffect(() => {
-    if (
-      author &&
-      slug &&
-      String(author.id) === slug &&
-      canonicalPath !== `/authors/${slug}`
-    ) {
-      navigate(`${canonicalPath}${location.hash || ''}`, { replace: true });
-    }
-  }, [author, slug, canonicalPath, location.hash, navigate]);
+    let active = true;
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 100, sort: 'newest' })
+      .then(res => {
+        if (!active) return;
+        setStoreBooks(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  const liveAuthors = useMemo(
+    () => extractAuthorsFromBooks(storeBooks),
+    [storeBooks],
+  );
+
+  const author = useMemo(
+    () =>
+      liveAuthors.find(
+        item =>
+          String(item.id).toLowerCase() === decodedSlug ||
+          String(item.slug || '').toLowerCase() === decodedSlug ||
+          String(item.name || '').toLowerCase() === decodedSlug ||
+          String(getAuthorSlug(item, liveAuthors)).toLowerCase() === decodedSlug,
+      ) || null,
+    [decodedSlug, liveAuthors],
+  );
+
+  if (isLoading) {
+    return (
+      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5 py-20">
+        <LoadingSpinner label="লেখকের তথ্য লোড হচ্ছে..." />
+      </main>
+    );
+  }
 
   if (!author) return <AuthorNotFound />;
 
-  const authorBooks = books.filter(
-    book => book.authorId === author.id && book.status === 'published',
-  );
+  const authorBooks = storeBooks.filter(book => {
+    const key = String(book.authorId || book.authorName || book.author || '');
+    return key === String(author.id) || String(book.authorName || book.author) === String(author.name);
+  });
 
   return <AuthorProfileContent author={author} books={authorBooks} />;
 }

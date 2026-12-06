@@ -5,9 +5,15 @@ import BookRow from '../../../components/books/BookRow';
 
 const BOOKS_PER_SECTION = 24;
 
-function BookSection({ title, to, select }) {
+function BookSection({ title, to, select, items: externalItems = null }) {
   const scrollerRef = useRef(null);
-  const items = select().slice(0, BOOKS_PER_SECTION);
+  const items = (
+    Array.isArray(externalItems)
+      ? externalItems
+      : typeof select === 'function'
+        ? select()
+        : []
+  ).slice(0, BOOKS_PER_SECTION);
 
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(items.length > 4);

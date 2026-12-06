@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiAlertTriangle,
@@ -9,16 +9,20 @@ import {
   FiClock,
   FiDollarSign,
   FiDownload,
+  FiEdit2,
   FiEye,
   FiInbox,
   FiPackage,
+  FiPlus,
   FiPrinter,
+  FiRefreshCw,
   FiRotateCcw,
   FiSearch,
   FiSend,
   FiShoppingBag,
   FiSliders,
   FiTag,
+  FiTrash2,
   FiTruck,
   FiX,
   FiXCircle,
@@ -26,20 +30,18 @@ import {
 import Pagination from '../../../components/common/Pagination';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
+import { booksApi } from '../../../features/dashboard/books/booksApi';
+import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
 import { formatCurrency, toEnglishDigits } from '../../../utils/format';
-import { ROLES } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 /* ------------------------------------------------------------------ */
 /* Config                                                              */
 /* ------------------------------------------------------------------ */
 
-/* Printed on invoices, shipping labels and reports. Change if needed. */
-const PUBLISHER_NAME = 'Hoshonto Publication';
-
-const STAFF_ROLES = [ROLES.ADMIN, ROLES.MODERATOR, ROLES.EMPLOYEE];
-const STORE_KEY = 'orderFulfillmentStore';
+const PUBLISHER_NAME = 'Hosonta Prokashon';
+const PIN_STORAGE_KEY = 'hosonta_pinned_order_ids';
+const PRINT_STORAGE_KEY = 'hosonta_printed_order_ids';
 const PAGE_SIZES = [10, 20, 50, 100];
 
 const TONES = {
@@ -79,27 +81,31 @@ const PAYMENT_STATUSES = [
 ];
 
 const ORDER_STATUSES = [
-  { value: 'new', label: 'New', tone: 'indigo' },
-  { value: 'approved', label: 'Approved', tone: 'blue' },
-  { value: 'shipping', label: 'Shipping', tone: 'amber' },
-  { value: 'delivered', label: 'Delivered', tone: 'emerald' },
-  { value: 'cancelled', label: 'Cancelled', tone: 'slate' },
+  { value: 'new', label: 'New', tone: 'indigo', apiValue: 'NEW' },
+  { value: 'approved', label: 'Approved', tone: 'blue', apiValue: 'APPROVED' },
+  { value: 'shipping', label: 'Shipping', tone: 'amber', apiValue: 'SHIPPING' },
+  { value: 'delivered', label: 'Delivered', tone: 'emerald', apiValue: 'DELIVERED' },
+  { value: 'cancelled', label: 'Cancelled', tone: 'slate', apiValue: 'CANCELLED' },
 ];
 
 const DELIVERY_STATUSES = [
-  { value: 'not_dispatched', label: 'Not Dispatched', tone: 'slate' },
-  { value: 'ready_to_ship', label: 'Ready to Ship', tone: 'indigo' },
-  { value: 'shipped', label: 'Shipped', tone: 'blue' },
-  { value: 'in_transit', label: 'In Transit', tone: 'blue' },
-  { value: 'out_for_delivery', label: 'Out for Delivery', tone: 'amber' },
-  { value: 'delivered', label: 'Delivered', tone: 'emerald' },
-  { value: 'delivery_failed', label: 'Delivery Failed', tone: 'rose' },
-  { value: 'returned', label: 'Returned', tone: 'violet' },
+  { value: 'not_dispatched', label: 'Not Dispatched', tone: 'slate', apiValue: 'NOT_DISPATCHED' },
+  { value: 'ready_to_ship', label: 'Ready to Ship', tone: 'indigo', apiValue: 'READY_TO_SHIP' },
+  { value: 'shipped', label: 'Shipped', tone: 'blue', apiValue: 'SHIPPED' },
+  { value: 'in_transit', label: 'In Transit', tone: 'blue', apiValue: 'IN_TRANSIT' },
+  { value: 'out_for_delivery', label: 'Out for Delivery', tone: 'amber', apiValue: 'OUT_FOR_DELIVERY' },
+  { value: 'delivered', label: 'Delivered', tone: 'emerald', apiValue: 'DELIVERED' },
+  { value: 'delivery_failed', label: 'Delivery Failed', tone: 'rose', apiValue: 'DELIVERY_FAILED' },
+  { value: 'returned', label: 'Returned', tone: 'violet', apiValue: 'RETURNED' },
 ];
 
-const COURIERS = ['Pathao', 'Steadfast', 'RedX', 'Other (manual)'];
+const ISSUE_STATUSES = [
+  { value: 'OPEN', label: 'Open', tone: 'rose' },
+  { value: 'IN_PROGRESS', label: 'In Progress', tone: 'amber' },
+  { value: 'RESOLVED', label: 'Resolved', tone: 'emerald' },
+  { value: 'CLOSED', label: 'Closed', tone: 'slate' },
+];
 
-/* Valid status transitions. */
 const ORDER_FLOW = {
   new: ['approved', 'cancelled'],
   approved: ['shipping', 'cancelled'],
@@ -108,32 +114,23 @@ const ORDER_FLOW = {
   cancelled: [],
 };
 
-const DELIVERY_FLOW = {
-  not_dispatched: ['ready_to_ship'],
-  ready_to_ship: ['shipped'],
-  shipped: ['in_transit', 'delivered', 'delivery_failed'],
-  in_transit: ['out_for_delivery', 'delivered', 'delivery_failed'],
-  out_for_delivery: ['delivered', 'delivery_failed'],
-  delivery_failed: ['out_for_delivery', 'returned'],
-  delivered: ['returned'],
-  returned: [],
+const ORDER_TO_API = {
+  new: 'NEW',
+  approved: 'APPROVED',
+  shipping: 'SHIPPING',
+  delivered: 'DELIVERED',
+  cancelled: 'CANCELLED',
 };
 
-const ORDER_EVENT = {
-  approved: 'Order approved',
-  shipping: 'Handed over for shipping',
-  delivered: 'Order delivered',
-  cancelled: 'Order cancelled',
-};
-
-const DELIVERY_EVENT = {
-  ready_to_ship: 'Ready to ship',
-  shipped: 'Shipped',
-  in_transit: 'In transit',
-  out_for_delivery: 'Out for delivery',
-  delivered: 'Delivered',
-  delivery_failed: 'Delivery failed',
-  returned: 'Returned',
+const DELIVERY_TO_API = {
+  not_dispatched: 'NOT_DISPATCHED',
+  ready_to_ship: 'READY_TO_SHIP',
+  shipped: 'SHIPPED',
+  in_transit: 'IN_TRANSIT',
+  out_for_delivery: 'OUT_FOR_DELIVERY',
+  delivered: 'DELIVERED',
+  delivery_failed: 'DELIVERY_FAILED',
+  returned: 'RETURNED',
 };
 
 const COLUMNS = [
@@ -141,41 +138,25 @@ const COLUMNS = [
   { id: 'customer', label: 'Name', sort: 'customer', show: true },
   { id: 'phone', label: 'Phone', show: true },
   { id: 'items', label: 'Items', sort: 'items', show: true },
-  {
-    id: 'amount',
-    label: 'Order Amount',
-    sort: 'amount',
-    align: 'center',
-    show: true,
-  },
-  {
-    id: 'charge',
-    label: 'Delivery Charge',
-    align: 'center',
-    show: true,
-  },
-  {
-    id: 'netProfit',
-    label: 'Net Profit',
-    sort: 'netProfit',
-    align: 'center',
-    show: true,
-  },
+  { id: 'amount', label: 'Order Amount', sort: 'amount', align: 'center', show: true },
+  { id: 'charge', label: 'Delivery Charge', align: 'center', show: true },
+  { id: 'netProfit', label: 'Net Profit', sort: 'netProfit', align: 'center', show: true },
   { id: 'payment', label: 'Payment', show: true },
   { id: 'orderStatus', label: 'Order Status', show: true },
   { id: 'date', label: 'Order Date', sort: 'date', show: true },
 ];
 
 /* ------------------------------------------------------------------ */
-/* Small helpers                                                       */
+/* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
 const labelOf = (list, value) =>
-  list.find(item => item.value === value)?.label ?? value ?? '—';
+  list.find((item) => item.value === value)?.label ?? value ?? '—';
 const toneOf = (list, value) =>
-  TONES[list.find(item => item.value === value)?.tone] ?? TONES.slate;
+  TONES[list.find((item) => item.value === value)?.tone] ?? TONES.slate;
 
-const toDay = value => {
+const toDay = (value) => {
+  if (!value) return '';
   const d = new Date(value);
   return Number.isNaN(d.getTime())
     ? String(value || '').slice(0, 10)
@@ -187,7 +168,8 @@ const shiftDay = (day, delta) => {
   d.setDate(d.getDate() + delta);
   return d.toLocaleDateString('en-CA');
 };
-const fmtDate = value => {
+const fmtDate = (value) => {
+  if (!value) return '—';
   const d = new Date(value);
   return Number.isNaN(d.getTime())
     ? String(value || '—')
@@ -197,7 +179,8 @@ const fmtDate = value => {
         year: 'numeric',
       });
 };
-const fmtDateTime = value => {
+const fmtDateTime = (value) => {
+  if (!value) return '—';
   const d = new Date(value);
   return Number.isNaN(d.getTime())
     ? String(value || '—')
@@ -209,100 +192,157 @@ const fmtDateTime = value => {
         minute: '2-digit',
       });
 };
-const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const esc = v =>
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
-    c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        c
-      ],
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 
-const loadStore = () => {
+function readIdSet(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    return { meta: saved?.meta || {}, audit: saved?.audit || [] };
+    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    return new Set(Array.isArray(parsed) ? parsed : []);
   } catch {
-    return { meta: {}, audit: [] };
+    return new Set();
   }
-};
+}
 
-const normalizeOrderStatus = raw => {
-  if (raw === 'confirmed' || raw === 'processing') return 'approved';
-  if (raw === 'shipped' || raw === 'in_transit' || raw === 'out_for_delivery')
+function saveIdSet(key, set) {
+  try {
+    localStorage.setItem(key, JSON.stringify([...set]));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function normalizeOrderStatus(raw) {
+  const s = String(raw || 'NEW').toLowerCase();
+  if (['confirmed', 'processing', 'approved', 'packing'].includes(s)) return 'approved';
+  if (['shipping', 'shipped', 'dispatched', 'in_transit', 'out_for_delivery'].includes(s)) {
     return 'shipping';
-  if (raw === 'completed' || raw === 'delivered') return 'delivered';
-  if (raw === 'cancelled') return 'cancelled';
-  if (['new', 'approved', 'shipping', 'delivered', 'cancelled'].includes(raw))
-    return raw;
+  }
+  if (['completed', 'delivered'].includes(s)) return 'delivered';
+  if (['cancelled', 'canceled'].includes(s)) return 'cancelled';
+  if (['new', 'pending', 'placed'].includes(s)) return 'new';
   return 'new';
-};
+}
 
-/* Combines the order from useData() with the extra fulfillment details kept locally. */
-function buildRow(order, m = {}, books = []) {
-  const ctx = String(order.status || 'new').toLowerCase();
-  const isCounter = order.orderType === 'counter' || Boolean(order.shopName);
-  const pay = String(order.paymentStatus || '').toLowerCase();
-  const paymentMethod = String(order.paymentMethod || 'cod').toLowerCase();
-  const items = order.items || [];
+function normalizeDeliveryStatus(raw, orderStatus) {
+  const s = String(raw || '').toLowerCase();
+  if (DELIVERY_STATUSES.some((d) => d.value === s)) return s;
+  if (orderStatus === 'delivered') return 'delivered';
+  if (orderStatus === 'shipping') return 'in_transit';
+  if (orderStatus === 'approved') return 'ready_to_ship';
+  return 'not_dispatched';
+}
 
-  const orderStatus = normalizeOrderStatus(
-    ctx === 'cancelled'
-      ? 'cancelled'
-      : (m.orderStatus ??
-        (ctx === 'delivered'
-          ? 'delivered'
-          : ctx === 'shipped'
-            ? 'shipping'
-            : ctx === 'processing'
-              ? 'approved'
-              : 'new')),
-  );
+function normalizePaymentStatus(raw, paid, payable) {
+  const s = String(raw || '').toLowerCase();
+  if (s === 'verified' || s === 'paid') return 'paid';
+  if (s === 'partial' || s === 'partially_paid') return 'partial';
+  if (s === 'refunded') return 'refunded';
+  if (s === 'partially_refunded') return 'partially_refunded';
+  if (paid >= payable && payable > 0) return 'paid';
+  if (paid > 0 && paid < payable) return 'partial';
+  return 'unpaid';
+}
 
-  const deliveryStatus = isCounter
-    ? null
-    : ctx === 'delivered' && m.deliveryStatus !== 'returned'
-      ? 'delivered'
-      : (m.deliveryStatus ??
-        (ctx === 'shipped' ? 'in_transit' : 'not_dispatched'));
+function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
+  const addrObj =
+    rawOrder.address && typeof rawOrder.address === 'object'
+      ? rawOrder.address
+      : rawOrder.shippingAddress && typeof rawOrder.shippingAddress === 'object'
+        ? rawOrder.shippingAddress
+        : null;
 
-  const paymentStatus =
-    m.paymentStatus ??
-    (['paid', 'verified'].includes(pay)
-      ? 'paid'
-      : pay === 'partial'
-        ? 'partial'
-        : pay === 'refunded'
-          ? 'refunded'
-          : 'unpaid');
+  const addressStr = addrObj
+    ? [addrObj.details, addrObj.upazila, addrObj.district, addrObj.division]
+        .filter(Boolean)
+        .join(', ')
+    : String(rawOrder.shippingAddress || rawOrder.address || '');
 
-  const subtotal = items.reduce(
+  const rawItems = Array.isArray(rawOrder.items)
+    ? rawOrder.items
+    : Array.isArray(rawOrder.orderItems)
+      ? rawOrder.orderItems
+      : [];
+
+  const items = rawItems.map((it) => {
+    const bookObj = it.book && typeof it.book === 'object' ? it.book : null;
+    const bookId = it.bookId || bookObj?.id || '';
+    const catalogBook = books.find((b) => String(b.id) === String(bookId));
+    const qty = num(it.quantity ?? it.qty ?? 1);
+    const unitPrice = num(
+      it.unitPrice ??
+        it.salePrice ??
+        it.price ??
+        bookObj?.salePrice ??
+        bookObj?.price ??
+        catalogBook?.salePrice ??
+        catalogBook?.price ??
+        0,
+    );
+    return {
+      ...it,
+      bookId,
+      title: bookObj?.title || it.title || it.bookTitle || catalogBook?.title || 'Book',
+      sku: bookObj?.sku || it.sku || catalogBook?.sku || '',
+      isbn: bookObj?.isbn || it.isbn || catalogBook?.isbn || '',
+      cover:
+        bookObj?.coverImageUrl ||
+        bookObj?.cover ||
+        it.coverImageUrl ||
+        it.cover ||
+        catalogBook?.coverImageUrl ||
+        '',
+      quantity: qty,
+      price: unitPrice,
+    };
+  });
+
+  const orderStatus = normalizeOrderStatus(rawOrder.status);
+  const deliveryStatus = normalizeDeliveryStatus(rawOrder.deliveryStatus, orderStatus);
+
+  const computedSubtotal = items.reduce(
     (s, i) => s + num(i.price) * num(i.quantity),
     0,
   );
-  const included = num(order.deliveryCharge);
-  const charge = num(m.deliveryCharge ?? order.deliveryCharge);
-  const base = num(order.total);
-  const payable = Math.max(0, base - included + charge);
-  const discount = Math.max(0, subtotal - (base - included));
+  const subtotal = num(rawOrder.subtotal ?? rawOrder.itemsTotal ?? computedSubtotal);
+  const charge = num(
+    rawOrder.deliveryCharge ?? rawOrder.shippingCharge ?? rawOrder.shippingFee ?? 0,
+  );
+  const discount = num(rawOrder.discountAmount ?? rawOrder.discount ?? 0);
+  const payable = num(
+    rawOrder.totalAmount ??
+      rawOrder.payableAmount ??
+      rawOrder.total ??
+      Math.max(0, subtotal + charge - discount),
+  );
+
+  const paymentsList = Array.isArray(rawOrder.payments) ? rawOrder.payments : [];
+  const summedPayments = paymentsList.reduce((s, p) => s + num(p.amount), 0);
   const paid =
-    m.paidAmount != null
-      ? num(m.paidAmount)
-      : ['paid', 'refunded', 'partially_refunded'].includes(paymentStatus)
-        ? payable
-        : paymentStatus === 'partial'
-          ? num(order.amountPaid)
-          : 0;
+    rawOrder.paidAmount !== undefined && rawOrder.paidAmount !== null
+      ? num(rawOrder.paidAmount)
+      : rawOrder.amountPaid !== undefined && rawOrder.amountPaid !== null
+        ? num(rawOrder.amountPaid)
+        : summedPayments;
+
+  const paymentMethod = String(rawOrder.paymentMethod || 'COD').toLowerCase();
+  const paymentStatus = normalizePaymentStatus(rawOrder.paymentStatus, paid, payable);
+  const effectivePaid =
+    ['paid', 'refunded', 'partially_refunded'].includes(paymentStatus) && paid === 0
+      ? payable
+      : paid;
   const outstanding = ['unpaid', 'partial'].includes(paymentStatus)
-    ? Math.max(0, payable - paid)
+    ? Math.max(0, payable - effectivePaid)
     : 0;
-  const cod =
-    order.paymentMethod === 'cod' && outstanding > 0 ? outstanding : 0;
-  const refund =
-    m.returnInfo?.status === 'approved' ? num(m.returnInfo.refund) : 0;
+  const cod = paymentMethod === 'cod' && outstanding > 0 ? outstanding : 0;
+
   const wholesaleCost = items.reduce((sum, item) => {
-    const book = books.find(b => String(b.id) === String(item.bookId));
+    const book = books.find((b) => String(b.id) === String(item.bookId));
     const unitWholesale =
       book?.wholesalePrice != null
         ? num(book.wholesalePrice)
@@ -311,112 +351,135 @@ function buildRow(order, m = {}, books = []) {
   }, 0);
   const netProfit = Math.round(payable - charge - wholesaleCost);
 
-  const addressParts = String(order.address || '')
-    .split(',')
-    .map(p => p.trim())
-    .filter(Boolean);
   const district =
-    m.district ??
-    order.district ??
-    (addressParts.length > 1 ? addressParts[addressParts.length - 1] : '');
-  const channel = String(
-    m.channel ?? order.channel ?? (isCounter ? 'counter' : 'website'),
-  ).toLowerCase();
+    rawOrder.district ||
+    addrObj?.district ||
+    (addressStr.includes(',')
+      ? addressStr.split(',').map((p) => p.trim()).filter(Boolean).slice(-1)[0]
+      : '');
+  const area = rawOrder.area || rawOrder.thana || addrObj?.upazila || '';
 
-  const deliveredEvent = [...(m.timeline || [])]
-    .reverse()
-    .find(e => e.key === 'd:delivered');
-  const day = toDay(order.date);
+  const customerName =
+    addrObj?.fullName ||
+    rawOrder.customerName ||
+    rawOrder.user?.name ||
+    'Customer';
+  const phone = addrObj?.phone || rawOrder.phone || rawOrder.user?.phone || '';
+  const email = rawOrder.email || rawOrder.user?.email || '';
+  const placedAt = rawOrder.placedAt || rawOrder.createdAt || rawOrder.date || '';
+  const day = toDay(placedAt);
+
+  const courierObj =
+    rawOrder.courier && typeof rawOrder.courier === 'object' ? rawOrder.courier : null;
+  const courierId = rawOrder.courierId || courierObj?.id || '';
+  const courierName =
+    courierObj?.name ||
+    (typeof rawOrder.courier === 'string' ? rawOrder.courier : '') ||
+    rawOrder.courierName ||
+    '';
+  const trackingNo = rawOrder.trackingNo || rawOrder.trackingId || '';
+
+  const staffObj =
+    rawOrder.assignedStaff || rawOrder.staff || rawOrder.assignedTo || null;
+  const staffId =
+    rawOrder.staffId ||
+    rawOrder.assignedToId ||
+    (typeof staffObj === 'object' ? staffObj?.id : '') ||
+    '';
+  const staffName =
+    (typeof staffObj === 'object' ? staffObj?.name : staffObj) ||
+    rawOrder.assignedStaffName ||
+    '';
+
+  const rawTimeline = Array.isArray(rawOrder.timeline)
+    ? rawOrder.timeline
+    : Array.isArray(rawOrder.statusHistory)
+      ? rawOrder.statusHistory
+      : Array.isArray(rawOrder.history)
+        ? rawOrder.history
+        : [];
+  const timeline = rawTimeline.map((t) => ({
+    label: t.label || t.title || t.status || 'Update',
+    note: t.note || t.description || t.message || '',
+    at: t.createdAt || t.at || t.timestamp || placedAt,
+    by: t.actor?.name || t.by || t.staffName || '',
+  }));
+
+  const displayId = rawOrder.orderNumber || rawOrder.code || rawOrder.id;
 
   const row = {
-    id: order.id,
-    order,
-    m,
-    pinned: Boolean(m.pinned),
-    printed: Boolean(m.printed),
-    printedAt: m.printedAt || null,
-    isCounter,
-    channel,
+    id: rawOrder.id,
+    displayId,
+    raw: rawOrder,
+    order: {
+      ...rawOrder,
+      id: rawOrder.id,
+      displayId,
+      customerName,
+      phone,
+      email,
+      address: addressStr,
+      area,
+      date: placedAt,
+      items,
+      note: rawOrder.note || rawOrder.notes || rawOrder.deliveryInstructions || '',
+    },
+    pinned: pinnedSet.has(rawOrder.id),
+    printed: printedSet.has(rawOrder.id) || Boolean(rawOrder.printed),
+    isCounter: false,
+    channel: String(rawOrder.channel || 'website').toLowerCase(),
     orderStatus,
     deliveryStatus,
     paymentMethod,
     paymentStatus,
-    courier: m.courier || order.courier || '',
-    tracking: m.trackingId || order.trackingId || '',
-    consignment: m.consignmentId || order.consignmentId || '',
-    staff: m.assignedStaff || order.assignedStaff || '',
+    courierId,
+    courier: courierName,
+    tracking: trackingNo,
+    staffId,
+    staff: staffName,
     district,
     charge,
     payable,
     netProfit,
     discount,
     subtotal,
-    paid,
+    paid: effectivePaid,
     outstanding,
     cod,
-    refund,
+    payments: paymentsList,
+    timeline,
     uniqueBooks: items.length,
     copies: items.reduce((s, i) => s + num(i.quantity), 0),
     day,
-    ts: new Date(order.date).getTime() || 0,
-    deliveredDay: deliveredEvent
-      ? toDay(deliveredEvent.at)
+    ts: new Date(placedAt).getTime() || 0,
+    deliveredDay: rawOrder.deliveredAt
+      ? toDay(rawOrder.deliveredAt)
       : deliveryStatus === 'delivered'
         ? day
         : '',
   };
+
   row.haystack = [
-    order.id,
-    order.customerName,
-    order.shopName,
-    order.phone,
+    row.id,
+    row.displayId,
+    customerName,
+    phone,
     row.tracking,
-    row.consignment,
+    row.courier,
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+
   return row;
 }
 
-/* Rules: returns a reason string when the move is NOT allowed, otherwise null. */
 function canOrderMove(row, to) {
-  if (row.isCounter) return 'Counter sales follow the counter workflow';
-  if (!ORDER_FLOW[row.orderStatus]?.includes(to))
+  if (!ORDER_FLOW[row.orderStatus]?.includes(to)) {
     return 'Not a valid next step from the current status';
-  if (to === 'cancelled' && row.orderStatus === 'delivered')
-    return 'Delivered orders should use return flow';
+  }
   return null;
 }
-
-function canDeliveryMove(row, to) {
-  if (row.isCounter) return 'Counter sales have no delivery workflow';
-  if (row.orderStatus === 'cancelled') return 'Order is cancelled';
-  if (!DELIVERY_FLOW[row.deliveryStatus]?.includes(to))
-    return 'Not a valid next step from the current status';
-  if (to === 'shipped' && !row.courier) return 'Assign a courier first';
-  return null;
-}
-
-/* Status kept in the existing useData() order record (new / processing / shipped / delivered / cancelled). */
-const contextOrderTarget = to =>
-  to === 'cancelled'
-    ? 'cancelled'
-    : to === 'approved'
-      ? 'processing'
-      : to === 'shipping'
-        ? 'shipped'
-        : to === 'delivered'
-          ? 'delivered'
-          : null;
-const contextDeliveryTarget = to =>
-  to === 'ready_to_ship'
-    ? 'processing'
-    : ['shipped', 'in_transit', 'out_for_delivery'].includes(to)
-      ? 'shipped'
-      : to === 'delivered'
-        ? 'delivered'
-        : null;
 
 /* ------------------------------------------------------------------ */
 /* Printing & export                                                   */
@@ -459,9 +522,9 @@ function invoiceHtml(row) {
     .join('');
   return `<div class="page">
 <div class="center"><h2>${esc(PUBLISHER_NAME)}</h2><p class="muted">Invoice</p></div>
-<p><b>Order:</b> ${esc(o.id)} &nbsp; <b>Date:</b> ${esc(fmtDate(o.date))} &nbsp; <b>Channel:</b> ${esc(labelOf(CHANNELS, row.channel))}</p>
-<p><b>${row.isCounter ? 'Shop' : 'Customer'}:</b> ${esc(o.shopName || o.customerName)} &nbsp; <b>Phone:</b> ${esc(o.phone)}</p>
-<p><b>Address:</b> ${esc(o.address || 'Showroom')}</p>
+<p><b>Order:</b> ${esc(row.displayId)} &nbsp; <b>Date:</b> ${esc(fmtDate(o.date))} &nbsp; <b>Channel:</b> ${esc(labelOf(CHANNELS, row.channel))}</p>
+<p><b>Customer:</b> ${esc(o.customerName)} &nbsp; <b>Phone:</b> ${esc(o.phone)}</p>
+<p><b>Address:</b> ${esc(o.address || 'Dhaka')}</p>
 <table><thead><tr><th>Sl</th><th>Book</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Subtotal</th></tr></thead><tbody>${lines}</tbody></table>
 <table style="max-width:320px;margin-left:auto">
 <tr><td>Subtotal</td><td class="r">৳${row.subtotal}</td></tr>
@@ -475,50 +538,45 @@ function invoiceHtml(row) {
 
 function labelHtml(row) {
   const o = row.order;
-  const m = row.m;
   return `<div class="page"><div class="box">
 <h3>${esc(PUBLISHER_NAME)}</h3>
-<p class="muted">Order ${esc(o.id)} · ${esc(labelOf(CHANNELS, row.channel))}</p>
+<p class="muted">Order ${esc(row.displayId)} · ${esc(labelOf(CHANNELS, row.channel))}</p>
 <hr/>
-<p><b>To:</b> ${esc(m.recipientName || o.customerName || o.shopName)}</p>
-<p><b>Phone:</b> ${esc(m.recipientPhone || o.phone)}</p>
-<p><b>Address:</b> ${esc(m.shipAddress || o.address)}</p>
+<p><b>To:</b> ${esc(o.customerName)}</p>
+<p><b>Phone:</b> ${esc(o.phone)}</p>
+<p><b>Address:</b> ${esc(o.address || '—')}</p>
 <p><b>District:</b> ${esc(row.district || '—')}</p>
 <hr/>
 <p><b>Courier:</b> ${esc(row.courier || '—')}</p>
-<p><b>Consignment:</b> ${esc(row.consignment || '—')} &nbsp; <b>Tracking:</b> ${esc(row.tracking || '—')}</p>
+<p><b>Tracking No:</b> ${esc(row.tracking || '—')}</p>
 <p><b>Books:</b> ${row.copies} copies</p>
 <h3>${row.cod > 0 ? `COLLECT (COD): ৳${row.cod}` : 'PREPAID'}</h3>
 </div></div>`;
 }
 
 const exportColumns = [
-  ['Order ID', r => r.id],
-  ['Channel', r => labelOf(CHANNELS, r.channel)],
-  ['Customer / Shop', r => r.order.shopName || r.order.customerName],
-  ['Phone', r => r.order.phone],
-  ['Books', r => r.uniqueBooks],
-  ['Copies', r => r.copies],
-  ['Order Amount', r => r.payable],
-  ['Delivery Charge', r => r.charge],
-  ['Payment Status', r => labelOf(PAYMENT_STATUSES, r.paymentStatus)],
-  ['Order Status', r => labelOf(ORDER_STATUSES, r.orderStatus)],
-  [
-    'Delivery Status',
-    r => (r.isCounter ? '—' : labelOf(DELIVERY_STATUSES, r.deliveryStatus)),
-  ],
-  ['Order Date', r => fmtDate(r.order.date)],
-  ['Courier', r => r.courier],
-  ['Tracking ID', r => r.tracking],
-  ['Consignment ID', r => r.consignment],
-  ['District', r => r.district],
-  ['Assigned Staff', r => r.staff],
+  ['Order ID', (r) => r.displayId],
+  ['Channel', (r) => labelOf(CHANNELS, r.channel)],
+  ['Customer', (r) => r.order.customerName],
+  ['Phone', (r) => r.order.phone],
+  ['Books', (r) => r.uniqueBooks],
+  ['Copies', (r) => r.copies],
+  ['Order Amount', (r) => r.payable],
+  ['Delivery Charge', (r) => r.charge],
+  ['Payment Status', (r) => labelOf(PAYMENT_STATUSES, r.paymentStatus)],
+  ['Order Status', (r) => labelOf(ORDER_STATUSES, r.orderStatus)],
+  ['Delivery Status', (r) => labelOf(DELIVERY_STATUSES, r.deliveryStatus)],
+  ['Order Date', (r) => fmtDate(r.order.date)],
+  ['Courier', (r) => r.courier],
+  ['Tracking No', (r) => r.tracking],
+  ['District', (r) => r.district],
+  ['Assigned Staff', (r) => r.staff],
 ];
 
 function downloadCsv(list) {
-  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [exportColumns.map(([h]) => cell(h)).join(',')];
-  list.forEach(r =>
+  list.forEach((r) =>
     lines.push(exportColumns.map(([, f]) => cell(f(r))).join(',')),
   );
   const blob = new Blob([`\uFEFF${lines.join('\n')}`], {
@@ -538,8 +596,7 @@ function reportHtml(list, subtitle) {
       ![
         'Phone',
         'Delivery Charge',
-        'Tracking ID',
-        'Consignment ID',
+        'Tracking No',
         'District',
         'Assigned Staff',
         'Copies',
@@ -548,7 +605,7 @@ function reportHtml(list, subtitle) {
   const head = cols.map(([h]) => `<th>${esc(h)}</th>`).join('');
   const body = list
     .map(
-      r => `<tr>${cols.map(([, f]) => `<td>${esc(f(r))}</td>`).join('')}</tr>`,
+      (r) => `<tr>${cols.map(([, f]) => `<td>${esc(f(r))}</td>`).join('')}</tr>`,
     )
     .join('');
   const total = list.reduce((s, r) => s + r.payable, 0);
@@ -556,7 +613,7 @@ function reportHtml(list, subtitle) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Small UI pieces                                                     */
+/* UI Primitives                                                       */
 /* ------------------------------------------------------------------ */
 
 const inputCls =
@@ -565,7 +622,6 @@ const btnBase =
   'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
 const btnOutline = `${btnBase} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`;
 const btnPrimary = `${btnBase} bg-primary text-dark hover:bg-primary-hover`;
-const btnDanger = `${btnBase} border border-red-200 bg-white text-red-600 hover:bg-red-50`;
 
 function Pill({ list, value }) {
   return (
@@ -597,7 +653,7 @@ function TextInput({ label, value, onChange, type = 'text', hint, ...rest }) {
       <input
         type={type}
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         className={inputCls}
         {...rest}
       />
@@ -609,12 +665,12 @@ function FilterSelect({ label, value, onChange, options }) {
   return (
     <select
       value={value}
-      onChange={e => onChange(e.target.value)}
+      onChange={(e) => onChange(e.target.value)}
       aria-label={label}
-      className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 outline-none focus:border-blue-500"
+      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 outline-none focus:border-blue-500"
     >
       <option value="">{`All ${label}`}</option>
-      {options.map(o => (
+      {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
@@ -626,7 +682,7 @@ function FilterSelect({ label, value, onChange, options }) {
 function Section({ title, children, right }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white">
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <h3 className="text-sm font-bold text-slate-800">{title}</h3>
         {right}
       </div>
@@ -670,7 +726,7 @@ function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl"
       >
         <h3 className="font-heading text-lg font-bold text-dark">{title}</h3>
@@ -711,424 +767,172 @@ function ConfirmDialog({
 /* Order details modal                                                 */
 /* ------------------------------------------------------------------ */
 
-function IssuesTab({ row, api }) {
-  const m = row.m;
-  const attempts = m.attempts || [];
-  const info = m.returnInfo;
-  const canFail = ['shipped', 'in_transit', 'out_for_delivery'].includes(
-    row.deliveryStatus,
-  );
-  const canStartReturn =
-    ['delivery_failed', 'delivered'].includes(row.deliveryStatus) && !info;
+function OrderDetailsModal({
+  row,
+  rows,
+  books,
+  couriers,
+  staffOptions,
+  api,
+  onClose,
+}) {
+  const [detailRow, setDetailRow] = useState(row);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const [fail, setFail] = useState({
-    reason: '',
-    courierNotes: '',
-    customerNotes: '',
-    nextAction: '',
-    staff: row.staff || '',
-  });
-  const setF = key => value => setFail(prev => ({ ...prev, [key]: value }));
-
-  const [retReason, setRetReason] = useState('');
-  const [items, setItems] = useState(
-    () =>
-      info?.items ??
-      (row.order.items || []).map(i => ({
-        bookId: i.bookId,
-        title: i.title,
-        ordered: num(i.quantity),
-        returnedQty: num(i.quantity),
-        condition: 'good',
-      })),
-  );
-  const [refund, setRefund] = useState(String(info?.refund ?? 0));
-  const [decisionNote, setDecisionNote] = useState('');
-
-  const patchItem = (idx, patch) =>
-    setItems(list =>
-      list.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
-    );
-  const goodCopies = items
-    .filter(i => i.condition === 'good')
-    .reduce((s, i) => s + num(i.returnedQty), 0);
-  const damagedCopies = items
-    .filter(i => i.condition === 'damaged')
-    .reduce((s, i) => s + num(i.returnedQty), 0);
-
-  return (
-    <div className="space-y-4">
-      <Section title="Failed delivery">
-        {canFail && (
-          <div className="mb-4 grid gap-3 sm:grid-cols-2">
-            <TextInput
-              label="Failure reason *"
-              value={fail.reason}
-              onChange={setF('reason')}
-              list="fail-reasons"
-              placeholder="e.g. Customer not reachable"
-            />
-            <datalist id="fail-reasons">
-              {[
-                'Customer not reachable',
-                'Customer refused',
-                'Wrong address',
-                'Address not found',
-                'Customer asked to reschedule',
-              ].map(r => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-            <TextInput
-              label="Responsible staff"
-              value={fail.staff}
-              onChange={setF('staff')}
-            />
-            <TextInput
-              label="Courier notes"
-              value={fail.courierNotes}
-              onChange={setF('courierNotes')}
-            />
-            <TextInput
-              label="Customer contact notes"
-              value={fail.customerNotes}
-              onChange={setF('customerNotes')}
-            />
-            <div className="sm:col-span-2">
-              <TextInput
-                label="Next action"
-                value={fail.nextAction}
-                onChange={setF('nextAction')}
-                placeholder="e.g. Re-attempt tomorrow"
-              />
-            </div>
-            <div className="sm:col-span-2 flex items-center justify-between gap-2">
-              <p className="text-xs text-slate-500">
-                This will be attempt #{attempts.length + 1}.
-              </p>
-              <button
-                type="button"
-                onClick={() => api.saveFailed(row, fail)}
-                className={btnDanger}
-              >
-                <FiXCircle size={14} /> Record failed delivery
-              </button>
-            </div>
-          </div>
-        )}
-        {!canFail && attempts.length === 0 && (
-          <p className="text-sm text-slate-400">
-            A failed delivery can be recorded once the order is shipped.
-          </p>
-        )}
-        {attempts.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500">
-                  <th className="py-2 pr-3 font-medium">#</th>
-                  <th className="py-2 pr-3 font-medium">Reason</th>
-                  <th className="py-2 pr-3 font-medium">Notes</th>
-                  <th className="py-2 pr-3 font-medium">Next action</th>
-                  <th className="py-2 font-medium">By / when</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {attempts.map(a => (
-                  <tr key={a.n}>
-                    <td className="py-2 pr-3 font-semibold">{a.n}</td>
-                    <td className="py-2 pr-3">{a.reason}</td>
-                    <td className="py-2 pr-3 text-slate-500">
-                      {[a.courierNotes, a.customerNotes]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
-                    </td>
-                    <td className="py-2 pr-3 text-slate-500">
-                      {a.nextAction || '—'}
-                    </td>
-                    <td className="py-2 text-xs text-slate-500">
-                      {a.staff || a.by} · {fmtDateTime(a.at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
-
-      <Section title="Return & refund">
-        {!info && !canStartReturn && (
-          <p className="text-sm text-slate-400">
-            A return can be started after a failed delivery or after delivery.
-          </p>
-        )}
-
-        {!info && canStartReturn && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              label="Return reason *"
-              value={retReason}
-              onChange={setRetReason}
-              list="return-reasons"
-              placeholder="e.g. Damaged in transit"
-            />
-            <datalist id="return-reasons">
-              {[
-                'Customer refused',
-                'Damaged in transit',
-                'Wrong book delivered',
-                'Changed mind',
-                'Undeliverable',
-              ].map(r => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={() => api.startReturn(row, retReason, items)}
-                className={btnPrimary}
-              >
-                <FiRotateCcw size={14} /> Start return
-              </button>
-            </div>
-          </div>
-        )}
-
-        {info && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  info.status === 'approved'
-                    ? TONES.emerald
-                    : info.status === 'rejected'
-                      ? TONES.rose
-                      : TONES.amber
-                }`}
-              >
-                {info.status === 'pending_inspection'
-                  ? 'Pending inspection'
-                  : info.status === 'approved'
-                    ? 'Return approved'
-                    : 'Return rejected'}
-              </span>
-              <span className="text-slate-600">Reason: {info.reason}</span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="py-2 pr-3 font-medium">Book</th>
-                    <th className="py-2 pr-3 font-medium">Ordered</th>
-                    <th className="py-2 pr-3 font-medium">Returned qty</th>
-                    <th className="py-2 font-medium">Condition</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((it, idx) => (
-                    <tr key={it.bookId ?? idx}>
-                      <td className="py-2 pr-3 font-medium text-slate-800">
-                        {it.title}
-                      </td>
-                      <td className="py-2 pr-3">{it.ordered}</td>
-                      <td className="py-2 pr-3">
-                        <input
-                          type="number"
-                          min="0"
-                          max={it.ordered}
-                          disabled={info.status !== 'pending_inspection'}
-                          value={it.returnedQty}
-                          onChange={e =>
-                            patchItem(idx, {
-                              returnedQty: Math.min(
-                                it.ordered,
-                                Math.max(0, num(e.target.value)),
-                              ),
-                            })
-                          }
-                          className={`${inputCls} w-24`}
-                        />
-                      </td>
-                      <td className="py-2">
-                        <select
-                          disabled={info.status !== 'pending_inspection'}
-                          value={it.condition}
-                          onChange={e =>
-                            patchItem(idx, { condition: e.target.value })
-                          }
-                          className={`${inputCls} w-32`}
-                        >
-                          <option value="good">Good</option>
-                          <option value="damaged">Damaged</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <p className="text-xs text-slate-500">
-              Good: <b>{goodCopies}</b> copies · Damaged: <b>{damagedCopies}</b>{' '}
-              copies. Returned books are never added to sellable stock
-              automatically.
-            </p>
-
-            {info.status === 'pending_inspection' ? (
-              <div className="space-y-3 rounded-lg bg-slate-50 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-slate-600">
-                    {info.inspected
-                      ? 'Inspection saved.'
-                      : 'Save the inspection before approving.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => api.saveInspection(row, items)}
-                    className={btnOutline}
-                  >
-                    Save inspection
-                  </button>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <TextInput
-                    label={`Refund amount (৳) — paid ${formatCurrency(row.paid)}`}
-                    type="number"
-                    min="0"
-                    max={row.paid}
-                    value={refund}
-                    onChange={setRefund}
-                  />
-                  <TextInput
-                    label="Decision note"
-                    value={decisionNote}
-                    onChange={setDecisionNote}
-                  />
-                </div>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      api.decideReturn(row, 'rejected', {
-                        refund: 0,
-                        note: decisionNote,
-                      })
-                    }
-                    className={btnDanger}
-                  >
-                    Reject return
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!info.inspected}
-                    onClick={() =>
-                      api.decideReturn(row, 'approved', {
-                        refund,
-                        note: decisionNote,
-                      })
-                    }
-                    className={`${btnBase} bg-emerald-600 text-white hover:bg-emerald-700`}
-                  >
-                    Approve return
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                <p>
-                  Decision by {info.decidedBy} on {fmtDateTime(info.decidedAt)}
-                  {info.decisionNote && ` — ${info.decisionNote}`}
-                </p>
-                {info.status === 'approved' && (
-                  <p className="mt-1">
-                    Refund: <b>{formatCurrency(info.refund)}</b>
-                  </p>
-                )}
-                {info.status === 'approved' && (
-                  <p className="mt-1 text-xs text-amber-700">
-                    Inventory has not been changed by this screen. Restock the{' '}
-                    {goodCopies} good copies from the stock page.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </Section>
-    </div>
-  );
-}
-
-function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
-  const [showIssues, setShowIssues] = useState(false);
-  const { order, m } = row;
   const [courierForm, setCourierForm] = useState({
-    courier: row.courier || '',
-    consignmentId: row.consignment || '',
-    trackingId: row.tracking || '',
-    courierStatus: m.courierStatus || '',
+    courierId: row.courierId || '',
+    trackingNo: row.tracking || '',
   });
+  const [deliveryStatusDraft, setDeliveryStatusDraft] = useState(row.deliveryStatus);
   const [courierNote, setCourierNote] = useState('');
+  const [showPaymentBox, setShowPaymentBox] = useState(false);
+  const [paymentForm, setPaymentForm] = useState({
+    amount: String(row.outstanding > 0 ? row.outstanding : row.payable || ''),
+    method: row.paymentMethod?.toUpperCase() || 'CASH',
+    transactionId: '',
+  });
 
   useEffect(() => {
-    const onKey = e => e.key === 'Escape' && onClose();
+    setDetailRow(row);
+    setCourierForm({
+      courierId: row.courierId || '',
+      trackingNo: row.tracking || '',
+    });
+    setDeliveryStatusDraft(row.deliveryStatus);
+    setPaymentForm({
+      amount: String(row.outstanding > 0 ? row.outstanding : row.payable || ''),
+      method: row.paymentMethod?.toUpperCase() || 'CASH',
+      transactionId: '',
+    });
+  }, [row]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingDetail(true);
+    ordersApi
+      .getAdminOrderById(row.id)
+      .then((res) => {
+        if (!active || !res?.data) return;
+        const normalized = api.normalizeSingleOrder(res.data);
+        setDetailRow(normalized);
+        setCourierForm({
+          courierId: normalized.courierId || '',
+          trackingNo: normalized.tracking || '',
+        });
+        setDeliveryStatusDraft(normalized.deliveryStatus);
+      })
+      .catch(() => {
+        // Keep list row if single fetch fails
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, row.id]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const activeRow = detailRow || row;
+  const { order } = activeRow;
+
   const previousOrders = rows.filter(
-    r => r.id !== row.id && order.phone && r.order.phone === order.phone,
+    (r) => r.id !== activeRow.id && order.phone && r.order.phone === order.phone,
   ).length;
+
   const timeline = [
     {
-      key: 'placed',
       label: 'Order Placed',
       at: order.date,
       by: order.customerName || 'Customer',
-      note: order.notes || order.deliveryInstructions || '',
+      note: order.note || '',
     },
-    ...(m.timeline || []),
+    ...(activeRow.timeline || []),
   ];
 
-  const nextOrder = (ORDER_FLOW[row.orderStatus] || []).filter(
-    s => s !== 'cancelled',
+  const nextOrder = (ORDER_FLOW[activeRow.orderStatus] || []).filter(
+    (s) => s !== 'cancelled',
   );
-  const cancelReason = canOrderMove(row, 'cancelled');
-  const notePreview = order.deliveryInstructions || order.note || order.notes;
+  const cancelReason = canOrderMove(activeRow, 'cancelled');
   const stageSteps = ['new', 'approved', 'shipping', 'delivered'];
-  const stageIdx = stageSteps.indexOf(row.orderStatus);
+  const stageIdx = stageSteps.indexOf(activeRow.orderStatus);
 
   const askCancel = () =>
     api.askConfirm({
-      title: `Cancel order ${row.id}?`,
-      body: 'The order will be cancelled and recorded in the tracking timeline.',
+      title: `Cancel order ${activeRow.displayId}?`,
+      body: 'The order will be cancelled on the server.',
       confirmLabel: 'Cancel order',
       danger: true,
       withNote: true,
-      onConfirm: note => api.moveOrder(row, 'cancelled', note),
+      onConfirm: async (note) => {
+        setSaving(true);
+        await api.moveOrder(activeRow, 'cancelled', note);
+        setSaving(false);
+      },
     });
 
-  const handleSaveCourier = e => {
+  const handleSaveCourier = async (e) => {
     e.preventDefault();
-    api.saveShipment(row, {
-      ...courierForm,
-      shipDate: m.shipDate || todayLocal(),
-      eta: m.eta || '',
-      deliveryCharge: String(row.charge || ''),
-      recipientName: m.recipientName || order.customerName || '',
-      recipientPhone: toEnglishDigits(m.recipientPhone || order.phone || ''),
-      shipAddress: m.shipAddress || order.address || '',
-    });
+    if (!courierForm.courierId) {
+      toast.error('Please select a courier');
+      return;
+    }
+    setSaving(true);
+    const updated = await api.saveCourier(activeRow, courierForm);
+    if (updated) setDetailRow(updated);
+    setSaving(false);
   };
 
-  const handleAddNote = e => {
+  const handleDeliveryStatusSave = async () => {
+    setSaving(true);
+    const updated = await api.updateDeliveryStatus(
+      activeRow,
+      deliveryStatusDraft,
+      courierNote,
+    );
+    if (updated) {
+      setDetailRow(updated);
+      setCourierNote('');
+    }
+    setSaving(false);
+  };
+
+  const handleAssignStaff = async (staffId) => {
+    setSaving(true);
+    const updated = await api.assignStaff(activeRow, staffId);
+    if (updated) setDetailRow(updated);
+    setSaving(false);
+  };
+
+  const handleRecordPayment = async (e) => {
     e.preventDefault();
-    if (!courierNote.trim()) return;
-    api.addTrackingNote(row, courierNote.trim());
-    setCourierNote('');
+    if (!Number(paymentForm.amount) || Number(paymentForm.amount) <= 0) {
+      toast.error('Enter a valid payment amount');
+      return;
+    }
+    setSaving(true);
+    const updated = await api.recordPayment(activeRow, paymentForm);
+    if (updated) {
+      setDetailRow(updated);
+      setShowPaymentBox(false);
+    }
+    setSaving(false);
+  };
+
+  const handleStatusMove = async (nextStatus) => {
+    setSaving(true);
+    const updated = await api.moveOrder(activeRow, nextStatus, courierNote);
+    if (updated) {
+      setDetailRow(updated);
+      setCourierNote('');
+    }
+    setSaving(false);
   };
 
   return (
@@ -1139,106 +943,80 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Order ${row.id}`}
-        onClick={e => e.stopPropagation()}
+        aria-label={`Order ${activeRow.displayId}`}
+        onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50 shadow-2xl"
       >
-        {/* Clean Header: Order ID, Status, Printed/Unprinted, Note */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4">
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-heading text-lg font-bold text-slate-900">
-                {row.id}
+                {activeRow.displayId}
               </h2>
-              <Pill list={ORDER_STATUSES} value={row.orderStatus} />
-              <span
-                className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  row.printed
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {row.printed ? 'Printed' : 'Unprinted'}
-              </span>
-              <Pill list={PAYMENT_METHODS} value={row.paymentMethod} />
+              <Pill list={ORDER_STATUSES} value={activeRow.orderStatus} />
+              <Pill list={DELIVERY_STATUSES} value={activeRow.deliveryStatus} />
+              <Pill list={PAYMENT_METHODS} value={activeRow.paymentMethod} />
+              {loadingDetail && (
+                <span className="text-[11px] text-slate-400">Syncing...</span>
+              )}
             </div>
             <p className="mt-1 text-xs text-slate-500">
               {fmtDateTime(order.date)}
-              {notePreview ? ` · Note: ${notePreview}` : ''}
+              {order.note ? ` · Note: ${order.note}` : ''}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => api.printInvoices([row])}
+              onClick={() => api.printInvoices([activeRow])}
               className={btnOutline}
             >
-              <FiPrinter size={14} /> {row.printed ? 'Reprint' : 'Print'}
+              <FiPrinter size={14} /> {activeRow.printed ? 'Reprint' : 'Print'}
             </button>
             <button
               type="button"
-              onClick={() => api.printLabels([row])}
+              onClick={() => api.printLabels([activeRow])}
               className={btnOutline}
             >
               <FiTag size={14} /> Label
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className={btnOutline}
-            >
+            <button type="button" onClick={onClose} className={btnOutline}>
               Close
             </button>
           </div>
         </div>
 
-        {/* Stacked Clean Body (Items -> Invoice -> Customer Info -> Courier/Order Timeline) */}
+        {/* Body */}
         <div className="space-y-4 overflow-y-auto p-5">
           {/* 1. Book Items & Invoice Totals */}
           <Section
-            title={`Book Items (${row.uniqueBooks} ${row.uniqueBooks === 1 ? 'book' : 'books'}, ${row.copies} ${row.copies === 1 ? 'copy' : 'copies'})`}
+            title={`Book Items (${activeRow.uniqueBooks} ${activeRow.uniqueBooks === 1 ? 'book' : 'books'}, ${activeRow.copies} ${activeRow.copies === 1 ? 'copy' : 'copies'})`}
           >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[580px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="whitespace-nowrap py-2 pr-3 font-medium">
-                      Book
-                    </th>
-                    <th className="whitespace-nowrap py-2 pr-3 font-medium">
-                      SKU / ISBN
-                    </th>
-                    <th className="whitespace-nowrap py-2 pr-3 text-center font-medium">
-                      Qty
-                    </th>
-                    <th className="whitespace-nowrap py-2 pr-3 text-right font-medium">
-                      Unit Price
-                    </th>
-                    <th className="whitespace-nowrap py-2 pr-3 text-center font-medium">
-                      Discount
-                    </th>
-                    <th className="whitespace-nowrap py-2 text-right font-medium">
-                      Total
-                    </th>
+                    <th className="whitespace-nowrap py-2 pr-3 font-medium">Book</th>
+                    <th className="whitespace-nowrap py-2 pr-3 font-medium">SKU / ISBN</th>
+                    <th className="whitespace-nowrap py-2 pr-3 text-center font-medium">Qty</th>
+                    <th className="whitespace-nowrap py-2 pr-3 text-right font-medium">Unit Price</th>
+                    <th className="whitespace-nowrap py-2 pr-3 text-center font-medium">Discount</th>
+                    <th className="whitespace-nowrap py-2 text-right font-medium">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {(order.items || []).map((item, idx) => {
-                    const book = books.find(
-                      b => String(b.id) === String(item.bookId),
-                    );
-                    const cover =
-                      book?.cover ?? book?.coverImage ?? book?.image;
-                    const retail = num(
-                      book?.retailPrice ?? book?.price ?? item.price,
-                    );
+                    const book = books.find((b) => String(b.id) === String(item.bookId));
+                    const cover = item.cover || book?.coverImageUrl || book?.cover;
+                    const retail = num(book?.retailPrice ?? book?.price ?? item.price);
                     const unitPrice = num(item.price);
                     const discountPct =
                       book?.offer != null
                         ? num(book.offer)
                         : retail > unitPrice && retail > 0
                           ? Math.round(((retail - unitPrice) / retail) * 100)
-                          : 25;
+                          : 0;
                     return (
                       <tr key={item.bookId ?? idx}>
                         <td className="py-2.5 pr-3">
@@ -1260,7 +1038,7 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
                           </div>
                         </td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-xs text-slate-500">
-                          {book?.sku || book?.isbn || item.sku || '—'}
+                          {item.sku || item.isbn || book?.sku || '—'}
                         </td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-center text-slate-700">
                           {item.quantity}
@@ -1283,119 +1061,162 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
               </table>
             </div>
 
-            {/* Invoice Breakdown */}
             <div className="mt-4 border-t border-slate-100 pt-3">
               <div className="ml-auto max-w-xs space-y-1 text-xs">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span>{formatCurrency(row.subtotal)}</span>
+                  <span>{formatCurrency(activeRow.subtotal)}</span>
                 </div>
-                {row.discount > 0 && (
+                {activeRow.discount > 0 && (
                   <div className="flex justify-between text-slate-600">
                     <span>Discount</span>
-                    <span>− {formatCurrency(row.discount)}</span>
+                    <span>− {formatCurrency(activeRow.discount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-slate-600">
                   <span>Delivery Charge</span>
-                  <span>{formatCurrency(row.charge)}</span>
+                  <span>{formatCurrency(activeRow.charge)}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold text-slate-900">
                   <span>Invoice Total</span>
-                  <span>{formatCurrency(row.payable)}</span>
+                  <span>{formatCurrency(activeRow.payable)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Payment ({labelOf(PAYMENT_METHODS, row.paymentMethod)})</span>
+                  <span>Paid Amount</span>
+                  <span className="font-semibold text-emerald-700">
+                    {formatCurrency(activeRow.paid)}
+                  </span>
+                </div>
+                {activeRow.outstanding > 0 && (
+                  <div className="flex justify-between text-rose-600">
+                    <span>Due / Outstanding</span>
+                    <span className="font-semibold">
+                      {formatCurrency(activeRow.outstanding)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-slate-600">
+                  <span>Payment ({labelOf(PAYMENT_METHODS, activeRow.paymentMethod)})</span>
                   <span className="font-semibold">
-                    {labelOf(PAYMENT_STATUSES, row.paymentStatus)}
+                    {labelOf(PAYMENT_STATUSES, activeRow.paymentStatus)}
                   </span>
                 </div>
               </div>
             </div>
           </Section>
 
-          {/* 2. Customer Information & Full Address */}
+          {/* 2. Customer Information */}
           <Section title="Customer Information">
             <InfoGrid
               items={[
                 ['Name', order.customerName],
                 ['Phone', toEnglishDigits(order.phone)],
-                [
-                  'Alternative Phone',
-                  toEnglishDigits(order.altPhone || order.alternativePhone),
-                ],
                 ['Email', order.email],
                 ['Full Address', order.address],
-                ['District', row.district],
-                ['Area / Thana', order.area || order.thana],
-                ['Note', notePreview],
+                ['District', activeRow.district],
+                ['Area / Thana', order.area],
+                ['Note', order.note],
                 ['Previous Orders', String(previousOrders)],
               ]}
             />
           </Section>
 
-          {/* 3. Order Status & Courier Tracking (Top-to-Bottom Courier Style) */}
+          {/* 3. Order Status, Payment & Courier Tracking */}
           <Section
-            title="Order & Courier Tracking"
+            title="Order, Payment & Courier Tracking"
             right={
               <div className="flex flex-wrap items-center gap-1.5">
-                {nextOrder.map(s => {
-                  const why = canOrderMove(row, s);
+                {nextOrder.map((s) => {
+                  const why = canOrderMove(activeRow, s);
                   return (
                     <button
                       key={s}
                       type="button"
-                      disabled={Boolean(why)}
+                      disabled={saving || Boolean(why)}
                       title={why || ''}
-                      onClick={() => api.moveOrder(row, s)}
+                      onClick={() => handleStatusMove(s)}
                       className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                     >
                       → {labelOf(ORDER_STATUSES, s)}
                     </button>
                   );
                 })}
-                {ORDER_FLOW[row.orderStatus]?.includes('cancelled') && (
+                {ORDER_FLOW[activeRow.orderStatus]?.includes('cancelled') && (
                   <button
                     type="button"
-                    disabled={Boolean(cancelReason)}
+                    disabled={saving || Boolean(cancelReason)}
                     title={cancelReason || ''}
                     onClick={askCancel}
-                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40"
                   >
                     Cancel
                   </button>
                 )}
-                {order.paymentMethod !== 'cod' &&
-                  row.paymentStatus === 'unpaid' && (
-                    <button
-                      type="button"
-                      onClick={() => api.verifyPayment(row)}
-                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Verify Payment
-                    </button>
-                  )}
-                {order.paymentMethod === 'cod' &&
-                  row.orderStatus === 'delivered' &&
-                  ['unpaid', 'partial'].includes(row.paymentStatus) && (
-                    <button
-                      type="button"
-                      onClick={() => api.markCod(row)}
-                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      COD Collected
-                    </button>
-                  )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setShowPaymentBox((v) => !v)}
+                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {showPaymentBox ? 'Close Payment' : 'Record Payment'}
+                </button>
               </div>
             }
           >
-            {/* Visual Top-to-Bottom Stage Pipeline + Courier Updates */}
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-              {/* Left: Top-to-Bottom Courier Timeline & Notes */}
+            {showPaymentBox && (
+              <form
+                onSubmit={handleRecordPayment}
+                className="mb-4 grid gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 sm:grid-cols-4"
+              >
+                <TextInput
+                  label="Amount (৳)"
+                  type="number"
+                  min="1"
+                  step="any"
+                  value={paymentForm.amount}
+                  onChange={(v) => setPaymentForm((p) => ({ ...p, amount: v }))}
+                />
+                <Field label="Method">
+                  <select
+                    value={paymentForm.method}
+                    onChange={(e) =>
+                      setPaymentForm((p) => ({ ...p, method: e.target.value }))
+                    }
+                    className={inputCls}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="COD">COD</option>
+                    <option value="BKASH">bKash</option>
+                    <option value="NAGAD">Nagad</option>
+                    <option value="BANK">Bank</option>
+                  </select>
+                </Field>
+                <TextInput
+                  label="Transaction ID (optional)"
+                  value={paymentForm.transactionId}
+                  onChange={(v) =>
+                    setPaymentForm((p) => ({ ...p, transactionId: v }))
+                  }
+                  placeholder="TXN12345"
+                />
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className={`${btnPrimary} w-full`}
+                  >
+                    <FiDollarSign size={14} /> Save Payment
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
+              {/* Left: Stage Pipeline, Timeline & Delivery Status */}
               <div>
                 <div className="mb-4 flex flex-wrap items-center gap-1.5">
                   {stageSteps.map((stage, idx) => {
-                    const isCancelled = row.orderStatus === 'cancelled';
+                    const isCancelled = activeRow.orderStatus === 'cancelled';
                     const done = !isCancelled && idx <= stageIdx;
                     const current = !isCancelled && idx === stageIdx;
                     return (
@@ -1405,22 +1226,56 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
                           current
                             ? 'bg-blue-600 text-white'
                             : done
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-slate-50 text-slate-400 border border-slate-200'
+                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border border-slate-200 bg-slate-50 text-slate-400'
                         }`}
                       >
                         {labelOf(ORDER_STATUSES, stage)}
                       </span>
                     );
                   })}
-                  {row.orderStatus === 'cancelled' && (
-                    <span className="rounded-md bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 border border-rose-200">
+                  {activeRow.orderStatus === 'cancelled' && (
+                    <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
                       Cancelled
                     </span>
                   )}
                 </div>
 
-                {/* Vertical Courier-style feed from top down */}
+                {/* Delivery Status Selector */}
+                <div className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="min-w-[170px] flex-1">
+                    <Field label="Delivery Status">
+                      <select
+                        value={deliveryStatusDraft}
+                        onChange={(e) => setDeliveryStatusDraft(e.target.value)}
+                        className={inputCls}
+                      >
+                        {DELIVERY_STATUSES.map((ds) => (
+                          <option key={ds.value} value={ds.value}>
+                            {ds.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                  <div className="min-w-[180px] flex-1">
+                    <TextInput
+                      label="Update Note"
+                      value={courierNote}
+                      onChange={setCourierNote}
+                      placeholder="Optional status note..."
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleDeliveryStatusSave}
+                    className={btnPrimary}
+                  >
+                    Update Delivery
+                  </button>
+                </div>
+
                 <ol className="relative space-y-4 border-l-2 border-slate-200 pl-5">
                   {timeline.map((event, idx) => {
                     const isLatest = idx === timeline.length - 1;
@@ -1441,9 +1296,7 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
                             </span>
                           </div>
                           {event.note && (
-                            <p className="mt-1 text-xs text-slate-600">
-                              {event.note}
-                            </p>
+                            <p className="mt-1 text-xs text-slate-600">{event.note}</p>
                           )}
                           {event.by && (
                             <p className="mt-0.5 text-[11px] text-slate-400">
@@ -1455,117 +1308,70 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
                     );
                   })}
                 </ol>
-
-                {/* Add Note directly into courier timeline */}
-                <form onSubmit={handleAddNote} className="mt-4 flex gap-2">
-                  <input
-                    type="text"
-                    value={courierNote}
-                    onChange={e => setCourierNote(e.target.value)}
-                    placeholder="Add courier or order update note..."
-                    className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-blue-500"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Add Note
-                  </button>
-                </form>
               </div>
 
-              {/* Right: Courier & Staff Details */}
+              {/* Right: Courier & Staff Assignment */}
               <form
                 onSubmit={handleSaveCourier}
                 className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-xs"
               >
-                <p className="font-semibold text-slate-800">Courier Details</p>
+                <p className="font-semibold text-slate-800">Courier & Staff Assignment</p>
                 <Field label="Courier">
                   <select
-                    value={courierForm.courier}
-                    onChange={e =>
-                      setCourierForm(prev => ({
+                    value={courierForm.courierId}
+                    onChange={(e) =>
+                      setCourierForm((prev) => ({
                         ...prev,
-                        courier: e.target.value,
+                        courierId: e.target.value,
                       }))
                     }
                     className={inputCls}
                   >
                     <option value="">Select courier</option>
-                    {COURIERS.map(c => (
-                      <option key={c} value={c}>
-                        {c}
+                    {couriers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.isActive === false ? ' (Inactive)' : ''}
                       </option>
                     ))}
                   </select>
                 </Field>
                 <TextInput
-                  label="Consignment ID"
-                  value={courierForm.consignmentId}
-                  onChange={v =>
-                    setCourierForm(prev => ({ ...prev, consignmentId: v }))
+                  label="Tracking Number"
+                  value={courierForm.trackingNo}
+                  onChange={(v) =>
+                    setCourierForm((prev) => ({ ...prev, trackingNo: v }))
                   }
-                  placeholder="Courier consignment ID"
+                  placeholder="TRK123456"
                 />
-                <TextInput
-                  label="Tracking / Courier Status"
-                  value={courierForm.courierStatus}
-                  onChange={v =>
-                    setCourierForm(prev => ({ ...prev, courierStatus: v }))
-                  }
-                  placeholder="e.g. In transit at hub"
-                />
-                <Field label="Assigned Staff">
-                  <select
-                    value={row.staff}
-                    onChange={e =>
-                      api.setMeta(
-                        row,
-                        { assignedStaff: e.target.value },
-                        `Assigned to ${e.target.value || 'nobody'}`,
-                      )
-                    }
-                    className={inputCls}
-                  >
-                    <option value="">Unassigned</option>
-                    {staffOptions.map(s => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
                 <button
                   type="submit"
+                  disabled={saving}
                   className={`${btnPrimary} w-full`}
                 >
                   <FiSend size={13} /> Save Courier Info
                 </button>
+
+                <div className="border-t border-slate-200 pt-3">
+                  <Field label="Assigned Staff">
+                    <select
+                      value={activeRow.staffId}
+                      disabled={saving}
+                      onChange={(e) => handleAssignStaff(e.target.value)}
+                      className={inputCls}
+                    >
+                      <option value="">Unassigned</option>
+                      {staffOptions.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.role})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
               </form>
             </div>
           </Section>
-
-          {/* Optional Failed Delivery / Return Section */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowIssues(v => !v)}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-            >
-              {showIssues
-                ? 'Hide failed delivery & returns'
-                : 'Manage failed delivery or return'}
-            </button>
-            {showIssues && (
-              <div className="mt-3">
-                <IssuesTab
-                  key={`${row.id}-${row.deliveryStatus}-${m.returnInfo?.status || 'none'}`}
-                  row={row}
-                  api={api}
-                />
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>
@@ -1576,37 +1382,40 @@ function OrderDetailsModal({ row, rows, books, staffOptions, api, onClose }) {
 /* Bulk actions                                                        */
 /* ------------------------------------------------------------------ */
 
-function BulkDialog({ def, selected, staffOptions, onCancel, onDone }) {
+function BulkDialog({ def, selected, staffOptions, couriers, onCancel, onDone }) {
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
-  const checked = selected.map(r => ({
+  const [running, setRunning] = useState(false);
+
+  const checked = selected.map((r) => ({
     row: r,
     reason: def.check ? def.check(r, value) : null,
   }));
-  const eligible = checked.filter(c => !c.reason);
-  const skipped = checked.filter(c => c.reason);
+  const eligible = checked.filter((c) => !c.reason);
+  const skipped = checked.filter((c) => c.reason);
   const needsValue = def.value === 'staff' || def.value === 'courier';
 
-  const run = () => {
+  const run = async () => {
+    setRunning(true);
     let ok = 0;
     const failed = [];
-    eligible.forEach(({ row }) => {
-      const res = def.apply(row, value, note);
+    for (const { row } of eligible) {
+      const res = await def.apply(row, value, note);
       if (res.ok) ok += 1;
-      else failed.push(`${row.id}: ${res.message}`);
-    });
-    if (ok)
-      toast.success(`${def.label}: ${ok} order${ok > 1 ? 's' : ''} updated`);
-    failed.forEach(f => toast.error(f));
+      else failed.push(`${row.displayId}: ${res.message}`);
+    }
+    setRunning(false);
+    if (ok) toast.success(`${def.label}: ${ok} order${ok > 1 ? 's' : ''} updated`);
+    failed.forEach((f) => toast.error(f));
     onDone();
   };
 
   return (
     <ConfirmDialog
       title={def.label}
-      confirmLabel={`Apply to ${eligible.length}`}
+      confirmLabel={running ? 'Applying...' : `Apply to ${eligible.length}`}
       danger={def.danger}
-      disabled={eligible.length === 0 || (needsValue && !value)}
+      disabled={running || eligible.length === 0 || (needsValue && !value)}
       onConfirm={run}
       onCancel={onCancel}
     >
@@ -1614,13 +1423,13 @@ function BulkDialog({ def, selected, staffOptions, onCancel, onDone }) {
         <Field label="Staff member">
           <select
             value={value}
-            onChange={e => setValue(e.target.value)}
+            onChange={(e) => setValue(e.target.value)}
             className={inputCls}
           >
             <option value="">Select staff</option>
-            {staffOptions.map(s => (
-              <option key={s} value={s}>
-                {s}
+            {staffOptions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
               </option>
             ))}
           </select>
@@ -1630,13 +1439,13 @@ function BulkDialog({ def, selected, staffOptions, onCancel, onDone }) {
         <Field label="Courier company">
           <select
             value={value}
-            onChange={e => setValue(e.target.value)}
+            onChange={(e) => setValue(e.target.value)}
             className={inputCls}
           >
             <option value="">Select courier</option>
-            {COURIERS.map(c => (
-              <option key={c} value={c}>
-                {c}
+            {couriers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
           </select>
@@ -1651,15 +1460,14 @@ function BulkDialog({ def, selected, staffOptions, onCancel, onDone }) {
         />
       )}
       <p>
-        <b>{eligible.length}</b> of {selected.length} selected orders can be
-        updated.
+        <b>{eligible.length}</b> of {selected.length} selected orders can be updated.
       </p>
       {skipped.length > 0 && (
         <div className="max-h-32 overflow-y-auto rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
           <p className="mb-1 font-semibold">Skipped:</p>
           {skipped.map(({ row, reason }) => (
             <p key={row.id}>
-              {row.id} — {reason}
+              {row.displayId} — {reason}
             </p>
           ))}
         </div>
@@ -1685,23 +1493,36 @@ const EMPTY_FILTERS = {
 };
 
 function Orders() {
-  const {
-    orders = [],
-    books = [],
-    updateOrderStatus,
-    markPaymentVerified,
-  } = useData();
-  const { currentUser, users = [] } = useAuth();
-  const actor = currentUser?.name || 'Staff';
+  const { currentUser } = useAuth();
 
-  const [store, setStore] = useState(loadStore);
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(store));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [store]);
+  const [mainSection, setMainSection] = useState('orders'); // 'orders' | 'issues' | 'couriers'
+  const [loading, setLoading] = useState(true);
+  const [rawOrders, setRawOrders] = useState([]);
+  const [orderStats, setOrderStats] = useState(null);
+  const [books, setBooks] = useState([]);
+  const [couriers, setCouriers] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+
+  // Order Issues state
+  const [issues, setIssues] = useState([]);
+  const [issuesLoading, setIssuesLoading] = useState(false);
+  const [editingIssue, setEditingIssue] = useState(null);
+  const [issueForm, setIssueForm] = useState({ status: 'RESOLVED', resolution: '' });
+  const [savingIssue, setSavingIssue] = useState(false);
+
+  // Couriers CRUD state
+  const [courierModalOpen, setCourierModalOpen] = useState(false);
+  const [editingCourier, setEditingCourier] = useState(null);
+  const [courierDraft, setCourierDraft] = useState({
+    name: '',
+    phone: '',
+    isActive: true,
+  });
+  const [savingCourier, setSavingCourier] = useState(false);
+
+  // Local UI preferences (pin / print flags only)
+  const [pinnedIds, setPinnedIds] = useState(() => readIdSet(PIN_STORAGE_KEY));
+  const [printedIds, setPrintedIds] = useState(() => readIdSet(PRINT_STORAGE_KEY));
 
   const [search, setSearch] = useState('');
   const [quick, setQuick] = useState('all');
@@ -1716,419 +1537,389 @@ function Orders() {
   const [confirm, setConfirm] = useState(null);
   const [bulkDef, setBulkDef] = useState(null);
 
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [ordersRes, statsRes, couriersRes, issuesRes, booksRes, usersRes] =
+        await Promise.allSettled([
+          ordersApi.getAdminOrders({ page: 1, limit: 100, sort: 'placedAt' }),
+          ordersApi.getAdminOrderStats(),
+          ordersApi.getCouriers(),
+          ordersApi.getOrderIssues({ page: 1, limit: 50 }),
+          booksApi.getBooks({ page: 1, limit: 100 }),
+          ordersApi.getStaffUsers(),
+        ]);
+
+      if (ordersRes.status === 'fulfilled') {
+        const list = Array.isArray(ordersRes.value?.data) ? ordersRes.value.data : [];
+        setRawOrders(list);
+      } else {
+        toast.error(ordersRes.reason?.message || 'Failed to load orders');
+      }
+
+      if (statsRes.status === 'fulfilled' && statsRes.value?.data) {
+        setOrderStats(statsRes.value.data);
+      }
+
+      if (couriersRes.status === 'fulfilled') {
+        setCouriers(Array.isArray(couriersRes.value?.data) ? couriersRes.value.data : []);
+      }
+
+      if (issuesRes.status === 'fulfilled') {
+        setIssues(Array.isArray(issuesRes.value?.data) ? issuesRes.value.data : []);
+      }
+
+      if (booksRes.status === 'fulfilled') {
+        setBooks(Array.isArray(booksRes.value?.data) ? booksRes.value.data : []);
+      }
+
+      if (usersRes.status === 'fulfilled') {
+        setStaffList(Array.isArray(usersRes.value) ? usersRes.value : []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const refreshIssues = useCallback(async () => {
+    setIssuesLoading(true);
+    try {
+      const res = await ordersApi.getOrderIssues({ page: 1, limit: 50 });
+      setIssues(Array.isArray(res?.data) ? res.data : []);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load order issues');
+    } finally {
+      setIssuesLoading(false);
+    }
+  }, []);
+
+  const refreshCouriers = useCallback(async () => {
+    try {
+      const res = await ordersApi.getCouriers();
+      setCouriers(Array.isArray(res?.data) ? res.data : []);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load couriers');
+    }
+  }, []);
+
   const today = todayLocal();
+
   const rows = useMemo(
-    () =>
-      orders
-        .filter(o => o.orderType !== 'counter' && !o.shopName)
-        .map(o => buildRow(o, store.meta[o.id] || {}, books)),
-    [orders, store.meta, books],
+    () => rawOrders.map((o) => buildRow(o, books, pinnedIds, printedIds)),
+    [rawOrders, books, pinnedIds, printedIds],
   );
 
   const staffOptions = useMemo(() => {
-    const names = users
-      .filter(u => STAFF_ROLES.includes(u.role))
-      .map(u => u.name);
-    const fromData = rows.map(r => r.staff).filter(Boolean);
-    return [...new Set([...names, ...fromData, actor])].filter(Boolean);
-  }, [users, rows, actor]);
-
-  /* ----- core mutations (return { ok, message }) ----- */
-  const writeMeta = (id, patch, event, action) => {
-    const at = new Date().toISOString();
-    setStore(prev => {
-      const cur = prev.meta[id] || {};
-      const next = { ...cur, ...patch };
-      if (event)
-        next.timeline = [...(cur.timeline || []), { ...event, at, by: actor }];
-      const audit = action
-        ? [{ at, by: actor, orderId: id, action }, ...prev.audit].slice(0, 500)
-        : prev.audit;
-      return { meta: { ...prev.meta, [id]: next }, audit };
+    const map = new Map();
+    staffList.forEach((u) => {
+      if (u?.id) map.set(u.id, { id: u.id, name: u.name || u.email, role: u.role || 'STAFF' });
     });
-  };
-
-  const syncContext = (row, target) => {
-    if (!target || row.order.status === target) return { ok: true };
-    const res = updateOrderStatus?.(row.id, target);
-    return res && res.success === false
-      ? { ok: false, message: res.message || 'Could not update the order' }
-      : { ok: true };
-  };
-
-  const coreMoveOrder = (row, to, note = '') => {
-    const why = canOrderMove(row, to);
-    if (why) return { ok: false, message: why };
-    const sync = syncContext(row, contextOrderTarget(to));
-    if (!sync.ok) return sync;
-    const deliveryPatch =
-      to === 'approved'
-        ? { deliveryStatus: 'ready_to_ship' }
-        : to === 'shipping'
-          ? { deliveryStatus: 'shipped', shipDate: row.m.shipDate || today }
-          : to === 'delivered'
-            ? { deliveryStatus: 'delivered' }
-            : {};
-    writeMeta(
-      row.id,
-      { orderStatus: to, ...deliveryPatch },
-      { key: `o:${to}`, label: ORDER_EVENT[to], note },
-      `Order status → ${labelOf(ORDER_STATUSES, to)}`,
-    );
-    return { ok: true, message: `${ORDER_EVENT[to]}.` };
-  };
-
-  const coreMoveDelivery = (row, to, note = '', extra = {}) => {
-    const why = canDeliveryMove(row, to);
-    if (why) return { ok: false, message: why };
-    const sync = syncContext(row, contextDeliveryTarget(to));
-    if (!sync.ok) return sync;
-    const patch = { deliveryStatus: to, ...extra };
-    if (to === 'shipped' && !row.m.shipDate) patch.shipDate = today;
-    writeMeta(
-      row.id,
-      patch,
-      { key: `d:${to}`, label: DELIVERY_EVENT[to], note },
-      `Delivery status → ${labelOf(DELIVERY_STATUSES, to)}`,
-    );
-    return { ok: true, message: `${DELIVERY_EVENT[to]}.` };
-  };
-
-  const report = res => {
-    if (res.ok) toast.success(res.message || 'Updated');
-    else toast.error(res.message || 'Something went wrong');
-    return res;
-  };
-
-  const markPrinted = (list, label) => {
-    const at = new Date().toISOString();
-    setStore(prev => {
-      const nextMeta = { ...prev.meta };
-      const nextAudit = [...prev.audit];
-      list.forEach(item => {
-        const cur = nextMeta[item.id] || {};
-        nextMeta[item.id] = {
-          ...cur,
-          printed: true,
-          printedAt: at,
-          timeline: [...(cur.timeline || []), { key: 'print', label, at, by: actor, note: '' }],
-        };
-        nextAudit.unshift({ at, by: actor, orderId: item.id, action: label });
+    if (currentUser?.id && !map.has(currentUser.id)) {
+      map.set(currentUser.id, {
+        id: currentUser.id,
+        name: currentUser.name || 'Me',
+        role: currentUser.rawRole || currentUser.role || 'STAFF',
       });
-      return { meta: nextMeta, audit: nextAudit.slice(0, 500) };
-    });
-  };
+    }
+    return Array.from(map.values());
+  }, [staffList, currentUser]);
 
-  const api = {
-    audit: store.audit,
-    askConfirm: setConfirm,
-    moveOrder: (row, to, note) => report(coreMoveOrder(row, to, note)),
-    moveDelivery: (row, to, note) => report(coreMoveDelivery(row, to, note)),
-    addTrackingNote: (row, note) => {
-      writeMeta(
-        row.id,
-        {},
-        { key: 'note', label: 'Courier / Order Update', note },
-        `Note added: ${note}`,
-      );
-      toast.success('Update added');
-    },
-    printInvoices: list => {
-      markPrinted(list, 'Invoice printed');
-      openPrint(list.map(invoiceHtml).join(''), 'Invoices');
-    },
-    printLabels: list => {
-      const online = list.filter(r => !r.isCounter);
-      if (online.length === 0)
-        return toast.error('Counter sales do not need shipping labels');
-      markPrinted(online, 'Shipping label printed');
-      openPrint(online.map(labelHtml).join(''), 'Shipping labels');
-    },
-    setMeta: (row, patch, action) => {
-      writeMeta(row.id, patch, null, action);
-      toast.success('Saved');
-    },
-    verifyPayment: row => {
-      const res = markPaymentVerified?.(row.id);
-      if (res && res.success === false)
-        return toast.error(res.message || 'Could not verify payment');
-      writeMeta(
-        row.id,
-        { paymentStatus: 'paid', paidAmount: row.payable },
-        { key: 'p:paid', label: 'Payment verified', note: '' },
-        'Payment verified',
-      );
-      toast.success('Payment verified.');
-    },
-    markCod: row => {
-      writeMeta(
-        row.id,
-        { paymentStatus: 'paid', paidAmount: row.payable },
-        { key: 'p:cod', label: 'COD collected', note: `৳${row.cod}` },
-        'COD collected',
-      );
-      toast.success('COD marked as collected.');
-    },
-    saveShipment: (row, form) => {
-      if (!form.courier) return toast.error('Select a courier company');
-      const charge = form.deliveryCharge === '' ? 0 : num(form.deliveryCharge);
-      if (charge < 0) return toast.error('Delivery charge cannot be negative');
-      const clash = form.consignmentId
-        ? rows.find(
-            r =>
-              r.id !== row.id &&
-              r.consignment === form.consignmentId &&
-              r.courier === form.courier,
-          )
-        : null;
-      if (clash)
-        return toast.error(
-          `Consignment ID is already used by order ${clash.id}`,
-        );
-      const entry = {
-        at: new Date().toISOString(),
-        by: actor,
-        courier: form.courier,
-        consignmentId: form.consignmentId,
-        trackingId: form.trackingId,
-        courierStatus: form.courierStatus,
-      };
-      writeMeta(
-        row.id,
-        {
-          courier: form.courier,
-          consignmentId: form.consignmentId,
-          trackingId: form.trackingId,
-          shipDate: form.shipDate,
-          eta: form.eta,
-          deliveryCharge: charge,
-          courierStatus: form.courierStatus,
-          recipientName: form.recipientName,
-          recipientPhone: form.recipientPhone,
-          shipAddress: form.shipAddress,
-          shipmentHistory: [...(row.m.shipmentHistory || []), entry],
-        },
-        {
-          key: 'ship:save',
-          label: 'Shipment details saved (manual)',
-          note: `${form.courier}${form.consignmentId ? ` · ${form.consignmentId}` : ''}`,
-        },
-        `Shipment details saved — ${form.courier}`,
-      );
-      toast.success('Shipment details saved.');
-    },
-    saveFailed: (row, form) => {
-      if (!form.reason.trim()) return toast.error('Enter the failure reason');
-      const attempts = row.m.attempts || [];
-      const attempt = {
-        n: attempts.length + 1,
-        ...form,
-        reason: form.reason.trim(),
-        by: actor,
-        at: new Date().toISOString(),
-      };
-      report(
-        coreMoveDelivery(
-          row,
-          'delivery_failed',
-          `Attempt ${attempt.n}: ${attempt.reason}`,
-          { attempts: [...attempts, attempt] },
-        ),
-      );
-    },
-    startReturn: (row, reason, items) => {
-      if (!reason.trim()) return toast.error('Enter the return reason');
-      const info = {
-        reason: reason.trim(),
-        items,
-        status: 'pending_inspection',
-        inspected: false,
-        refund: 0,
-        startedBy: actor,
-        startedAt: new Date().toISOString(),
-      };
-      report(
-        coreMoveDelivery(row, 'returned', reason.trim(), { returnInfo: info }),
-      );
-    },
-    saveInspection: (row, items) => {
-      const info = row.m.returnInfo;
-      if (!info) return;
-      writeMeta(
-        row.id,
-        { returnInfo: { ...info, items, inspected: true } },
-        {
-          key: 'r:inspected',
-          label: 'Returned books inspected',
-          note: `${items.reduce((s, i) => s + num(i.returnedQty), 0)} copies`,
-        },
-        'Return inspection saved',
-      );
-      toast.success('Inspection saved.');
-    },
-    decideReturn: (row, decision, { refund, note }) => {
-      const info = row.m.returnInfo;
-      if (!info || info.status !== 'pending_inspection')
-        return toast.error('This return is already decided');
-      if (decision === 'approved' && !info.inspected)
-        return toast.error('Save the inspection first');
-      const amount = decision === 'approved' ? Math.max(0, num(refund)) : 0;
-      if (amount > row.paid)
-        return toast.error('Refund cannot exceed the amount paid');
-      const patch = {
-        returnInfo: {
-          ...info,
-          status: decision,
-          refund: amount,
-          decisionNote: note,
-          decidedBy: actor,
-          decidedAt: new Date().toISOString(),
-          stockUpdated: false,
-        },
-      };
-      if (amount > 0) {
-        patch.paymentStatus =
-          amount >= row.paid ? 'refunded' : 'partially_refunded';
-        patch.paidAmount = row.paid;
-      }
-      writeMeta(
-        row.id,
-        patch,
-        {
-          key: `r:${decision}`,
-          label:
-            decision === 'approved' ? 'Return approved' : 'Return rejected',
-          note: [amount > 0 ? `Refund ৳${amount}` : '', note]
-            .filter(Boolean)
-            .join(' · '),
-        },
-        `Return ${decision}`,
-      );
-      toast.success(
-        decision === 'approved' ? 'Return approved.' : 'Return rejected.',
-      );
-    },
-  };
+  const upsertOrderInState = useCallback((updatedRaw) => {
+    if (!updatedRaw?.id) return;
+    setRawOrders((prev) =>
+      prev.map((o) => (o.id === updatedRaw.id ? { ...o, ...updatedRaw } : o)),
+    );
+  }, []);
+
+  const markPrinted = useCallback((list) => {
+    setPrintedIds((prev) => {
+      const next = new Set(prev);
+      list.forEach((item) => next.add(item.id));
+      saveIdSet(PRINT_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const api = useMemo(
+    () => ({
+      normalizeSingleOrder: (raw) => buildRow(raw, books, pinnedIds, printedIds),
+      askConfirm: setConfirm,
+
+      moveOrder: async (row, to, note = '') => {
+        const why = canOrderMove(row, to);
+        if (why) {
+          toast.error(why);
+          return null;
+        }
+        const deliveryMap = {
+          approved: 'READY_TO_SHIP',
+          shipping: 'SHIPPED',
+          delivered: 'DELIVERED',
+        };
+        try {
+          const res = await ordersApi.updateOrderStatus(row.id, {
+            status: ORDER_TO_API[to],
+            ...(deliveryMap[to] ? { deliveryStatus: deliveryMap[to] } : {}),
+            ...(note ? { note } : {}),
+          });
+          const updated = res?.data;
+          if (updated) {
+            upsertOrderInState(updated);
+            toast.success(`Order moved to ${labelOf(ORDER_STATUSES, to)}.`);
+            return buildRow(updated, books, pinnedIds, printedIds);
+          }
+          await loadAll();
+          toast.success(`Order moved to ${labelOf(ORDER_STATUSES, to)}.`);
+          return null;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to update order status');
+          return null;
+        }
+      },
+
+      updateDeliveryStatus: async (row, deliveryVal, note = '') => {
+        try {
+          const res = await ordersApi.updateOrderStatus(row.id, {
+            deliveryStatus: DELIVERY_TO_API[deliveryVal],
+            ...(note ? { note } : {}),
+          });
+          const updated = res?.data;
+          if (updated) {
+            upsertOrderInState(updated);
+            toast.success(`Delivery status updated to ${labelOf(DELIVERY_STATUSES, deliveryVal)}.`);
+            return buildRow(updated, books, pinnedIds, printedIds);
+          }
+          await loadAll();
+          return null;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to update delivery status');
+          return null;
+        }
+      },
+
+      saveCourier: async (row, { courierId, trackingNo }) => {
+        try {
+          const res = await ordersApi.updateOrderCourier(row.id, {
+            courierId,
+            trackingNo,
+          });
+          const updated = res?.data;
+          if (updated) {
+            upsertOrderInState(updated);
+            toast.success('Courier details updated.');
+            return buildRow(updated, books, pinnedIds, printedIds);
+          }
+          await loadAll();
+          toast.success('Courier details updated.');
+          return null;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to update courier info');
+          return null;
+        }
+      },
+
+      assignStaff: async (row, staffId) => {
+        try {
+          const res = await ordersApi.assignOrderStaff(row.id, { staffId });
+          const updated = res?.data;
+          if (updated) {
+            upsertOrderInState(updated);
+            toast.success('Staff assignment updated.');
+            return buildRow(updated, books, pinnedIds, printedIds);
+          }
+          await loadAll();
+          toast.success('Staff assignment updated.');
+          return null;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to assign staff');
+          return null;
+        }
+      },
+
+      recordPayment: async (row, { amount, method, transactionId }) => {
+        try {
+          const res = await ordersApi.recordOrderPayment(row.id, {
+            amount,
+            method,
+            transactionId,
+          });
+          const detailRes = await ordersApi.getAdminOrderById(row.id).catch(() => null);
+          const updated = detailRes?.data || res?.data;
+          if (updated && updated.id) {
+            upsertOrderInState(updated);
+            toast.success('Payment recorded successfully.');
+            return buildRow(updated, books, pinnedIds, printedIds);
+          }
+          await loadAll();
+          toast.success('Payment recorded successfully.');
+          return null;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to record payment');
+          return null;
+        }
+      },
+
+      printInvoices: async (list) => {
+        markPrinted(list);
+        if (list.length === 1) {
+          try {
+            const invRes = await ordersApi.getAdminOrderInvoice(list[0].id);
+            if (invRes?.data && typeof invRes.data === 'object') {
+              const mergedRow = buildRow(
+                { ...list[0].raw, ...invRes.data },
+                books,
+                pinnedIds,
+                printedIds,
+              );
+              openPrint(invoiceHtml(mergedRow), 'Invoice');
+              return;
+            }
+          } catch {
+            // Fall back to local invoiceHtml from loaded order details
+          }
+        }
+        openPrint(list.map(invoiceHtml).join(''), 'Invoices');
+      },
+
+      printLabels: (list) => {
+        markPrinted(list);
+        openPrint(list.map(labelHtml).join(''), 'Shipping labels');
+      },
+    }),
+    [books, loadAll, markPrinted, pinnedIds, printedIds, upsertOrderInState],
+  );
 
   /* ----- summary cards ----- */
   const QUICK = {
     all: () => true,
-    new: r => r.orderStatus === 'new',
-    pending: r => r.orderStatus === 'approved',
-    processing: r => r.orderStatus === 'approved',
-    ready: r => r.orderStatus === 'approved',
-    transit: r => r.orderStatus === 'shipping',
-    deliveredToday: r =>
+    new: (r) => r.orderStatus === 'new',
+    pending: (r) => r.orderStatus === 'approved',
+    processing: (r) => r.orderStatus === 'approved',
+    ready: (r) => r.deliveryStatus === 'ready_to_ship',
+    transit: (r) =>
+      r.orderStatus === 'shipping' ||
+      ['shipped', 'in_transit', 'out_for_delivery'].includes(r.deliveryStatus),
+    deliveredToday: (r) =>
       r.orderStatus === 'delivered' && r.deliveredDay === today,
-    cancelled: r => r.orderStatus === 'cancelled',
-    failed: r => r.deliveryStatus === 'delivery_failed',
-    returned: r => r.deliveryStatus === 'returned',
-    cod: r =>
+    cancelled: (r) => r.orderStatus === 'cancelled',
+    failed: (r) => r.deliveryStatus === 'delivery_failed',
+    returned: (r) => r.deliveryStatus === 'returned',
+    cod: (r) =>
       r.cod > 0 &&
       r.orderStatus !== 'cancelled' &&
       r.deliveryStatus !== 'returned',
   };
 
-  const trend = id => {
+  const trend = (id) => {
     const test = QUICK[id];
     const curFrom = shiftDay(today, -6);
     const prevFrom = shiftDay(today, -13);
     const prevTo = shiftDay(today, -7);
     const cur = rows.filter(
-      r => test(r) && r.day >= curFrom && r.day <= today,
+      (r) => test(r) && r.day >= curFrom && r.day <= today,
     ).length;
     const prev = rows.filter(
-      r => test(r) && r.day >= prevFrom && r.day <= prevTo,
+      (r) => test(r) && r.day >= prevFrom && r.day <= prevTo,
     ).length;
     return { cur, prev };
   };
+
+  const statOrFallback = (key, fallbackVal) =>
+    orderStats && orderStats[key] !== undefined && orderStats[key] !== null
+      ? Number(orderStats[key])
+      : fallbackVal;
 
   const cards = [
     {
       id: 'all',
       label: 'Total Orders',
       icon: FiShoppingBag,
-      value: rows.length,
+      value: statOrFallback('totalOrders', rows.length),
       trend: true,
     },
     {
       id: 'new',
       label: 'New Orders',
       icon: FiInbox,
-      value: rows.filter(QUICK.new).length,
+      value: statOrFallback('newOrders', rows.filter(QUICK.new).length),
       trend: true,
     },
     {
       id: 'pending',
       label: 'Pending Orders',
       icon: FiClock,
-      value: rows.filter(QUICK.pending).length,
+      value: statOrFallback('pendingOrders', rows.filter(QUICK.pending).length),
     },
     {
       id: 'processing',
       label: 'Processing',
       icon: FiPackage,
-      value: rows.filter(QUICK.processing).length,
+      value: statOrFallback('processingOrders', rows.filter(QUICK.processing).length),
     },
     {
       id: 'ready',
       label: 'Ready to Ship',
       icon: FiSend,
-      value: rows.filter(QUICK.ready).length,
+      value: statOrFallback('readyToShipOrders', rows.filter(QUICK.ready).length),
     },
     {
       id: 'transit',
       label: 'In Transit',
       icon: FiTruck,
-      value: rows.filter(QUICK.transit).length,
+      value: statOrFallback('inTransitOrders', rows.filter(QUICK.transit).length),
     },
     {
       id: 'deliveredToday',
       label: 'Delivered Today',
       icon: FiCheckCircle,
-      value: rows.filter(QUICK.deliveredToday).length,
+      value: statOrFallback('deliveredToday', rows.filter(QUICK.deliveredToday).length),
     },
     {
       id: 'cancelled',
       label: 'Cancelled',
       icon: FiXCircle,
-      value: rows.filter(QUICK.cancelled).length,
+      value: statOrFallback('cancelledOrders', rows.filter(QUICK.cancelled).length),
     },
     {
       id: 'failed',
       label: 'Failed Deliveries',
       icon: FiAlertTriangle,
-      value: rows.filter(QUICK.failed).length,
+      value: statOrFallback('failedDeliveries', rows.filter(QUICK.failed).length),
     },
     {
       id: 'returned',
       label: 'Returned Orders',
       icon: FiRotateCcw,
-      value: rows.filter(QUICK.returned).length,
+      value: statOrFallback('returnedOrders', rows.filter(QUICK.returned).length),
     },
     {
       id: 'cod',
       label: 'COD Pending',
       icon: FiDollarSign,
       value: formatCurrency(
-        rows.filter(QUICK.cod).reduce((s, r) => s + r.cod, 0),
+        statOrFallback(
+          'codPendingAmount',
+          rows.filter(QUICK.cod).reduce((s, r) => s + r.cod, 0),
+        ),
       ),
     },
   ];
 
   /* ----- filtering / sorting / paging ----- */
-  const setFilter = key => value =>
-    setFilters(prev => ({ ...prev, [key]: value }));
+  const setFilter = (key) => (value) =>
+    setFilters((prev) => ({ ...prev, [key]: value }));
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = rows.filter(r => {
+    const list = rows.filter((r) => {
       if (!QUICK[quick](r)) return false;
       if (filters.channel && r.channel !== filters.channel) return false;
-      if (filters.orderStatus && r.orderStatus !== filters.orderStatus)
-        return false;
-      if (filters.delivery && r.deliveryStatus !== filters.delivery)
-        return false;
+      if (filters.orderStatus && r.orderStatus !== filters.orderStatus) return false;
+      if (filters.delivery && r.deliveryStatus !== filters.delivery) return false;
       if (filters.payment && r.paymentMethod !== filters.payment) return false;
       if (filters.courier && r.courier !== filters.courier) return false;
       if (filters.district && r.district !== filters.district) return false;
@@ -2137,14 +1928,12 @@ function Orders() {
       if (filters.to && r.day > filters.to) return false;
       return !q || r.haystack.includes(q);
     });
-    const valueOf = r => {
+    const valueOf = (r) => {
       switch (sort.key) {
         case 'id':
-          return String(r.id);
+          return String(r.displayId);
         case 'customer':
-          return String(
-            r.order.shopName || r.order.customerName || '',
-          ).toLowerCase();
+          return String(r.order.customerName || '').toLowerCase();
         case 'items':
           return r.copies;
         case 'amount':
@@ -2189,112 +1978,232 @@ function Orders() {
     setFilters(EMPTY_FILTERS);
   };
 
-  const toggleSort = key =>
-    setSort(prev =>
+  const toggleSort = (key) =>
+    setSort((prev) =>
       prev.key === key
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
         : { key, dir: key === 'date' || key === 'amount' ? 'desc' : 'asc' },
     );
 
   /* ----- selection ----- */
-  const selectedRows = rows.filter(r => selected.has(r.id));
+  const selectedRows = rows.filter((r) => selected.has(r.id));
   const pageAllSelected =
-    pageRows.length > 0 && pageRows.every(r => selected.has(r.id));
-  const toggleRow = id =>
-    setSelected(prev => {
+    pageRows.length > 0 && pageRows.every((r) => selected.has(r.id));
+  const toggleRow = (id) =>
+    setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
   const togglePage = () =>
-    setSelected(prev => {
+    setSelected((prev) => {
       const next = new Set(prev);
-      pageRows.forEach(r =>
+      pageRows.forEach((r) =>
         pageAllSelected ? next.delete(r.id) : next.add(r.id),
       );
       return next;
     });
 
   /* ----- bulk definitions ----- */
-  const notCancelled = r =>
+  const notCancelled = (r) =>
     r.orderStatus === 'cancelled' ? 'Order is cancelled' : null;
   const BULK = [
     {
       id: 'approve',
       label: 'Approve orders',
-      check: r => canOrderMove(r, 'approved'),
-      apply: r => coreMoveOrder(r, 'approved'),
+      check: (r) => canOrderMove(r, 'approved'),
+      apply: async (r) => {
+        try {
+          await ordersApi.updateOrderStatus(r.id, {
+            status: 'APPROVED',
+            deliveryStatus: 'READY_TO_SHIP',
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
+      },
     },
     {
       id: 'shipping',
       label: 'Move to Shipping',
-      check: r => canOrderMove(r, 'shipping'),
-      apply: r => coreMoveOrder(r, 'shipping', 'Handed over to courier'),
+      check: (r) => canOrderMove(r, 'shipping'),
+      apply: async (r) => {
+        try {
+          await ordersApi.updateOrderStatus(r.id, {
+            status: 'SHIPPING',
+            deliveryStatus: 'SHIPPED',
+            note: 'Handed over to courier',
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
+      },
     },
     {
       id: 'delivered',
       label: 'Mark Delivered',
-      check: r => canOrderMove(r, 'delivered'),
-      apply: r => coreMoveOrder(r, 'delivered'),
+      check: (r) => canOrderMove(r, 'delivered'),
+      apply: async (r) => {
+        try {
+          await ordersApi.updateOrderStatus(r.id, {
+            status: 'DELIVERED',
+            deliveryStatus: 'DELIVERED',
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
+      },
     },
     {
       id: 'staff',
       label: 'Assign staff',
       value: 'staff',
-      check: r => notCancelled(r),
-      apply: (r, v) => {
-        writeMeta(
-          r.id,
-          { assignedStaff: v },
-          { key: 'staff', label: 'Staff assigned', note: v },
-          `Assigned to ${v}`,
-        );
-        return { ok: true };
+      check: (r) => notCancelled(r),
+      apply: async (r, v) => {
+        try {
+          await ordersApi.assignOrderStaff(r.id, { staffId: v });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
       },
     },
     {
       id: 'courier',
       label: 'Assign courier',
       value: 'courier',
-      check: r => (r.isCounter ? 'Counter sale' : notCancelled(r)),
-      apply: (r, v) => {
-        writeMeta(
-          r.id,
-          { courier: v },
-          { key: 'courier', label: 'Courier assigned', note: v },
-          `Courier → ${v}`,
-        );
-        return { ok: true };
+      check: (r) => notCancelled(r),
+      apply: async (r, v) => {
+        try {
+          await ordersApi.updateOrderCourier(r.id, {
+            courierId: v,
+            trackingNo: r.tracking || '',
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
       },
     },
     {
       id: 'cancel',
       label: 'Cancel orders',
       danger: true,
-      check: r => canOrderMove(r, 'cancelled'),
-      apply: (r, v, note) => coreMoveOrder(r, 'cancelled', note),
+      check: (r) => canOrderMove(r, 'cancelled'),
+      apply: async (r, v, note) => {
+        try {
+          await ordersApi.updateOrderStatus(r.id, {
+            status: 'CANCELLED',
+            ...(note ? { note } : {}),
+          });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: err?.message || 'Failed' };
+        }
+      },
     },
   ];
 
-  const runBulk = def => {
+  const runBulk = (def) => {
     setBulkMenu(false);
-    if (selectedRows.length === 0)
-      return toast.error('Select at least one order');
+    if (selectedRows.length === 0) {
+      toast.error('Select at least one order');
+      return;
+    }
     setBulkDef(def);
   };
 
-  const detailRow = rows.find(r => r.id === detailId) ?? null;
+  const detailRow = rows.find((r) => r.id === detailId) ?? null;
 
-  const togglePin = row => {
-    const nextPinned = !row.pinned;
-    writeMeta(
-      row.id,
-      { pinned: nextPinned },
-      null,
-      nextPinned ? 'Order pinned' : 'Order unpinned',
+  const togglePin = (row) => {
+    const next = new Set(pinnedIds);
+    const willPin = !next.has(row.id);
+    if (willPin) next.add(row.id);
+    else next.delete(row.id);
+    saveIdSet(PIN_STORAGE_KEY, next);
+    setPinnedIds(next);
+    toast.success(willPin ? 'Order pinned' : 'Order unpinned');
+  };
+
+  /* ----- Issues handlers ----- */
+  const handleSaveIssue = async (e) => {
+    e.preventDefault();
+    if (!editingIssue) return;
+    setSavingIssue(true);
+    try {
+      await ordersApi.updateOrderIssue(editingIssue.id, {
+        status: issueForm.status,
+        resolution: issueForm.resolution,
+      });
+      toast.success('Order issue updated');
+      setEditingIssue(null);
+      await refreshIssues();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update issue');
+    } finally {
+      setSavingIssue(false);
+    }
+  };
+
+  /* ----- Couriers handlers ----- */
+  const openCourierModal = (courier = null) => {
+    setEditingCourier(courier);
+    setCourierDraft(
+      courier
+        ? {
+            name: courier.name || '',
+            phone: courier.phone || '',
+            isActive: courier.isActive !== false,
+          }
+        : { name: '', phone: '', isActive: true },
     );
-    toast.success(nextPinned ? 'Order pinned' : 'Order unpinned');
+    setCourierModalOpen(true);
+  };
+
+  const handleSaveCourierEntity = async (e) => {
+    e.preventDefault();
+    if (!courierDraft.name.trim()) {
+      toast.error('Courier name is required');
+      return;
+    }
+    setSavingCourier(true);
+    try {
+      if (editingCourier) {
+        await ordersApi.updateCourier(editingCourier.id, courierDraft);
+        toast.success('Courier updated');
+      } else {
+        await ordersApi.createCourier(courierDraft);
+        toast.success('Courier added');
+      }
+      setCourierModalOpen(false);
+      await refreshCouriers();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save courier');
+    } finally {
+      setSavingCourier(false);
+    }
+  };
+
+  const handleDeleteCourierEntity = (courier) => {
+    setConfirm({
+      title: `Delete courier "${courier.name}"?`,
+      body: 'This will remove the courier partner from active selection.',
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          await ordersApi.deleteCourier(courier.id);
+          toast.success('Courier deleted');
+          await refreshCouriers();
+        } catch (err) {
+          toast.error(err?.message || 'Failed to delete courier');
+        }
+      },
+    });
   };
 
   /* ----- cell rendering ----- */
@@ -2303,19 +2212,13 @@ function Orders() {
       case 'id':
         return (
           <span className="whitespace-nowrap font-semibold text-slate-800">
-            {r.id}
-          </span>
-        );
-      case 'channel':
-        return (
-          <span className="inline-block whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-            {labelOf(CHANNELS, r.channel)}
+            {r.displayId}
           </span>
         );
       case 'customer':
         return (
           <span className="block max-w-[180px] truncate whitespace-nowrap font-medium text-slate-800">
-            {r.order.shopName || r.order.customerName}
+            {r.order.customerName}
           </span>
         );
       case 'phone':
@@ -2356,24 +2259,10 @@ function Orders() {
         return <Pill list={PAYMENT_METHODS} value={r.paymentMethod} />;
       case 'orderStatus':
         return <Pill list={ORDER_STATUSES} value={r.orderStatus} />;
-      case 'delivery':
-        return r.isCounter ? (
-          <span className="whitespace-nowrap text-xs text-slate-400">
-            Counter handover
-          </span>
-        ) : (
-          <Pill list={DELIVERY_STATUSES} value={r.deliveryStatus} />
-        );
       case 'date':
         return (
           <span className="whitespace-nowrap text-slate-600">
             {fmtDate(r.order.date)}
-          </span>
-        );
-      case 'courier':
-        return (
-          <span className="whitespace-nowrap text-slate-600">
-            {r.courier || '—'}
           </span>
         );
       default:
@@ -2381,509 +2270,759 @@ function Orders() {
     }
   };
 
+  const openIssuesCount = issues.filter(
+    (i) => String(i.status || 'OPEN').toUpperCase() === 'OPEN',
+  ).length;
+
   return (
-    <div data-no-translate="true">
+    <div data-no-translate="true" className="space-y-4">
       <PageHeader
         title="Online Orders"
-        description="Manage website orders, invoices, printing, and courier status."
-      />
-
-      {/* Summary cards */}
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-        {cards.map((card, idx) => {
-          const Icon = card.icon;
-          const tone = getKpiTone(idx);
-          const t = card.trend ? trend(card.id) : null;
-          const pct =
-            t && t.prev > 0
-              ? Math.round(((t.cur - t.prev) / t.prev) * 100)
-              : null;
-          const active = quick === card.id;
-          return (
-            <button
-              key={card.id}
-              type="button"
-              onClick={() =>
-                setQuick(active && card.id !== 'all' ? 'all' : card.id)
-              }
-              aria-pressed={active}
-              className={`rounded-xl border p-3.5 text-left transition ${tone.card} ${active ? 'ring-2 ring-dark ring-offset-1' : 'hover:opacity-95'}`}
-            >
-              <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${tone.icon}`}>
-                <Icon size={15} />
-              </span>
-              <p className={`mt-2 text-xs font-medium ${tone.label}`}>{card.label}</p>
-              <p className={`truncate text-lg font-bold ${tone.value}`}>
-                {card.value}
-              </p>
-              {t && (
-                <p className={`mt-0.5 text-[11px] ${tone.muted}`}>
-                  {t.cur} in last 7 days
-                  {pct !== null && (
-                    <span
-                      className={
-                        pct >= 0 ? ' text-emerald-200' : ' text-rose-200'
-                      }
-                    >{` · ${pct >= 0 ? '+' : ''}${pct}%`}</span>
-                  )}
-                </p>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <section className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="border-b border-slate-100 p-4 sm:p-5">
-          <h2 className="font-heading text-base font-bold text-slate-900 sm:text-lg">
-            Delivery Activities
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Track orders from placement to delivery, returns and refunds
-          </p>
-        </div>
-
-        {/* Toolbar */}
-        <div className="space-y-3 p-4 sm:p-5">
+        description="Manage website orders, invoices, printing, courier dispatch, and customer issues."
+        action={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
-              <FiSearch
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Order ID, customer, shop, phone, tracking or consignment ID..."
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-              />
-            </div>
-
-            <div className="relative">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
               <button
                 type="button"
-                onClick={() => setFilterMenu(o => !o)}
-                className={`${btnOutline} !py-1.5`}
+                onClick={() => setMainSection('orders')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  mainSection === 'orders'
+                    ? 'bg-primary text-dark'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <FiSliders size={14} /> Filters
-                {activeFilterCount > 0 && (
-                  <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    {activeFilterCount}
+                Orders ({rows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainSection('issues')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  mainSection === 'issues'
+                    ? 'bg-primary text-dark'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>Issues ({issues.length})</span>
+                {openIssuesCount > 0 && (
+                  <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {openIssuesCount}
                   </span>
                 )}
               </button>
-              {filterMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-20"
-                    onClick={() => setFilterMenu(false)}
-                  />
-                  <div className="absolute right-0 z-30 mt-1 w-64 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg">
-                    <Field label="Order Status">
-                      <FilterSelect
-                        label="Order Status"
-                        value={filters.orderStatus}
-                        onChange={setFilter('orderStatus')}
-                        options={ORDER_STATUSES}
-                      />
-                    </Field>
-                    <Field label="Delivery Status">
-                      <FilterSelect
-                        label="Delivery Status"
-                        value={filters.delivery}
-                        onChange={setFilter('delivery')}
-                        options={DELIVERY_STATUSES}
-                      />
-                    </Field>
-                    <Field label="Payment">
-                      <FilterSelect
-                        label="Payment"
-                        value={filters.payment}
-                        onChange={setFilter('payment')}
-                        options={PAYMENT_METHODS}
-                      />
-                    </Field>
-                    {activeFilterCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFilters(prev => ({
-                            ...prev,
-                            orderStatus: '',
-                            delivery: '',
-                            payment: '',
-                          }));
-                          setFilterMenu(false);
-                        }}
-                        className="w-full rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                      >
-                        Reset Filters
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                downloadCsv(selectedRows.length ? selectedRows : filtered)
-              }
-              className={`${btnOutline} !py-1.5`}
-            >
-              <FiDownload size={14} /> Export{' '}
-              {selectedRows.length ? 'selected' : 'CSV'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                openPrint(
-                  reportHtml(
-                    filtered,
-                    hasFilters ? 'Filtered view' : 'All orders',
-                  ),
-                  'Orders report',
-                )
-              }
-              className={`${btnOutline} !py-1.5`}
-            >
-              <FiPrinter size={14} /> Print report
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                From
-              </span>
-              <input
-                type="date"
-                value={filters.from}
-                max={filters.to || undefined}
-                onChange={e => setFilter('from')(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-              />
-            </label>
-            <span className="pb-2 text-sm text-slate-400">to</span>
-            <label className="block">
-              <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                To
-              </span>
-              <input
-                type="date"
-                value={filters.to}
-                min={filters.from || undefined}
-                onChange={e => setFilter('to')(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-              />
-            </label>
-            {[
-              ['Today', today, today],
-              ['Last 7 days', shiftDay(today, -6), today],
-              ['Last 30 days', shiftDay(today, -29), today],
-            ].map(([label, from, to]) => (
               <button
-                key={label}
                 type="button"
-                onClick={() => setFilters(prev => ({ ...prev, from, to }))}
-                className={`h-9 rounded-lg px-3 text-xs font-semibold transition ${
-                  filters.from === from && filters.to === to
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                onClick={() => setMainSection('couriers')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  mainSection === 'couriers'
+                    ? 'bg-primary text-dark'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {label}
+                Couriers ({couriers.length})
               </button>
-            ))}
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={clearAll}
-                className="inline-flex h-9 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-              >
-                <FiX size={13} /> Clear all
-              </button>
-            )}
+            </div>
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loading}
+              className={btnOutline}
+            >
+              <FiRefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+          </div>
+        }
+      />
+
+      {mainSection === 'orders' && (
+        <>
+          {/* Summary cards */}
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {cards.map((card, idx) => {
+              const Icon = card.icon;
+              const tone = getKpiTone(idx);
+              const t = card.trend ? trend(card.id) : null;
+              const pct =
+                t && t.prev > 0
+                  ? Math.round(((t.cur - t.prev) / t.prev) * 100)
+                  : null;
+              const active = quick === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() =>
+                    setQuick(active && card.id !== 'all' ? 'all' : card.id)
+                  }
+                  aria-pressed={active}
+                  className={`rounded-xl border p-3.5 text-left transition ${tone.card} ${
+                    active ? 'ring-2 ring-dark ring-offset-1' : 'hover:opacity-95'
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${tone.icon}`}
+                  >
+                    <Icon size={15} />
+                  </span>
+                  <p className={`mt-2 text-xs font-medium ${tone.label}`}>
+                    {card.label}
+                  </p>
+                  <p className={`truncate text-lg font-bold ${tone.value}`}>
+                    {loading ? '...' : card.value}
+                  </p>
+                  {t && (
+                    <p className={`mt-0.5 text-[11px] ${tone.muted}`}>
+                      {t.cur} in last 7 days
+                      {pct !== null && (
+                        <span
+                          className={
+                            pct >= 0 ? ' text-emerald-200' : ' text-rose-200'
+                          }
+                        >{` · ${pct >= 0 ? '+' : ''}${pct}%`}</span>
+                      )}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {selectedRows.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-2.5 text-sm text-slate-700">
-              <span>
-                <b>{selectedRows.length}</b> selected
-                {pageAllSelected &&
-                  filtered.length > pageRows.length &&
-                  selectedRows.length < filtered.length && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelected(new Set(filtered.map(r => r.id)))
-                      }
-                      className="ml-2 font-semibold text-blue-700 underline"
-                    >
-                      Select all {filtered.length}
-                    </button>
-                  )}
-              </span>
+          <section className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="border-b border-slate-100 p-4 sm:p-5">
+              <h2 className="font-heading text-base font-bold text-slate-900 sm:text-lg">
+                Delivery Activities
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Track orders from placement to delivery, courier dispatch, and payment verification
+              </p>
+            </div>
+
+            {/* Toolbar */}
+            <div className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+                  <FiSearch
+                    size={15}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Order ID, customer, phone, tracking or courier..."
+                    className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  />
+                </div>
+
                 <div className="relative">
                   <button
                     type="button"
-                    onClick={() => setBulkMenu(o => !o)}
-                    className={`${btnPrimary} !py-1.5`}
+                    onClick={() => setFilterMenu((o) => !o)}
+                    className={`${btnOutline} !py-1.5`}
                   >
-                    Bulk actions{' '}
-                    {bulkMenu ? (
-                      <FiChevronUp size={14} />
-                    ) : (
-                      <FiChevronDown size={14} />
+                    <FiSliders size={14} /> Filters
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {activeFilterCount}
+                      </span>
                     )}
                   </button>
-                  {bulkMenu && (
+                  {filterMenu && (
                     <>
                       <div
                         className="fixed inset-0 z-20"
-                        onClick={() => setBulkMenu(false)}
+                        onClick={() => setFilterMenu(false)}
                       />
-                      <div className="absolute right-0 z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-                        {BULK.map(def => (
+                      <div className="absolute right-0 z-30 mt-1 w-64 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg">
+                        <Field label="Order Status">
+                          <FilterSelect
+                            label="Order Status"
+                            value={filters.orderStatus}
+                            onChange={setFilter('orderStatus')}
+                            options={ORDER_STATUSES}
+                          />
+                        </Field>
+                        <Field label="Delivery Status">
+                          <FilterSelect
+                            label="Delivery Status"
+                            value={filters.delivery}
+                            onChange={setFilter('delivery')}
+                            options={DELIVERY_STATUSES}
+                          />
+                        </Field>
+                        <Field label="Payment">
+                          <FilterSelect
+                            label="Payment"
+                            value={filters.payment}
+                            onChange={setFilter('payment')}
+                            options={PAYMENT_METHODS}
+                          />
+                        </Field>
+                        {activeFilterCount > 0 && (
                           <button
-                            key={def.id}
                             type="button"
-                            onClick={() => runBulk(def)}
-                            className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50 ${def.danger ? 'text-red-600' : 'text-slate-700'}`}
+                            onClick={() => {
+                              setFilters((prev) => ({
+                                ...prev,
+                                orderStatus: '',
+                                delivery: '',
+                                payment: '',
+                              }));
+                              setFilterMenu(false);
+                            }}
+                            className="w-full rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                           >
-                            {def.label}
+                            Reset Filters
                           </button>
-                        ))}
-                        <div className="my-1 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBulkMenu(false);
-                            api.printInvoices(selectedRows);
-                          }}
-                          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                        >
-                          Print invoices
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBulkMenu(false);
-                            api.printLabels(selectedRows);
-                          }}
-                          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                        >
-                          Print shipping labels
-                        </button>
+                        )}
                       </div>
                     </>
                   )}
                 </div>
+
                 <button
                   type="button"
-                  onClick={() => setSelected(new Set())}
+                  onClick={() =>
+                    downloadCsv(selectedRows.length ? selectedRows : filtered)
+                  }
                   className={`${btnOutline} !py-1.5`}
                 >
-                  Clear selection
+                  <FiDownload size={14} /> Export{' '}
+                  {selectedRows.length ? 'selected' : 'CSV'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openPrint(
+                      reportHtml(
+                        filtered,
+                        hasFilters ? 'Filtered view' : 'All orders',
+                      ),
+                      'Orders report',
+                    )
+                  }
+                  className={`${btnOutline} !py-1.5`}
+                >
+                  <FiPrinter size={14} /> Print report
                 </button>
               </div>
-            </div>
-          )}
-        </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-left">
-            <thead>
-              <tr className="border-y border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
-                <th className="w-10 px-4 py-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
+                    From
+                  </span>
                   <input
-                    type="checkbox"
-                    aria-label="Select page"
-                    checked={pageAllSelected}
-                    onChange={togglePage}
+                    type="date"
+                    value={filters.from}
+                    max={filters.to || undefined}
+                    onChange={(e) => setFilter('from')(e.target.value)}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
                   />
-                </th>
-                {cols.map(c => (
-                  <th
-                    key={c.id}
-                    className={`whitespace-nowrap px-4 py-3 ${
-                      c.align === 'center'
-                        ? 'text-center'
-                        : c.align === 'right'
-                          ? 'text-right'
-                          : 'text-left'
+                </label>
+                <span className="pb-2 text-sm text-slate-400">to</span>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
+                    To
+                  </span>
+                  <input
+                    type="date"
+                    value={filters.to}
+                    min={filters.from || undefined}
+                    onChange={(e) => setFilter('to')(e.target.value)}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  />
+                </label>
+                {[
+                  ['Today', today, today],
+                  ['Last 7 days', shiftDay(today, -6), today],
+                  ['Last 30 days', shiftDay(today, -29), today],
+                ].map(([label, from, to]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, from, to }))}
+                    className={`h-9 rounded-lg px-3 text-xs font-semibold transition ${
+                      filters.from === from && filters.to === to
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    {c.sort ? (
-                      <button
-                        type="button"
-                        onClick={() => toggleSort(c.sort)}
-                        className={`inline-flex items-center gap-1 hover:text-slate-800 ${
-                          c.align === 'center' ? 'justify-center' : ''
-                        }`}
-                      >
-                        {c.label}
-                        <span className="flex flex-col leading-none">
-                          <FiChevronUp
-                            size={10}
-                            className={
-                              sort.key === c.sort && sort.dir === 'asc'
-                                ? 'text-slate-800'
-                                : 'text-slate-300'
-                            }
-                          />
-                          <FiChevronDown
-                            size={10}
-                            className={
-                              sort.key === c.sort && sort.dir === 'desc'
-                                ? 'text-slate-800'
-                                : 'text-slate-300'
-                            }
-                          />
-                        </span>
-                      </button>
-                    ) : (
-                      c.label
-                    )}
-                  </th>
+                    {label}
+                  </button>
                 ))}
-                <th className="whitespace-nowrap px-4 py-3 text-right">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {pageRows.map(r => (
-                <tr
-                  key={r.id}
-                  onClick={() => setDetailId(r.id)}
-                  className={`cursor-pointer text-sm transition ${
-                    r.pinned
-                      ? 'bg-amber-50/85 hover:bg-amber-100/75'
-                      : 'bg-white hover:bg-slate-50/70'
-                  }`}
-                >
-                  <td
-                    className={`whitespace-nowrap px-4 py-3 ${
-                      r.pinned ? 'border-l-4 border-l-amber-400' : ''
-                    }`}
-                    onClick={e => e.stopPropagation()}
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAll}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                   >
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${r.id}`}
-                      checked={selected.has(r.id)}
-                      onChange={() => toggleRow(r.id)}
-                    />
-                  </td>
-                  {cols.map(c => (
-                    <td
-                      key={c.id}
-                      className={`whitespace-nowrap px-4 py-3 ${
-                        c.align === 'center'
-                          ? 'text-center'
-                          : c.align === 'right'
-                            ? 'text-right'
-                            : 'text-left'
-                      }`}
-                    >
-                      {renderCell(c.id, r)}
-                    </td>
-                  ))}
-                  <td
-                    className="whitespace-nowrap px-4 py-3"
-                    onClick={e => e.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                      <button
-                        type="button"
-                        title={r.pinned ? 'Unpin order' : 'Pin order'}
-                        aria-label={r.pinned ? 'Unpin order' : 'Pin order'}
-                        onClick={() => togglePin(r)}
-                        className={`rounded-lg p-1.5 transition ${
-                          r.pinned
-                            ? 'text-amber-600 hover:bg-amber-200/60'
-                            : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
-                        }`}
-                      >
-                        <FiBookmark
-                          size={14}
-                          className={r.pinned ? 'fill-current' : ''}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDetailId(r.id)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
-                      >
-                        <FiEye size={13} /> View
-                      </button>
-                      <button
-                        type="button"
-                        title={
-                          r.printed
-                            ? 'Printed — Click to print again'
-                            : 'Unprinted — Print invoice'
-                        }
-                        aria-label="Print invoice"
-                        onClick={() => api.printInvoices([r])}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
-                          r.printed
-                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
-                        }`}
-                      >
-                        <FiPrinter size={13} />
-                        <span>{r.printed ? 'Printed' : 'Print'}</span>
-                      </button>
-                      {!r.isCounter && (
+                    <FiX size={13} /> Clear all
+                  </button>
+                )}
+              </div>
+
+              {selectedRows.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-2.5 text-sm text-slate-700">
+                  <span>
+                    <b>{selectedRows.length}</b> selected
+                    {pageAllSelected &&
+                      filtered.length > pageRows.length &&
+                      selectedRows.length < filtered.length && (
                         <button
                           type="button"
-                          title="Print shipping label"
-                          aria-label="Print shipping label"
-                          onClick={() => api.printLabels([r])}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          onClick={() =>
+                            setSelected(new Set(filtered.map((r) => r.id)))
+                          }
+                          className="ml-2 font-semibold text-blue-700 underline"
                         >
-                          <FiTag size={14} />
+                          Select all {filtered.length}
                         </button>
                       )}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setBulkMenu((o) => !o)}
+                        className={`${btnPrimary} !py-1.5`}
+                      >
+                        Bulk actions{' '}
+                        {bulkMenu ? (
+                          <FiChevronUp size={14} />
+                        ) : (
+                          <FiChevronDown size={14} />
+                        )}
+                      </button>
+                      {bulkMenu && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-20"
+                            onClick={() => setBulkMenu(false)}
+                          />
+                          <div className="absolute right-0 z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                            {BULK.map((def) => (
+                              <button
+                                key={def.id}
+                                type="button"
+                                onClick={() => runBulk(def)}
+                                className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50 ${
+                                  def.danger ? 'text-red-600' : 'text-slate-700'
+                                }`}
+                              >
+                                {def.label}
+                              </button>
+                            ))}
+                            <div className="my-1 border-t border-slate-100" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBulkMenu(false);
+                                api.printInvoices(selectedRows);
+                              }}
+                              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                            >
+                              Print invoices
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBulkMenu(false);
+                                api.printLabels(selectedRows);
+                              }}
+                              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                            >
+                              Print shipping labels
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {pageRows.length === 0 && (
-            <p className="py-12 text-center text-sm text-slate-400">
-              {rows.length === 0
-                ? 'No orders yet.'
-                : 'No orders match the current filters.'}
-            </p>
-          )}
-        </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelected(new Set())}
+                      className={`${btnOutline} !py-1.5`}
+                    >
+                      Clear selection
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
-        {/* Shared Pagination */}
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalItems={filtered.length}
-          pageSize={pageSize}
-          pageSizeOptions={PAGE_SIZES}
-          itemLabel="orders"
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
-      </section>
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1000px] text-left">
+                <thead>
+                  <tr className="border-y border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Select page"
+                        checked={pageAllSelected}
+                        onChange={togglePage}
+                      />
+                    </th>
+                    {cols.map((c) => (
+                      <th
+                        key={c.id}
+                        className={`whitespace-nowrap px-4 py-3 ${
+                          c.align === 'center'
+                            ? 'text-center'
+                            : c.align === 'right'
+                              ? 'text-right'
+                              : 'text-left'
+                        }`}
+                      >
+                        {c.sort ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(c.sort)}
+                            className={`inline-flex items-center gap-1 hover:text-slate-800 ${
+                              c.align === 'center' ? 'justify-center' : ''
+                            }`}
+                          >
+                            {c.label}
+                            <span className="flex flex-col leading-none">
+                              <FiChevronUp
+                                size={10}
+                                className={
+                                  sort.key === c.sort && sort.dir === 'asc'
+                                    ? 'text-slate-800'
+                                    : 'text-slate-300'
+                                }
+                              />
+                              <FiChevronDown
+                                size={10}
+                                className={
+                                  sort.key === c.sort && sort.dir === 'desc'
+                                    ? 'text-slate-800'
+                                    : 'text-slate-300'
+                                }
+                              />
+                            </span>
+                          </button>
+                        ) : (
+                          c.label
+                        )}
+                      </th>
+                    ))}
+                    <th className="whitespace-nowrap px-4 py-3 text-right">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {pageRows.map((r) => (
+                    <tr
+                      key={r.id}
+                      onClick={() => setDetailId(r.id)}
+                      className={`cursor-pointer text-sm transition ${
+                        r.pinned
+                          ? 'bg-amber-50/85 hover:bg-amber-100/75'
+                          : 'bg-white hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 ${
+                          r.pinned ? 'border-l-4 border-l-amber-400' : ''
+                        }`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.displayId}`}
+                          checked={selected.has(r.id)}
+                          onChange={() => toggleRow(r.id)}
+                        />
+                      </td>
+                      {cols.map((c) => (
+                        <td
+                          key={c.id}
+                          className={`whitespace-nowrap px-4 py-3 ${
+                            c.align === 'center'
+                              ? 'text-center'
+                              : c.align === 'right'
+                                ? 'text-right'
+                                : 'text-left'
+                          }`}
+                        >
+                          {renderCell(c.id, r)}
+                        </td>
+                      ))}
+                      <td
+                        className="whitespace-nowrap px-4 py-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                          <button
+                            type="button"
+                            title={r.pinned ? 'Unpin order' : 'Pin order'}
+                            aria-label={r.pinned ? 'Unpin order' : 'Pin order'}
+                            onClick={() => togglePin(r)}
+                            className={`rounded-lg p-1.5 transition ${
+                              r.pinned
+                                ? 'text-amber-600 hover:bg-amber-200/60'
+                                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                            }`}
+                          >
+                            <FiBookmark
+                              size={14}
+                              className={r.pinned ? 'fill-current' : ''}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDetailId(r.id)}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                          >
+                            <FiEye size={13} /> View
+                          </button>
+                          <button
+                            type="button"
+                            title={
+                              r.printed
+                                ? 'Printed — Click to print again'
+                                : 'Unprinted — Print invoice'
+                            }
+                            aria-label="Print invoice"
+                            onClick={() => api.printInvoices([r])}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                              r.printed
+                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                            }`}
+                          >
+                            <FiPrinter size={13} />
+                            <span>{r.printed ? 'Printed' : 'Print'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            title="Print shipping label"
+                            aria-label="Print shipping label"
+                            onClick={() => api.printLabels([r])}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <FiTag size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {pageRows.length === 0 && (
+                <p className="py-12 text-center text-sm text-slate-400">
+                  {loading
+                    ? 'Loading orders...'
+                    : rows.length === 0
+                      ? 'No orders yet.'
+                      : 'No orders match the current filters.'}
+                </p>
+              )}
+            </div>
+
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filtered.length}
+              pageSize={pageSize}
+              pageSizeOptions={PAGE_SIZES}
+              itemLabel="orders"
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </section>
+        </>
+      )}
+
+      {mainSection === 'issues' && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 sm:p-5">
+            <div>
+              <h2 className="font-heading text-base font-bold text-slate-900">
+                Customer Order Issues
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Review reported order issues and submit resolution updates
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={refreshIssues}
+              disabled={issuesLoading}
+              className={btnOutline}
+            >
+              <FiRefreshCw size={14} className={issuesLoading ? 'animate-spin' : ''} />
+              <span>Reload Issues</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            {issuesLoading ? (
+              <p className="py-12 text-center text-sm text-slate-400">
+                Loading order issues...
+              </p>
+            ) : issues.length === 0 ? (
+              <p className="py-12 text-center text-sm text-slate-400">
+                No order issues reported yet.
+              </p>
+            ) : (
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="px-4 py-3">Order</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Subject &amp; Details</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Resolution</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {issues.map((issue) => {
+                    const statusVal = String(issue.status || 'OPEN').toUpperCase();
+                    return (
+                      <tr key={issue.id} className="hover:bg-slate-50/60">
+                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
+                          {issue.order?.orderNumber || issue.orderId || '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                          {issue.user?.name || issue.customerName || 'Customer'}
+                        </td>
+                        <td className="max-w-xs px-4 py-3">
+                          <p className="font-semibold text-slate-900">
+                            {issue.subject}
+                          </p>
+                          <p className="truncate text-xs text-slate-500">
+                            {issue.details}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Pill list={ISSUE_STATUSES} value={statusVal} />
+                        </td>
+                        <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">
+                          {issue.resolution || issue.resolutionNote || '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                          {fmtDate(issue.createdAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingIssue(issue);
+                              setIssueForm({
+                                status: statusVal === 'OPEN' ? 'RESOLVED' : statusVal,
+                                resolution: issue.resolution || issue.resolutionNote || '',
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-200"
+                          >
+                            <FiEdit2 size={12} /> Resolve / Update
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
+
+      {mainSection === 'couriers' && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-4 sm:p-5">
+            <div>
+              <h2 className="font-heading text-base font-bold text-slate-900">
+                Courier Partners
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Manage delivery couriers used when dispatching online orders
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openCourierModal(null)}
+              className={btnPrimary}
+            >
+              <FiPlus size={14} /> Add Courier
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            {couriers.length === 0 ? (
+              <p className="py-12 text-center text-sm text-slate-400">
+                No couriers configured yet.
+              </p>
+            ) : (
+              <table className="w-full min-w-[600px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="px-4 py-3">Courier Name</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {couriers.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        {c.name}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {toEnglishDigits(c.phone) || '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            c.isActive !== false
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {c.isActive !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openCourierModal(c)}
+                            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+                            title="Edit courier"
+                          >
+                            <FiEdit2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCourierEntity(c)}
+                            className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
+                            title="Delete courier"
+                          >
+                            <FiTrash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
 
       {detailRow && (
         <OrderDetailsModal
           row={detailRow}
           rows={rows}
           books={books}
+          couriers={couriers}
           staffOptions={staffOptions}
           api={api}
           onClose={() => setDetailId(null)}
@@ -2895,13 +3034,132 @@ function Orders() {
           def={bulkDef}
           selected={selectedRows}
           staffOptions={staffOptions}
-          api={api}
+          couriers={couriers}
           onCancel={() => setBulkDef(null)}
           onDone={() => {
             setBulkDef(null);
             setSelected(new Set());
+            loadAll();
           }}
         />
+      )}
+
+      {editingIssue && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-dark/70 px-4 py-6 backdrop-blur-sm"
+          onClick={() => setEditingIssue(null)}
+        >
+          <form
+            onSubmit={handleSaveIssue}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-2xl"
+          >
+            <h3 className="font-heading text-lg font-bold text-dark">
+              Update Order Issue
+            </h3>
+            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              <p className="font-semibold text-slate-900">{editingIssue.subject}</p>
+              <p className="mt-1">{editingIssue.details}</p>
+            </div>
+            <Field label="Status">
+              <select
+                value={issueForm.status}
+                onChange={(e) =>
+                  setIssueForm((p) => ({ ...p, status: e.target.value }))
+                }
+                className={inputCls}
+              >
+                {ISSUE_STATUSES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Resolution Note">
+              <textarea
+                rows={3}
+                value={issueForm.resolution}
+                onChange={(e) =>
+                  setIssueForm((p) => ({ ...p, resolution: e.target.value }))
+                }
+                placeholder="Write resolution details sent or recorded..."
+                className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingIssue(null)}
+                className={btnOutline}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingIssue}
+                className={btnPrimary}
+              >
+                {savingIssue ? 'Saving...' : 'Save Resolution'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {courierModalOpen && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-dark/70 px-4 py-6 backdrop-blur-sm"
+          onClick={() => setCourierModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveCourierEntity}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-2xl"
+          >
+            <h3 className="font-heading text-lg font-bold text-dark">
+              {editingCourier ? 'Edit Courier' : 'Add Courier'}
+            </h3>
+            <TextInput
+              label="Courier Name *"
+              value={courierDraft.name}
+              onChange={(v) => setCourierDraft((p) => ({ ...p, name: v }))}
+              placeholder="e.g. Pathao, Steadfast"
+            />
+            <TextInput
+              label="Phone"
+              value={courierDraft.phone}
+              onChange={(v) => setCourierDraft((p) => ({ ...p, phone: v }))}
+              placeholder="01XXXXXXXXX"
+            />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={courierDraft.isActive}
+                onChange={(e) =>
+                  setCourierDraft((p) => ({ ...p, isActive: e.target.checked }))
+                }
+              />
+              <span>Active for dispatch</span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCourierModalOpen(false)}
+                className={btnOutline}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCourier}
+                className={btnPrimary}
+              >
+                {savingCourier ? 'Saving...' : 'Save Courier'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {confirm && (
@@ -2911,7 +3169,7 @@ function Orders() {
           danger={confirm.danger}
           withNote={confirm.withNote}
           onCancel={() => setConfirm(null)}
-          onConfirm={note => {
+          onConfirm={(note) => {
             const action = confirm.onConfirm;
             setConfirm(null);
             action(note);

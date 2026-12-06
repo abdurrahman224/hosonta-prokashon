@@ -1,46 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FiChevronRight } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
-import books from '../../../data/books'
-
-const authorNames = [
-  'এনামুল হক ইবনে ইউসুফ',
-  'হুমাইয়া ছালছাবিল ফাইজা',
-  'সাদিয়া আফরোজ মীম',
-  'সত্যেন সেন',
-  'মুহাম্মদ আবু ইউসুফ',
-  'আদিব সালেহ',
-  'শাইখ ইয়াহইয়া আরেফি',
-  "নজুর সা'দ",
-  'আবু সালেহ সাদী',
-  'আব্দুর রহমান আল আনসারী',
-  'হাবীবুল্লাহ সিরাজ',
-  'শায়খ আব্দুর রাজ্জাক ইবন আব্দুল মুহসিন আল বদর',
-  'ড. মুহাম্মদ ইবনে আবদুর রহমান আরিফী',
-  'আবু মারয়াম মাজদী ফাতহী সায়্যিদ',
-  'আব্দুল্লাহ আল মামুন',
-  'মুহাম্মদ নুরুল ইসলাম',
-  'ফারহানা হোসেন রুমি',
-  'শাইখ নিদা আবু আহমাদ',
-  'আমান বিন সাইফ',
-  'মুস্তাফিজ ইবনে আনির',
-  'ডাঃ ইসরার আহমাদ রাহিমাহুল্লাহ',
-]
-
-const coverOf = (book) =>
-  book?.image ?? book?.cover ?? book?.coverImage ?? book?.img ?? null
-
-const items = authorNames.map((name) => {
-  const match = books.find((book) =>
-    String(book.author ?? book.writer ?? '').toLowerCase().includes(name.toLowerCase()),
-  )
-  return {
-    key: name,
-    label: name,
-    image: coverOf(match),
-    to: `/books?author=${encodeURIComponent(name)}`,
-  }
-})
+import { extractAuthorsFromBooks, storefrontApi } from '../../../features/storefront/storefrontApi'
 
 function CircleItem({ item }) {
   const [failed, setFailed] = useState(false)
@@ -61,6 +22,30 @@ function CircleItem({ item }) {
 
 function AuthorSection() {
   const scroller = useRef(null)
+  const [items, setItems] = useState([])
+
+  useEffect(() => {
+    let active = true
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 50, sort: 'newest' })
+      .then((res) => {
+        if (!active) return
+        const rows = Array.isArray(res?.data) ? res.data : []
+        const authors = extractAuthorsFromBooks(rows).map((author) => ({
+          key: author.id,
+          label: author.name,
+          image: author.photo || null,
+          to: `/books?author=${encodeURIComponent(author.id)}`,
+        }))
+        setItems(authors)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  if (!items.length) return null
 
   const scrollNext = () => {
     scroller.current?.scrollBy({ left: scroller.current.clientWidth * 0.8, behavior: 'smooth' })

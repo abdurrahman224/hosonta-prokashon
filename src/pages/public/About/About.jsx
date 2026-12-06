@@ -1,5 +1,4 @@
 import { FiBookOpen, FiHeart, FiTarget } from 'react-icons/fi';
-import authors from '../../../data/authors';
 
 const values = [
   {
@@ -27,17 +26,14 @@ function About() {
     {
       name: 'মাহমুদা রহমান',
       role: 'প্রকাশক ও প্রতিষ্ঠাতা',
-      photo: authors[0].photo,
     },
     {
       name: 'সামিরা হক',
       role: 'সম্পাদক',
-      photo: authors[2].photo,
     },
     {
       name: 'আদনান কবীর',
       role: 'সৃজনশীল পরিচালক',
-      photo: authors[3].photo,
     },
   ];
 
@@ -104,12 +100,9 @@ function About() {
                 key={member.name}
                 className="flex items-center gap-4 rounded-lg border border-dark/10 bg-white p-4 sm:flex-col sm:gap-0 sm:p-5 sm:text-center"
               >
-                <img
-                  src={member.photo}
-                  alt={`${member.name}-এর ছবি`}
-                  className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-primary/30 sm:h-20 sm:w-20"
-                  loading="lazy"
-                />
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/20 font-heading text-xl font-bold text-dark ring-2 ring-primary/30 sm:h-20 sm:w-20 sm:text-2xl">
+                  {member.name.charAt(0)}
+                </span>
                 <div className="sm:mt-3">
                   <h3 className="font-heading text-base font-bold text-dark">
                     {member.name}

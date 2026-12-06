@@ -1,0 +1,154 @@
+import { apiRequest } from '../../../services/apiClient'
+
+export const ordersApi = {
+  // Admin & Employee Orders
+  getAdminOrders({
+    page = 1,
+    limit = 20,
+    sort = 'placedAt',
+    status = '',
+    deliveryStatus = '',
+    paymentStatus = '',
+    search = '',
+  } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    if (sort) params.set('sort', String(sort))
+    if (status) params.set('status', String(status))
+    if (deliveryStatus) params.set('deliveryStatus', String(deliveryStatus))
+    if (paymentStatus) params.set('paymentStatus', String(paymentStatus))
+    if (search) params.set('search', String(search).trim())
+    return apiRequest(`/admin/orders?${params.toString()}`, { method: 'GET' })
+  },
+
+  getAdminOrderStats() {
+    return apiRequest('/admin/orders/stats', { method: 'GET' })
+  },
+
+  getAdminOrderById(id) {
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    })
+  },
+
+  getAdminOrderInvoice(id) {
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}/invoice`, {
+      method: 'GET',
+    })
+  },
+
+  updateOrderStatus(id, { status, deliveryStatus, note } = {}) {
+    const body = {}
+    if (status) body.status = String(status).toUpperCase()
+    if (deliveryStatus) body.deliveryStatus = String(deliveryStatus).toUpperCase()
+    if (note !== undefined && String(note).trim()) {
+      body.note = String(note).trim()
+    }
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body,
+    })
+  },
+
+  updateOrderCourier(id, { courierId, trackingNo } = {}) {
+    const body = {}
+    if (courierId) body.courierId = String(courierId)
+    if (trackingNo !== undefined) body.trackingNo = String(trackingNo || '').trim()
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}/courier`, {
+      method: 'PATCH',
+      body,
+    })
+  },
+
+  assignOrderStaff(id, { staffId }) {
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}/assign`, {
+      method: 'PATCH',
+      body: { staffId: staffId ? String(staffId) : null },
+    })
+  },
+
+  recordOrderPayment(id, { amount, method = 'CASH', transactionId = '' }) {
+    const trimmedTxn = String(transactionId || '').trim()
+    return apiRequest(`/admin/orders/${encodeURIComponent(id)}/payments`, {
+      method: 'POST',
+      body: {
+        amount: Number(amount),
+        method: String(method || 'CASH').toUpperCase(),
+        ...(trimmedTxn ? { transactionId: trimmedTxn } : {}),
+      },
+    })
+  },
+
+  // Order Issues
+  getOrderIssues({ page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    return apiRequest(`/admin/order-issues?${params.toString()}`, {
+      method: 'GET',
+    })
+  },
+
+  updateOrderIssue(id, { status, resolution = '' }) {
+    const trimmedResolution = String(resolution || '').trim()
+    return apiRequest(`/admin/order-issues/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: {
+        status: String(status || 'RESOLVED').toUpperCase(),
+        ...(trimmedResolution ? { resolution: trimmedResolution } : {}),
+      },
+    })
+  },
+
+  // Couriers
+  getCouriers() {
+    return apiRequest('/couriers', { method: 'GET' })
+  },
+
+  createCourier({ name, phone = '', isActive = true }) {
+    return apiRequest('/couriers', {
+      method: 'POST',
+      body: {
+        name: String(name || '').trim(),
+        ...(String(phone || '').trim() ? { phone: String(phone).trim() } : {}),
+        isActive: Boolean(isActive),
+      },
+    })
+  },
+
+  updateCourier(id, { name, phone, isActive }) {
+    const body = {}
+    if (name !== undefined) body.name = String(name).trim()
+    if (phone !== undefined) body.phone = String(phone).trim()
+    if (isActive !== undefined) body.isActive = Boolean(isActive)
+    return apiRequest(`/couriers/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body,
+    })
+  },
+
+  deleteCourier(id) {
+    return apiRequest(`/couriers/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  // Staff list for assignment dropdown
+  async getStaffUsers() {
+    try {
+      const response = await apiRequest('/users?page=1&limit=100', {
+        method: 'GET',
+      })
+      const rows = Array.isArray(response?.data) ? response.data : []
+      return rows.filter((u) => {
+        const r = String(u.role || '').toUpperCase()
+        return ['ADMIN', 'SUPER_ADMIN', 'WORKER', 'EMPLOYEE', 'MODERATOR'].includes(r)
+      })
+    } catch {
+      return []
+    }
+  },
+}
+
+export default ordersApi

@@ -1,4 +1,3 @@
-import defaultAuthors from '../data/authors.js'
 import { createEntitySlugHelpers } from './slug.js'
 
 function getAuthorNameText(author) {
@@ -12,7 +11,7 @@ const {
   getPath: getAuthorPath,
   findBySlugOrId: findAuthorBySlugOrId,
 } = createEntitySlugHelpers({
-  defaultList: defaultAuthors,
+  defaultList: [],
   basePath: '/authors',
   fallbackPrefix: 'author',
   getText: getAuthorNameText,

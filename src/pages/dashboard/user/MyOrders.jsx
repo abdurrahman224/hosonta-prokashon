@@ -1,20 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiAlertCircle,
   FiBook,
   FiCopy,
+  FiRefreshCw,
   FiSearch,
   FiTruck,
   FiX,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
+import Pagination from '../../../components/common/Pagination';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
-import books from '../../../data/books';
+import { userApi } from '../../../features/dashboard/user/userApi';
 import { getBookPath } from '../../../utils/bookSlug';
-import { getOrderIssues, saveOrderIssue } from '../../../utils/userStorage';
 
 const statusTabs = [
   { value: '', label: 'All' },
@@ -45,43 +44,64 @@ const formatDate = value => {
   });
 };
 
-const resolveItem = item => {
-  const book = books.find(entry => String(entry.id) === String(item.bookId));
-  return {
-    ...item,
-    image:
-      item.image ||
-      item.cover ||
-      book?.image ||
-      book?.cover ||
-      book?.coverImage ||
-      '',
-    qty: item.quantity ?? item.qty ?? 1,
-    price: item.price ?? book?.price ?? 0,
-  };
-};
-
 function MyOrders() {
-  const { currentUser } = useAuth();
-  const { orders, reviews } = useData();
   const navigate = useNavigate();
+  const [orders, setOrders] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [issuesMap, setIssuesMap] = useState({});
+  const [reviewedBookIds, setReviewedBookIds] = useState([]);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
-  const [issuesMap, setIssuesMap] = useState(() => getOrderIssues(currentUser.id));
   const [issueOrder, setIssueOrder] = useState(null);
-  const [issueReason, setIssueReason] = useState(ISSUE_REASONS[0]);
-  const [issueNote, setIssueNote] = useState('');
+  const [issueSubject, setIssueSubject] = useState(ISSUE_REASONS[0]);
+  const [issueDetails, setIssueDetails] = useState('');
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+
+  const fetchOrdersAndIssues = useCallback(async (targetPage = page) => {
+    setLoading(true);
+    setError('');
+    try {
+      const [ordersRes, issuesRes, reviewsRes] = await Promise.all([
+        userApi.getMyOrders({ page: targetPage, limit: 20 }),
+        userApi.getMyOrderIssues({ page: 1, limit: 50 }).catch(() => ({ data: [] })),
+        userApi.getMyReviews({ page: 1, limit: 50, tab: 'all' }).catch(() => ({ data: [] })),
+      ]);
+
+      setOrders(Array.isArray(ordersRes?.data) ? ordersRes.data : []);
+      setMeta(ordersRes?.meta || null);
+
+      const nextIssues = {};
+      (Array.isArray(issuesRes?.data) ? issuesRes.data : []).forEach(issue => {
+        if (issue?.orderId && !nextIssues[issue.orderId]) {
+          nextIssues[issue.orderId] = issue;
+        }
+      });
+      setIssuesMap(nextIssues);
+
+      const ids = (Array.isArray(reviewsRes?.data) ? reviewsRes.data : [])
+        .map(r => String(r.bookId || ''))
+        .filter(Boolean);
+      setReviewedBookIds(ids);
+    } catch (err) {
+      setError(err?.message || 'Failed to load orders.');
+    } finally {
+      setLoading(false);
+    }
+  }, [page]);
+
+  useEffect(() => {
+    fetchOrdersAndIssues(page);
+  }, [fetchOrdersAndIssues, page]);
 
   const mine = useMemo(
     () =>
-      orders
-        .filter(order => order.userId === currentUser.id)
-        .map(order => ({
-          ...order,
-          items: order.items.map(resolveItem),
-        }))
-        .sort((a, b) => new Date(b.date) - new Date(a.date)),
-    [orders, currentUser.id],
+      [...orders].sort(
+        (a, b) => new Date(b.date || 0) - new Date(a.date || 0),
+      ),
+    [orders],
   );
 
   const counts = useMemo(() => {
@@ -98,18 +118,14 @@ function MyOrders() {
       order =>
         (!status || order.status === status) &&
         (!search ||
-          `${order.id} ${order.items.map(item => item.title).join(' ')}`
+          `${order.id} ${order.orderNumber || ''} ${order.items.map(item => item.title).join(' ')}`
             .toLowerCase()
             .includes(search)),
     );
   }, [mine, query, status]);
 
   const hasReview = item =>
-    reviews.some(
-      review =>
-        review.userId === currentUser.id &&
-        String(review.bookId) === String(item.bookId),
-    );
+    reviewedBookIds.includes(String(item.bookId || ''));
 
   const copyId = async id => {
     try {
@@ -122,34 +138,81 @@ function MyOrders() {
 
   const openIssueModal = order => {
     const existing = issuesMap[order.id];
-    setIssueReason(existing?.reason || ISSUE_REASONS[0]);
-    setIssueNote(existing?.note || '');
+    setIssueSubject(existing?.subject || ISSUE_REASONS[0]);
+    setIssueDetails(existing?.details || '');
     setIssueOrder(order);
   };
 
-  const handleIssueSubmit = event => {
+  const handleIssueSubmit = async event => {
     event.preventDefault();
-    if (!issueOrder) return;
-    const next = saveOrderIssue(currentUser.id, issueOrder.id, {
-      reason: issueReason,
-      note: issueNote.trim(),
-    });
-    setIssuesMap(next);
-    setIssueOrder(null);
-    setIssueNote('');
-    toast.success('Issue submitted.');
+    if (!issueOrder || submittingIssue) return;
+    if (!issueSubject.trim()) {
+      toast.error('Please select an issue subject.');
+      return;
+    }
+    if (issueDetails.trim().length < 5) {
+      toast.error('Please enter issue details (at least 5 characters).');
+      return;
+    }
+
+    setSubmittingIssue(true);
+    try {
+      const res = await userApi.submitOrderIssue(issueOrder.id, {
+        subject: issueSubject.trim(),
+        details: issueDetails.trim(),
+      });
+      const savedIssue = res?.data || {
+        orderId: issueOrder.id,
+        subject: issueSubject.trim(),
+        details: issueDetails.trim(),
+        status: 'OPEN',
+        createdAt: new Date().toISOString(),
+      };
+      setIssuesMap(prev => ({ ...prev, [issueOrder.id]: savedIssue }));
+      setIssueOrder(null);
+      setIssueDetails('');
+      toast.success('Issue submitted.');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to submit issue.');
+    } finally {
+      setSubmittingIssue(false);
+    }
   };
 
   return (
     <>
-      <div className="mb-4">
-        <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
-          My Orders
-        </h1>
-        <p className="mt-0.5 text-xs text-dark-muted">
-          Track orders and shipment updates.
-        </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-lg font-bold text-dark sm:text-xl">
+            My Orders
+          </h1>
+          <p className="mt-0.5 text-xs text-dark-muted">
+            Track orders and shipment updates.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => fetchOrdersAndIssues(page)}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-slate-50 disabled:opacity-60"
+        >
+          <FiRefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
+
+      {error && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => fetchOrdersAndIssues(page)}
+            className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Search + English status filter */}
       <div className="mb-4 space-y-2.5">
@@ -213,159 +276,193 @@ function MyOrders() {
         </div>
       </div>
 
-      {/* Order cards */}
-      <div className="space-y-3">
-        {visible.map(order => {
-          const itemCount = order.items.reduce(
-            (sum, item) => sum + Number(item.qty || 1),
-            0,
-          );
-          const submittedIssue = issuesMap[order.id];
-          return (
-            <article
-              key={order.id}
-              className="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
-            >
-              <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="truncate text-sm font-bold text-dark">
-                      Order #{order.id}
-                    </h2>
+      {loading && orders.length === 0 ? (
+        <div className="space-y-3">
+          {[1, 2].map(idx => (
+            <div
+              key={idx}
+              className="h-40 animate-pulse rounded-xl border border-slate-200/80 bg-white"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {visible.map(order => {
+            const itemCount = order.items.reduce(
+              (sum, item) => sum + Number(item.qty || 1),
+              0,
+            );
+            const submittedIssue = issuesMap[order.id];
+            return (
+              <article
+                key={order.id}
+                className="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
+              >
+                <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="truncate text-sm font-bold text-dark">
+                        Order #{order.orderNumber || order.id}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => copyId(order.orderNumber || order.id)}
+                        aria-label="Copy order ID"
+                        title="Copy order ID"
+                        className="shrink-0 rounded p-1 text-xs text-dark-muted hover:bg-slate-100 hover:text-dark"
+                      >
+                        <FiCopy />
+                      </button>
+                    </div>
+                    {order.date && (
+                      <p className="mt-0.5 text-[11px] text-dark-muted">
+                        Placed on {formatDate(order.date)}
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0">
+                    <StatusBadge status={order.status} />
+                  </span>
+                </div>
+
+                {/* Items (Book title + Qty below, no author) */}
+                <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                  {order.items.map(item => {
+                    const bookPath = getBookPath({
+                      id: item.bookId,
+                      slug: item.slug,
+                      title: item.title,
+                    });
+                    return (
+                      <li
+                        key={`${order.id}-${item.bookId}`}
+                        className="flex gap-3 px-4 py-3 sm:px-5"
+                      >
+                        <Link
+                          to={bookPath}
+                          className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200/70 bg-slate-50"
+                          aria-label={item.title}
+                        >
+                          {item.image ? (
+                            <img
+                              src={item.image}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <FiBook
+                              className="text-dark-muted"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </Link>
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            to={bookPath}
+                            className="line-clamp-2 text-xs font-semibold leading-snug text-dark hover:underline sm:text-sm"
+                          >
+                            {item.title}
+                          </Link>
+                          <p className="mt-1 text-[11px] text-dark-muted">
+                            Qty: {item.qty}
+                          </p>
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-dark">
+                              ৳{item.price}
+                            </p>
+                            {order.status === 'delivered' && (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`${bookPath}#reviews`)}
+                                className="text-[11px] font-semibold text-primary-shade hover:underline"
+                              >
+                                {hasReview(item) ? 'View Review' : 'Write Review'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {submittedIssue && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-amber-50/60 px-4 py-2 text-[11px] text-amber-900 sm:px-5">
+                    <div>
+                      <span className="font-semibold">Issue:</span>{' '}
+                      {submittedIssue.subject}
+                      {submittedIssue.details ? ` — ${submittedIssue.details}` : ''}
+                    </div>
+                    {submittedIssue.status && (
+                      <StatusBadge status={submittedIssue.status} />
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <p className="text-xs text-dark-muted">
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                    <span className="mx-2 text-slate-300">|</span>
+                    Total{' '}
+                    <span className="font-bold text-dark">৳{order.total}</span>
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    {order.status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={() => openIssueModal(order)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                      >
+                        <FiAlertCircle size={13} />
+                        {submittedIssue ? 'New Issue' : 'Submit Issue'}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => copyId(order.id)}
-                      aria-label="Copy order ID"
-                      title="Copy order ID"
-                      className="shrink-0 rounded p-1 text-xs text-dark-muted hover:bg-slate-100 hover:text-dark"
+                      onClick={() => navigate(`/dashboard/my-orders/${order.id}`)}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-slate-100 ${
+                        order.status === 'cancelled' ? 'col-span-2' : ''
+                      }`}
                     >
-                      <FiCopy />
+                      <FiTruck size={13} /> Track Order
                     </button>
                   </div>
-                  {order.date && (
-                    <p className="mt-0.5 text-[11px] text-dark-muted">
-                      Placed on {formatDate(order.date)}
-                    </p>
-                  )}
                 </div>
-                <span className="shrink-0">
-                  <StatusBadge status={order.status} />
-                </span>
-              </div>
+              </article>
+            );
+          })}
 
-              {/* Items (Book title + Qty below, no author) */}
-              <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                {order.items.map(item => (
-                  <li
-                    key={`${order.id}-${item.bookId}`}
-                    className="flex gap-3 px-4 py-3 sm:px-5"
-                  >
-                    <Link
-                      to={getBookPath(item.bookId, books)}
-                      className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200/70 bg-slate-50"
-                      aria-label={item.title}
-                    >
-                      {item.image ? (
-                        <img
-                          src={item.image}
-                          alt=""
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <FiBook
-                          className="text-dark-muted"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        to={getBookPath(item.bookId, books)}
-                        className="line-clamp-2 text-xs font-semibold leading-snug text-dark hover:underline sm:text-sm"
-                      >
-                        {item.title}
-                      </Link>
-                      <p className="mt-1 text-[11px] text-dark-muted">
-                        Qty: {item.qty}
-                      </p>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-dark">
-                          ৳{item.price}
-                        </p>
-                        {order.status === 'delivered' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(`${getBookPath(item.bookId, books)}#reviews`)
-                            }
-                            className="text-[11px] font-semibold text-primary-shade hover:underline"
-                          >
-                            {hasReview(item) ? 'View Review' : 'Write Review'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+          {visible.length === 0 && (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
+              <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
+                <FiSearch aria-hidden="true" />
+              </span>
+              <p className="mt-2.5 text-sm font-semibold text-dark">
+                No orders found
+              </p>
+              <p className="mt-0.5 text-xs text-dark-muted">
+                {mine.length
+                  ? 'Try another search or filter.'
+                  : 'Your orders will appear here.'}
+              </p>
+            </div>
+          )}
 
-              {submittedIssue && (
-                <div className="border-t border-slate-100 bg-amber-50/60 px-4 py-2 text-[11px] text-amber-900 sm:px-5">
-                  <span className="font-semibold">Issue:</span> {submittedIssue.reason}
-                  {submittedIssue.note ? ` — ${submittedIssue.note}` : ''}
-                </div>
-              )}
-
-              <div className="flex flex-col gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <p className="text-xs text-dark-muted">
-                  {itemCount} {itemCount === 1 ? 'item' : 'items'}
-                  <span className="mx-2 text-slate-300">|</span>
-                  Total{' '}
-                  <span className="font-bold text-dark">৳{order.total}</span>
-                </p>
-                <div className="grid grid-cols-2 gap-2 sm:flex">
-                  {order.status !== 'cancelled' && (
-                    <button
-                      type="button"
-                      onClick={() => openIssueModal(order)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
-                    >
-                      <FiAlertCircle size={13} />
-                      {submittedIssue ? 'Update Issue' : 'Submit Issue'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/dashboard/my-orders/${order.id}`)}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-dark transition hover:bg-slate-100 ${
-                      order.status === 'cancelled' ? 'col-span-2' : ''
-                    }`}
-                  >
-                    <FiTruck size={13} /> Track Order
-                  </button>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-
-        {visible.length === 0 && (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
-            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-base text-dark-muted">
-              <FiSearch aria-hidden="true" />
-            </span>
-            <p className="mt-2.5 text-sm font-semibold text-dark">
-              No orders found
-            </p>
-            <p className="mt-0.5 text-xs text-dark-muted">
-              {mine.length
-                ? 'Try another search or filter.'
-                : 'Your orders will appear here.'}
-            </p>
-          </div>
-        )}
-      </div>
+          {meta && meta.totalPages > 1 && (
+            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+              <Pagination
+                currentPage={meta.page ?? page}
+                totalPages={meta.totalPages}
+                totalItems={meta.total ?? orders.length}
+                pageSize={meta.limit ?? 20}
+                itemLabel="orders"
+                onPageChange={setPage}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Submit Issue Modal */}
       {issueOrder && (
@@ -383,7 +480,7 @@ function MyOrders() {
                   Submit Order Issue
                 </h2>
                 <p className="text-[11px] text-dark-muted">
-                  Order #{issueOrder.id}
+                  Order #{issueOrder.orderNumber || issueOrder.id}
                 </p>
               </div>
               <button
@@ -399,11 +496,13 @@ function MyOrders() {
             <form onSubmit={handleIssueSubmit} className="space-y-3 p-4">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-dark">
-                  Issue Reason
+                  Subject
                 </label>
                 <select
-                  value={issueReason}
-                  onChange={e => setIssueReason(e.target.value)}
+                  value={
+                    ISSUE_REASONS.includes(issueSubject) ? issueSubject : 'Other'
+                  }
+                  onChange={e => setIssueSubject(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
                 >
                   {ISSUE_REASONS.map(reason => (
@@ -416,13 +515,13 @@ function MyOrders() {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-dark">
-                  Details (Optional)
+                  Details *
                 </label>
                 <textarea
                   rows={3}
-                  value={issueNote}
-                  onChange={e => setIssueNote(e.target.value)}
-                  placeholder="Briefly describe the issue..."
+                  value={issueDetails}
+                  onChange={e => setIssueDetails(e.target.value)}
+                  placeholder="Describe the issue and relevant address/contact details..."
                   className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-dark focus:border-primary focus:outline-none sm:text-sm"
                 />
               </div>
@@ -437,9 +536,10 @@ function MyOrders() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover"
+                  disabled={submittingIssue}
+                  className="rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
                 >
-                  Submit Issue
+                  {submittingIssue ? 'Submitting...' : 'Submit Issue'}
                 </button>
               </div>
             </form>

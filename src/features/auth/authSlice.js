@@ -207,6 +207,12 @@ const authSlice = createSlice({
       saveUsersToStorage(nextUsers)
       localStorage.setItem(SESSION_KEY, JSON.stringify(normalized))
     },
+    sessionUserSynced(state, action) {
+      const normalized = normalizeAuthUser(action.payload)
+      if (!normalized) return
+      state.currentUser = normalized
+      localStorage.setItem(SESSION_KEY, JSON.stringify(normalized))
+    },
     clearAuthError(state) {
       state.error = null
     },
@@ -286,6 +292,7 @@ export const {
   logoutSuccess,
   usersUpdated,
   profileUpdated,
+  sessionUserSynced,
   clearAuthError,
 } = authSlice.actions
 

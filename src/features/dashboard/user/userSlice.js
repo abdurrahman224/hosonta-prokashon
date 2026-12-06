@@ -1,53 +1,79 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import { getStoredSession, loginSuccess, loginUserThunk, logoutSuccess } from '../../auth/authSlice'
+import { loginSuccess, loginUserThunk, logoutSuccess } from '../../auth/authSlice'
 import { userApi } from './userApi'
 
 export const fetchUserDashboardData = createAsyncThunk(
   'userDashboard/fetchData',
-  async (userId) => userApi.getSnapshot(userId),
+  async (_, { rejectWithValue }) => {
+    try {
+      const [addressesRes, issuesRes, authorAppRes, magazinesRes] =
+        await Promise.all([
+          userApi.getAddresses().catch(() => ({ data: [] })),
+          userApi.getMyOrderIssues({ page: 1, limit: 50 }).catch(() => ({ data: [] })),
+          userApi.getMyAuthorApplication().catch(() => ({ data: null })),
+          userApi.getMyMagazines().catch(() => ({ data: [] })),
+        ])
+      const issuesMap = {}
+      ;(Array.isArray(issuesRes?.data) ? issuesRes.data : []).forEach((issue) => {
+        if (issue?.orderId && !issuesMap[issue.orderId]) {
+          issuesMap[issue.orderId] = issue
+        }
+      })
+      return {
+        addresses: Array.isArray(addressesRes?.data) ? addressesRes.data : [],
+        orderIssues: issuesMap,
+        myAuthorApplication: authorAppRes?.data || null,
+        myMagazines: Array.isArray(magazinesRes?.data) ? magazinesRes.data : [],
+      }
+    } catch (error) {
+      return rejectWithValue(error?.message || 'Failed to load user dashboard data.')
+    }
+  },
 )
 
-function getInitialUserState() {
-  const session = getStoredSession()
-  return {
-    ...userApi.getSnapshot(session?.id),
-    status: 'idle',
-    error: null,
-  }
+const initialState = {
+  addresses: [],
+  orderIssues: {},
+  myAuthorApplication: null,
+  myMagazines: [],
+  status: 'idle',
+  error: null,
 }
 
 const userSlice = createSlice({
   name: 'userDashboard',
-  initialState: getInitialUserState,
+  initialState,
   reducers: {
-    addressesSaved(state, action) {
-      const { userId, addresses } = action.payload
-      state.addresses = userApi.saveAddresses(userId, addresses)
+    addressesUpdated(state, action) {
+      state.addresses = Array.isArray(action.payload) ? action.payload : []
     },
-    orderIssueSubmitted(state, action) {
-      const { userId, orderId, issue } = action.payload
-      state.orderIssues = userApi.saveOrderIssue(userId, orderId, issue)
+    orderIssueUpdated(state, action) {
+      const issue = action.payload
+      if (issue?.orderId) {
+        state.orderIssues = { ...state.orderIssues, [issue.orderId]: issue }
+      }
     },
-    authorApplicationSubmitted(state, action) {
-      const { userId, application } = action.payload
-      state.myAuthorApplication = userApi.submitAuthorApplication(userId, application)
+    authorApplicationUpdated(state, action) {
+      state.myAuthorApplication = action.payload || null
     },
-    magazineSubmitted(state, action) {
-      const created = userApi.submitMagazine(action.payload)
-      state.myMagazines = [created, ...state.myMagazines]
+    magazinesUpdated(state, action) {
+      state.myMagazines = Array.isArray(action.payload) ? action.payload : []
     },
   },
   extraReducers: (builder) => {
+    const resetState = (state) => {
+      state.addresses = []
+      state.orderIssues = {}
+      state.myAuthorApplication = null
+      state.myMagazines = []
+      state.status = 'idle'
+      state.error = null
+    }
+
     builder
-      .addCase(loginSuccess, (state, action) => {
-        Object.assign(state, userApi.getSnapshot(action.payload?.id))
-      })
-      .addCase(loginUserThunk.fulfilled, (state, action) => {
-        Object.assign(state, userApi.getSnapshot(action.payload?.user?.id))
-      })
-      .addCase(logoutSuccess, (state) => {
-        Object.assign(state, userApi.getSnapshot(null))
-      })
+      .addCase(loginSuccess, resetState)
+      .addCase(loginUserThunk.fulfilled, resetState)
+      .addCase(logoutSuccess, resetState)
       .addCase(fetchUserDashboardData.pending, (state) => {
         state.status = 'loading'
         state.error = null
@@ -58,16 +84,17 @@ const userSlice = createSlice({
       })
       .addCase(fetchUserDashboardData.rejected, (state, action) => {
         state.status = 'failed'
-        state.error = action.error.message || 'Failed to load user dashboard data.'
+        state.error =
+          action.payload || action.error?.message || 'Failed to load user dashboard data.'
       })
   },
 })
 
 export const {
-  addressesSaved,
-  orderIssueSubmitted,
-  authorApplicationSubmitted,
-  magazineSubmitted,
+  addressesUpdated,
+  orderIssueUpdated,
+  authorApplicationUpdated,
+  magazinesUpdated,
 } = userSlice.actions
 
 export const selectUserDashboard = (state) => state.userDashboard

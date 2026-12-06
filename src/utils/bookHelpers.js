@@ -19,6 +19,25 @@ export function parseBookNumber(value) {
  */
 export function getBookPricing(book) {
   const originalPrice = parseBookNumber(book?.price ?? book?.regularPrice)
+  const hasExplicitPricing =
+    (book?.salePrice !== undefined && book?.salePrice !== null && book?.salePrice !== '') ||
+    book?.discountPercent !== undefined
+
+  if (hasExplicitPricing) {
+    const discountPercent = parseBookNumber(book?.discountPercent)
+    const sellingPrice =
+      book?.salePrice !== undefined && book?.salePrice !== null && book?.salePrice !== ''
+        ? parseBookNumber(book.salePrice)
+        : Math.max(0, Math.round(originalPrice * (1 - discountPercent / 100)))
+
+    return {
+      originalPrice,
+      sellingPrice,
+      discountPercent,
+      hasDiscount: originalPrice > 0 && sellingPrice < originalPrice,
+    }
+  }
+
   const discountPercent = DEFAULT_DISCOUNT_PERCENT
   const sellingPrice =
     originalPrice > 0

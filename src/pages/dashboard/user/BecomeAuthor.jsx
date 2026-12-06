@@ -1,65 +1,130 @@
-import { useState } from 'react';
-import { FiFeather, FiSend } from 'react-icons/fi';
+import { useCallback, useEffect, useState } from 'react';
+import { FiCheckCircle, FiFeather, FiRefreshCw, FiSend } from 'react-icons/fi';
 import toast from 'react-hot-toast';
+import Skeleton from '../../../components/common/Skeleton';
 import { useAuth } from '../../../features/auth/useAuth';
-import {
-  getAuthorApplications,
-  saveAuthorApplications,
-} from '../../../utils/userStorage';
+import { userApi } from '../../../features/dashboard/user/userApi';
 
 const inputCls =
   'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-dark outline-none transition focus:border-primary sm:text-sm';
 
 function BecomeAuthor() {
   const { currentUser } = useAuth();
-  const existing = getAuthorApplications().find(
-    application => application.userId === currentUser.id,
-  );
+  const [application, setApplication] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
-    name: existing?.name ?? currentUser.name ?? '',
-    email: existing?.email ?? currentUser.email ?? '',
-    phone: existing?.phone ?? currentUser.phone ?? '',
-    address: existing?.address ?? currentUser.address ?? '',
-    writingSince: existing?.writingSince ?? '',
-    genre: existing?.genre ?? '',
-    identity: existing?.identity ?? '',
-    sample: existing?.sample ?? '',
+    fullName: currentUser?.name ?? '',
+    email: currentUser?.email ?? '',
+    phone: currentUser?.phone ?? '',
+    address: currentUser?.address ?? '',
+    writingSince: '',
+    primaryGenre: '',
+    shortBio: '',
+    writingSample: '',
   });
+
+  const loadApplication = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const response = await userApi.getMyAuthorApplication();
+      const existing = response?.data || null;
+      setApplication(existing);
+      if (existing) {
+        setForm({
+          fullName: existing.fullName || existing.name || currentUser?.name || '',
+          email: existing.email || currentUser?.email || '',
+          phone: existing.phone || currentUser?.phone || '',
+          address: existing.address || currentUser?.address || '',
+          writingSince: existing.writingSince || '',
+          primaryGenre: existing.primaryGenre || existing.genre || '',
+          shortBio: existing.shortBio || existing.identity || '',
+          writingSample: existing.writingSample || existing.sample || '',
+        });
+      }
+    } catch (err) {
+      setLoadError(err?.message || 'আবেদনের তথ্য লোড করা যায়নি।');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    loadApplication();
+  }, [loadApplication]);
 
   const update = (key, value) =>
     setForm(prev => ({ ...prev, [key]: value }));
 
-  const submit = event => {
+  const statusUpper = String(application?.status || '').toUpperCase();
+  const isPending = statusUpper === 'PENDING';
+  const isApproved = statusUpper === 'APPROVED';
+  const isRejected = statusUpper === 'REJECTED';
+
+  const submit = async event => {
     event.preventDefault();
+    if (isPending || isApproved || submitting) return;
+
     if (
-      !form.name.trim() ||
+      !form.fullName.trim() ||
       !form.email.trim() ||
       !form.phone.trim() ||
       !form.address.trim() ||
       !form.writingSince.trim() ||
-      !form.sample.trim()
+      !form.writingSample.trim()
     ) {
-      return toast.error('Please fill in all required fields.');
+      toast.error('Please fill in all required fields.');
+      return;
     }
 
-    const applications = getAuthorApplications().filter(
-      application => application.userId !== currentUser.id,
-    );
-    saveAuthorApplications([
-      ...applications,
-      {
+    if (form.writingSample.trim().length < 20) {
+      toast.error('Writing sample must be at least 20 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await userApi.submitAuthorApplication(form);
+      const created = response?.data || {
         ...form,
-        id: existing?.id ?? `author-application-${Date.now()}`,
-        userId: currentUser.id,
-        name: form.name.trim(),
-        status: 'pending',
-        feedback: '',
-        submittedAt: new Date().toISOString(),
-      },
-    ]);
-    toast.success('Author application submitted.');
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+      };
+      setApplication(created);
+      toast.success('Author application submitted.');
+    } catch (err) {
+      toast.error(err?.message || 'আবেদন জমা দেওয়া যায়নি।');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="max-w-2xl space-y-4">
+        <Skeleton className="h-12 w-56 rounded-xl" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="max-w-2xl rounded-xl border border-dashed border-rose-200 bg-white px-4 py-10 text-center">
+        <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+        <button
+          type="button"
+          onClick={loadApplication}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-dark transition hover:bg-primary-hover"
+        >
+          <FiRefreshCw size={14} /> আবার চেষ্টা করুন
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -72,14 +137,26 @@ function BecomeAuthor() {
         </p>
       </div>
 
-      {existing?.status === 'rejected' && (
+      {isRejected && (
         <p className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
-          Application rejected{existing.feedback ? `: ${existing.feedback}` : '.'}
+          Application rejected
+          {application?.reviewNote || application?.feedback
+            ? `: ${application.reviewNote || application.feedback}`
+            : '.'}
         </p>
       )}
-      {existing?.status === 'pending' && (
+      {isPending && (
         <p className="rounded-lg border border-primary/30 bg-primary/10 px-3.5 py-2.5 text-xs text-dark">
           Your application is currently under review.
+        </p>
+      )}
+      {isApproved && (
+        <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+          <FiCheckCircle size={14} className="shrink-0" />
+          <span>
+            Your author application has been approved!
+            {application?.reviewNote ? ` (${application.reviewNote})` : ''}
+          </span>
         </p>
       )}
 
@@ -99,9 +176,10 @@ function BecomeAuthor() {
             Full Name *
             <input
               type="text"
-              value={form.name}
-              onChange={e => update('name', e.target.value)}
+              value={form.fullName}
+              onChange={e => update('fullName', e.target.value)}
               placeholder="Your name"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -113,6 +191,7 @@ function BecomeAuthor() {
               value={form.email}
               onChange={e => update('email', e.target.value)}
               placeholder="you@example.com"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -124,6 +203,7 @@ function BecomeAuthor() {
               value={form.phone}
               onChange={e => update('phone', e.target.value)}
               placeholder="01XXXXXXXXX"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -135,6 +215,7 @@ function BecomeAuthor() {
               value={form.writingSince}
               onChange={e => update('writingSince', e.target.value)}
               placeholder="e.g. 2020 or 4 years"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -146,6 +227,7 @@ function BecomeAuthor() {
               value={form.address}
               onChange={e => update('address', e.target.value)}
               placeholder="House, road, area, city"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -154,9 +236,10 @@ function BecomeAuthor() {
             Primary Genre
             <input
               type="text"
-              value={form.genre}
-              onChange={e => update('genre', e.target.value)}
+              value={form.primaryGenre}
+              onChange={e => update('primaryGenre', e.target.value)}
               placeholder="e.g. Novel, Poetry, Essay"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -165,9 +248,10 @@ function BecomeAuthor() {
             Short Bio
             <input
               type="text"
-              value={form.identity}
-              onChange={e => update('identity', e.target.value)}
+              value={form.shortBio}
+              onChange={e => update('shortBio', e.target.value)}
               placeholder="Brief background or past work"
+              disabled={isPending || isApproved}
               className={inputCls}
             />
           </label>
@@ -177,9 +261,10 @@ function BecomeAuthor() {
           Writing Sample *
           <textarea
             rows={4}
-            value={form.sample}
-            onChange={e => update('sample', e.target.value)}
-            placeholder="Share a short writing sample or excerpt..."
+            value={form.writingSample}
+            onChange={e => update('writingSample', e.target.value)}
+            placeholder="Share a short writing sample (minimum 20 characters)..."
+            disabled={isPending || isApproved}
             className={`${inputCls} resize-y leading-5`}
           />
         </label>
@@ -187,10 +272,11 @@ function BecomeAuthor() {
         <div className="flex justify-end border-t border-slate-100 pt-3">
           <button
             type="submit"
-            disabled={existing?.status === 'pending'}
+            disabled={isPending || isApproved || submitting}
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
           >
-            <FiSend size={13} /> Submit Application
+            <FiSend size={13} />{' '}
+            {submitting ? 'Submitting...' : 'Submit Application'}
           </button>
         </div>
       </form>

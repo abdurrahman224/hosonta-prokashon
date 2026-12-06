@@ -1,31 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FiBookOpen, FiSearch, FiUser, FiX } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import SearchBar from '../common/SearchBar'
-import authors from '../../data/authors'
-import magazines from '../../data/magazines'
-import books from '../../data/books'
-import useSearch from '../../hooks/useSearch'
+import { extractAuthorsFromBooks, storefrontApi } from '../../features/storefront/storefrontApi'
 import useFormat from '../../hooks/useFormat'
 import { getBookPricing } from '../../utils/bookHelpers'
+import { getBookPath } from '../../utils/bookSlug'
 
 function GlobalSearch() {
   const [isOpen, setIsOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [bookResults, setBookResults] = useState([])
+  const [magazines, setMagazines] = useState([])
+  const [isSearching, setIsSearching] = useState(false)
   const { formatCurrency } = useFormat()
-  const { query, setQuery, results: bookResults } = useSearch(books, [
-    'title',
-    'author',
-    'category',
-    'publisher',
-    'subject',
-    'description',
-  ])
-  const { results: authorResults } = useSearch(authors, ['name', 'bio'], query)
-  const { results: magazineResults } = useSearch(
-    magazines,
-    ['title', 'excerpt', 'category'],
-    query,
-  )
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -38,13 +26,60 @@ function GlobalSearch() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const trimmed = query.trim()
+    if (!trimmed) {
+      return undefined
+    }
+
+    let active = true
+    const timer = window.setTimeout(() => {
+      setIsSearching(true)
+      Promise.all([
+        storefrontApi.getStoreBooks({ search: trimmed, page: 1, limit: 8 }).catch(() => ({ data: [] })),
+        storefrontApi.getMagazines({ page: 1, limit: 20 }).catch(() => ({ data: [] })),
+      ])
+        .then(([booksRes, magRes]) => {
+          if (!active) return
+          setBookResults(Array.isArray(booksRes?.data) ? booksRes.data : [])
+          const needle = trimmed.toLowerCase()
+          const allMags = Array.isArray(magRes?.data) ? magRes.data : []
+          setMagazines(
+            allMags.filter((m) =>
+              `${m.title || ''} ${m.excerpt || ''} ${m.category || ''}`
+                .toLowerCase()
+                .includes(needle),
+            ),
+          )
+        })
+        .finally(() => {
+          if (active) setIsSearching(false)
+        })
+    }, 220)
+
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [isOpen, query])
+
+  const authorResults = useMemo(
+    () => (query.trim() ? extractAuthorsFromBooks(bookResults) : []),
+    [bookResults, query],
+  )
+
   const closeSearch = () => {
     setIsOpen(false)
     setQuery('')
+    setBookResults([])
+    setMagazines([])
   }
 
   const hasQuery = query.trim().length > 0
-  const hasResults = bookResults.length || authorResults.length || magazineResults.length
+  const displayedBooks = hasQuery ? bookResults : []
+  const displayedMags = hasQuery ? magazines : []
+  const hasResults = displayedBooks.length || authorResults.length || displayedMags.length
 
   return (
     <>
@@ -70,7 +105,13 @@ function GlobalSearch() {
             <div className="flex items-center gap-3 border-b border-dark/10 bg-white p-4">
               <SearchBar
                 value={query}
-                onChange={setQuery}
+                onChange={(val) => {
+                  setQuery(val)
+                  if (!val.trim()) {
+                    setBookResults([])
+                    setMagazines([])
+                  }
+                }}
                 placeholder="বই, লেখক বা ব্লগ খুঁজুন..."
                 className="flex-1"
                 autoFocus
@@ -87,22 +128,27 @@ function GlobalSearch() {
 
             {hasQuery && (
               <div className="max-h-[65vh] overflow-y-auto p-4">
-                {!hasResults && (
+                {isSearching && !hasResults && (
+                  <p className="py-10 text-center text-dark-muted">
+                    খোঁজা হচ্ছে...
+                  </p>
+                )}
+                {!isSearching && !hasResults && (
                   <p className="py-10 text-center text-dark-muted">
                     কিছু পাওয়া যায়নি
                   </p>
                 )}
-                {bookResults.length > 0 && (
+                {displayedBooks.length > 0 && (
                   <ResultGroup
                     title="বই"
                     icon={<FiBookOpen />}
-                    items={bookResults.slice(0, 4).map((book) => {
+                    items={displayedBooks.slice(0, 4).map((book) => {
                       const bookTitle = book.title?.bn || book.title
                       return {
                         id: book.id,
                         title: bookTitle,
-                        subtitle: `লেখক: ${book.author?.bn || book.author} • ${formatCurrency(getBookPricing(book).sellingPrice)}`,
-                        to: `/books?q=${encodeURIComponent(bookTitle)}`,
+                        subtitle: `লেখক: ${book.authorName || book.author} • ${formatCurrency(getBookPricing(book).sellingPrice)}`,
+                        to: getBookPath(book),
                       }
                     })}
                     onSelect={closeSearch}
@@ -117,24 +163,24 @@ function GlobalSearch() {
                       return {
                         id: author.id,
                         title: authorName,
-                        subtitle: author.bio?.bn || author.bio,
-                        to: `/authors?q=${encodeURIComponent(authorName)}`,
+                        subtitle: `${author.booksCount}টি বই`,
+                        to: `/books?author=${encodeURIComponent(author.id)}`,
                       }
                     })}
                     onSelect={closeSearch}
                   />
                 )}
-                {magazineResults.length > 0 && (
+                {displayedMags.length > 0 && (
                   <ResultGroup
                     title="Magazine"
                     icon={<FiSearch />}
-                    items={magazineResults.slice(0, 4).map((magazine) => {
+                    items={displayedMags.slice(0, 4).map((magazine) => {
                       const magazineTitle = magazine.title?.bn || magazine.title
                       return {
                         id: magazine.id,
                         title: magazineTitle,
                         subtitle: magazine.category?.bn || magazine.category,
-                        to: `/magazine?q=${encodeURIComponent(magazineTitle)}`,
+                        to: `/magazine/${encodeURIComponent(magazine.id)}`,
                       }
                     })}
                     onSelect={closeSearch}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FiAlertCircle,
   FiArrowRight,
@@ -10,6 +10,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 /*
   প্রতিটি আইটেমে একটি টাইটেল থাকবে, আর তার নিচে এক বা একাধিক ছবি।
@@ -21,6 +22,7 @@ import { useAuth } from '../../../features/auth/useAuth';
 const publishingItems = [
   {
     id: 1,
+    key: 'originality_copyright',
     title: 'Originality & Copyright Ownership',
     to: '',
     images: [
@@ -32,6 +34,7 @@ const publishingItems = [
   },
   {
     id: 2,
+    key: 'content_guidelines',
     title: 'Content & Community Guidelines',
     to: '',
     images: [
@@ -41,6 +44,7 @@ const publishingItems = [
   },
   {
     id: 3,
+    key: 'formatting_cover_specs',
     title: 'Formatting & Cover Specifications',
     to: '',
     images: [
@@ -49,6 +53,7 @@ const publishingItems = [
   },
   {
     id: 4,
+    key: 'editorial_verification',
     title: 'Editorial Verification Process',
     to: '',
     images: [
@@ -57,14 +62,38 @@ const publishingItems = [
       'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=600&q=80',
     ],
   },
-  { id: 5, title: 'Pricing, Royalty & Payment Terms', to: '', images: [] },
+  {
+    id: 5,
+    key: 'pricing_royalty_payment',
+    title: 'Pricing, Royalty & Payment Terms',
+    to: '',
+    images: [],
+  },
 ];
 
 function PublishingTerms() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [hasAgreed, setHasAgreed] = useState(false);
+  const [termsSections, setTermsSections] = useState({});
   const isPending = currentUser?.status === 'pending';
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getPublicSettings()
+      .then(res => {
+        if (!active) return;
+        const sections = res?.data?.publishing_terms?.sections;
+        if (sections && typeof sections === 'object') {
+          setTermsSections(sections);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleProceed = () => {
     if (hasAgreed && !isPending) {
@@ -124,6 +153,12 @@ function PublishingTerms() {
               <h3 className="font-heading text-sm font-bold text-dark md:text-base">
                 {item.title}
               </h3>
+            )}
+
+            {termsSections[item.key] && (
+              <p className="mt-2 whitespace-pre-line text-xs leading-6 text-dark-muted sm:text-sm">
+                {termsSections[item.key]}
+              </p>
             )}
 
             <ImageGrid images={item.images} title={item.title} />

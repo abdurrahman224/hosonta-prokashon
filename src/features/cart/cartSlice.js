@@ -20,10 +20,19 @@ function mergeCart(first, second, books) {
   const merged = first.map((item) => ({ ...item }))
   second.forEach((item) => {
     const existing = merged.find((entry) => String(entry.bookId) === String(item.bookId))
-    const book = books.find((entry) => String(entry.id) === String(item.bookId))
-    const max = Number(book?.stock ?? 0)
-    if (existing) existing.quantity = Math.min(max, existing.quantity + item.quantity)
-    else if (max > 0) merged.push({ bookId: item.bookId, quantity: Math.min(max, item.quantity) })
+    const book =
+      item.book || books.find((entry) => String(entry.id) === String(item.bookId))
+    const max = Number(book?.stock ?? 20)
+    if (existing) {
+      existing.quantity = Math.min(max, existing.quantity + item.quantity)
+      if (!existing.book && book) existing.book = book
+    } else if (max > 0) {
+      merged.push({
+        bookId: item.bookId,
+        quantity: Math.min(max, item.quantity),
+        ...(book ? { book } : {}),
+      })
+    }
   })
   return merged.filter((item) => item.quantity > 0)
 }
@@ -54,15 +63,23 @@ const cartSlice = createSlice({
   initialState: resolveInitialCart,
   reducers: {
     cartItemAdded(state, action) {
-      const { bookId, quantity, lastAdded } = action.payload
+      const { bookId, quantity, book, lastAdded } = action.payload
+      const snapshot = book || lastAdded?.book || null
       const existing = state.items.find((item) => String(item.bookId) === String(bookId))
       state.items = existing
         ? state.items.map((item) =>
             String(item.bookId) === String(bookId)
-              ? { ...item, quantity: item.quantity + quantity }
+              ? {
+                  ...item,
+                  quantity: item.quantity + quantity,
+                  ...(snapshot ? { book: snapshot } : {}),
+                }
               : item,
           )
-        : [...state.items, { bookId, quantity }]
+        : [
+            ...state.items,
+            { bookId, quantity, ...(snapshot ? { book: snapshot } : {}) },
+          ]
       state.lastAdded = lastAdded
       saveCart(state.key, state.items)
     },

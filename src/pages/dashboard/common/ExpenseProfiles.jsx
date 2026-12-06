@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiArrowLeft,
@@ -10,8 +10,10 @@ import {
   FiLayers,
   FiPlus,
   FiPrinter,
+  FiRefreshCw,
   FiSearch,
   FiTrash2,
+  FiTrendingUp,
   FiTruck,
   FiUsers,
   FiX,
@@ -19,24 +21,93 @@ import {
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
 import {
-  EXPENSE_PAYMENT_METHODS,
-  PROFILE_COLORS,
-  addExpenseEntry,
-  addExpenseProfile,
-  addExpenseVendor,
-  deleteExpenseEntry,
-  deleteExpenseProfile,
-  getExpenseLedger,
-  getExpenseProfiles,
-  getExpenseVendors,
-  summarizeProfiles,
-  summarizeVendors,
-  updateExpenseEntry,
-} from '../../../utils/costProfilesStorage';
-import { logEmployeeActivity } from '../../../utils/employeeStorage';
+  createBookCost,
+  createMarketingCost,
+  createSalaryCost,
+  deleteCost,
+  getAllCosts,
+  getCostBooks,
+  getCostsSummary,
+  updateCost,
+} from '../../../features/dashboard/admin/costsApi';
+import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
 import { formatCurrency } from '../../../utils/format';
+
+const EXPENSE_PROFILES_META = [
+  {
+    id: 'prof-manuscript',
+    slug: 'manuscript',
+    name: 'Manuscript',
+    color: 'indigo',
+    costKind: 'book',
+    productionType: 'MANUSCRIPT',
+  },
+  {
+    id: 'prof-cover-design',
+    slug: 'cover-design',
+    name: 'Cover & Design',
+    color: 'purple',
+    costKind: 'book',
+    productionType: 'COVER_DESIGN',
+  },
+  {
+    id: 'prof-binding',
+    slug: 'binding',
+    name: 'Binding',
+    color: 'amber',
+    costKind: 'book',
+    productionType: 'BINDING',
+  },
+  {
+    id: 'prof-transport',
+    slug: 'transport',
+    name: 'Transport',
+    color: 'sky',
+    costKind: 'book',
+    productionType: 'TRANSPORT',
+  },
+  {
+    id: 'prof-printing',
+    slug: 'printing',
+    name: 'Printing',
+    color: 'emerald',
+    costKind: 'book',
+    productionType: 'PRINTING',
+  },
+  {
+    id: 'prof-paper',
+    slug: 'paper',
+    name: 'Paper',
+    color: 'indigo',
+    costKind: 'book',
+    productionType: 'PAPER',
+  },
+  {
+    id: 'prof-other',
+    slug: 'other-production',
+    name: 'Other Production',
+    color: 'slate',
+    costKind: 'book',
+    productionType: 'OTHER',
+  },
+  {
+    id: 'prof-salary',
+    slug: 'staff-salary',
+    name: 'Staff & Salary',
+    color: 'emerald',
+    costKind: 'salary',
+    productionType: null,
+  },
+  {
+    id: 'prof-marketing',
+    slug: 'marketing',
+    name: 'Marketing',
+    color: 'rose',
+    costKind: 'marketing',
+    productionType: null,
+  },
+];
 
 const COLOR_ICON = {
   indigo: 'text-indigo-600',
@@ -45,6 +116,7 @@ const COLOR_ICON = {
   sky: 'text-sky-600',
   emerald: 'text-emerald-600',
   rose: 'text-rose-600',
+  slate: 'text-slate-600',
 };
 
 function getProfileIcon(slug) {
@@ -57,6 +129,10 @@ function getProfileIcon(slug) {
       return FiFolder;
     case 'transport':
       return FiTruck;
+    case 'staff-salary':
+      return FiUsers;
+    case 'marketing':
+      return FiTrendingUp;
     default:
       return FiDollarSign;
   }
@@ -77,9 +153,127 @@ function formatDateOnly(iso) {
   });
 }
 
+function resolveProfileForCost(record) {
+  const category = [
+    record.category,
+    record.type,
+    record.costType,
+    record.expenseType,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+
+  const employeeId =
+    record.employeeId?.id ??
+    record.employeeId?._id ??
+    record.employeeId ??
+    record.employee?.id;
+  if (employeeId || /SALARY|EMPLOYEE/.test(category)) {
+    return 'prof-salary';
+  }
+
+  if (record.productionType || /BOOK|PRODUCTION/.test(category)) {
+    const pt = String(record.productionType || record.costType || 'OTHER')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_');
+    const found = EXPENSE_PROFILES_META.find(
+      (p) => p.costKind === 'book' && p.productionType === pt,
+    );
+    return found ? found.id : 'prof-other';
+  }
+
+  if (record.title || /MARKETING/.test(category)) {
+    return 'prof-marketing';
+  }
+
+  const bookId = record.bookId?.id ?? record.bookId ?? record.book?.id;
+  if (bookId) return 'prof-other';
+
+  return 'prof-other';
+}
+
+function normalizeCostToEntry(record, books, staffList) {
+  if (!record || typeof record !== 'object') return null;
+  const id = record.id ?? record._id;
+  const profileId = resolveProfileForCost(record);
+  const profMeta =
+    EXPENSE_PROFILES_META.find((p) => p.id === profileId) ||
+    EXPENSE_PROFILES_META[6];
+
+  const bookId =
+    record.bookId?.id ??
+    record.bookId?._id ??
+    record.bookId ??
+    record.book?.id ??
+    '';
+  const relatedBook = books.find((b) => String(b.id) === String(bookId));
+  const bookTitle =
+    record.bookName || record.book?.title || relatedBook?.title || '';
+
+  const employeeId =
+    record.employeeId?.id ??
+    record.employeeId?._id ??
+    record.employeeId ??
+    record.employee?.id ??
+    '';
+  const relatedEmployee = staffList.find(
+    (u) => String(u.id) === String(employeeId),
+  );
+  const employeeName =
+    record.employeeName ||
+    record.employee?.name ||
+    relatedEmployee?.name ||
+    '';
+
+  const amount = Number(record.amount || 0);
+  const dateStr = String(record.date || record.createdAt || '').slice(0, 10);
+
+  let vendorName = profMeta.name;
+  if (profMeta.costKind === 'salary') {
+    vendorName = employeeName || 'Employee Salary';
+  } else if (profMeta.costKind === 'marketing') {
+    vendorName = record.title || record.channel || 'Marketing Campaign';
+  } else if (bookTitle) {
+    vendorName = bookTitle;
+  }
+
+  const shortRef = String(id || '').slice(-6).toUpperCase() || 'COST';
+
+  return {
+    id,
+    refNo: `EXP-${shortRef}`,
+    profileId,
+    costKind: profMeta.costKind,
+    productionType: profMeta.productionType,
+    bookId: bookId ? String(bookId) : '',
+    bookTitle,
+    employeeId: employeeId ? String(employeeId) : '',
+    title: record.title || record.channel || '',
+    vendorName,
+    description: record.note || '',
+    billAmount: amount,
+    paidAmount: amount,
+    method: record.method || 'Cash',
+    recordedByName:
+      record.createdBy?.name ||
+      record.recordedBy?.name ||
+      record.user?.name ||
+      'Staff',
+    recordedByRole: String(
+      record.createdBy?.role || record.user?.role || 'staff',
+    ).toLowerCase(),
+    createdAt: record.date || record.createdAt || dateStr,
+    date: dateStr,
+  };
+}
+
 function ExpenseMemoModal({ entry, profileName, onClose }) {
   if (!entry) return null;
-  const due = Math.max(0, (Number(entry.billAmount) || 0) - (Number(entry.paidAmount) || 0));
+  const due = Math.max(
+    0,
+    (Number(entry.billAmount) || 0) - (Number(entry.paidAmount) || 0),
+  );
 
   return (
     <div
@@ -103,17 +297,19 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
       `}</style>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-xl bg-white shadow-xl print:shadow-none print:rounded-none"
+        className="w-full max-w-lg rounded-xl bg-white shadow-xl print:rounded-none print:shadow-none"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 print:hidden">
-          <span className="text-sm font-semibold text-slate-800">Payment Memo</span>
+          <span className="text-sm font-semibold text-slate-800">
+            Payment Memo
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
               title="Print Memo"
               aria-label="Print Memo"
-              className="p-1.5 text-slate-700 hover:text-dark transition"
+              className="p-1.5 text-slate-700 transition hover:text-dark"
             >
               <FiPrinter size={18} />
             </button>
@@ -122,14 +318,17 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
               onClick={onClose}
               title="Close"
               aria-label="Close"
-              className="p-1.5 text-slate-400 hover:text-dark transition"
+              className="p-1.5 text-slate-400 transition hover:text-dark"
             >
               <FiX size={18} />
             </button>
           </div>
         </div>
 
-        <div id="expense-payment-memo" className="p-6 text-xs text-slate-800 space-y-4">
+        <div
+          id="expense-payment-memo"
+          className="space-y-4 p-6 text-xs text-slate-800"
+        >
           <div className="border-b border-slate-300 pb-3 text-center">
             <h2 className="font-heading text-xl font-bold text-slate-900">
               Hosonta Prokashon
@@ -138,7 +337,7 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
               38/2 Mannan Market, Banglabazar, Dhaka-1100 • Hotline: 01628-037591
             </p>
             <p className="mt-1.5 font-bold uppercase tracking-wider text-slate-800">
-              Expense & Due Payment Memo
+              Expense Payment Memo
             </p>
           </div>
 
@@ -148,7 +347,7 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
                 <strong>Profile:</strong> {profileName || 'Expense'}
               </p>
               <p>
-                <strong>Payee:</strong> {entry.vendorName}
+                <strong>Payee / Item:</strong> {entry.vendorName}
               </p>
               {entry.bookTitle && (
                 <p>
@@ -172,7 +371,7 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
                 <strong>Method:</strong> {entry.method || 'Cash'}
               </p>
               <p>
-                <strong>Paid By:</strong> {entry.recordedByName} ({entry.recordedByRole})
+                <strong>Recorded By:</strong> {entry.recordedByName}
               </p>
             </div>
           </div>
@@ -185,14 +384,6 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {entry.billAmount > 0 && (
-                <tr>
-                  <td className="px-3 py-2">Total Bill / Payable</td>
-                  <td className="px-3 py-2 text-right font-semibold">
-                    {formatCurrency(entry.billAmount)}
-                  </td>
-                </tr>
-              )}
               <tr>
                 <td className="px-3 py-2 font-semibold">Paid Amount</td>
                 <td className="px-3 py-2 text-right font-bold text-emerald-700">
@@ -201,18 +392,12 @@ function ExpenseMemoModal({ entry, profileName, onClose }) {
               </tr>
               <tr>
                 <td className="px-3 py-2">Remaining Due</td>
-                <td className="px-3 py-2 text-right font-semibold text-rose-600">
+                <td className="px-3 py-2 text-right font-semibold text-slate-600">
                   {formatCurrency(due)}
                 </td>
               </tr>
             </tbody>
           </table>
-
-          {entry.authorizedBy && (
-            <p className="text-[11px] text-slate-500">
-              Approval / Source: {entry.authorizedBy}
-            </p>
-          )}
 
           <div className="grid grid-cols-2 gap-6 pt-8 text-center text-[11px] text-slate-500">
             <div className="border-t border-dashed border-slate-300 pt-1">
@@ -233,15 +418,21 @@ export default function ExpenseProfiles() {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
-  const { books } = useData();
-  const isAdmin = currentUser?.role === 'admin';
 
-  const basePath = location.pathname.startsWith('/dashboard/all-users/expense-profiles')
+  const basePath = location.pathname.startsWith(
+    '/dashboard/all-users/expense-profiles',
+  )
     ? '/dashboard/all-users/expense-profiles'
     : '/dashboard/expense-profiles';
 
-  const [refreshKey, setRefreshKey] = useState(0);
-  const triggerRefresh = () => setRefreshKey((k) => k + 1);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [rawCosts, setRawCosts] = useState([]);
+  const [books, setBooks] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [summaryData, setSummaryData] = useState(null);
 
   const [overviewTab, setOverviewTab] = useState('profiles'); // 'profiles' | 'history'
   const [detailTab, setDetailTab] = useState('history'); // 'history' | 'payees'
@@ -253,64 +444,109 @@ export default function ExpenseProfiles() {
 
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
-  const [entryMode, setEntryMode] = useState('expense'); // 'expense' | 'pay' | 'bill'
   const [formState, setFormState] = useState({
-    profileId: '',
-    vendorId: '',
-    customVendorName: '',
-    customVendorPhone: '',
-    billAmount: '',
-    paidAmount: '',
-    dueAmount: '',
+    profileId: 'prof-manuscript',
+    bookId: '',
+    employeeId: '',
+    title: '',
+    amount: '',
     date: getTodayDateInput(),
-    method: 'Cash',
-    bookTitle: '',
-    authorizedBy: '',
     description: '',
   });
 
   const [memoEntry, setMemoEntry] = useState(null);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [newProfileForm, setNewProfileForm] = useState({
-    name: '',
-    subtitle: '',
-    color: 'indigo',
-  });
-
-  const [vendorModalOpen, setVendorModalOpen] = useState(false);
-  const [newVendorForm, setNewVendorForm] = useState({
-    profileId: '',
-    name: '',
-    phone: '',
-    notes: '',
-  });
-
   const [confirmState, setConfirmState] = useState(null);
 
-  const { profiles, vendors, ledger, enrichedProfiles, activeProfile, profileMap } =
-    useMemo(() => {
-      void refreshKey;
-      const rawProfiles = getExpenseProfiles();
-      const rawVendors = getExpenseVendors();
-      const rawLedger = getExpenseLedger();
-      const { profiles: summarized } = summarizeProfiles(
-        rawProfiles,
-        rawVendors,
-        rawLedger,
-      );
-      const foundProfile = profileSlug
-        ? summarized.find((p) => p.slug === profileSlug) || null
-        : null;
-      const map = new Map(summarized.map((p) => [p.id, p]));
+  const loadExpenseData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [costsRes, booksRes, summaryRes, staffRes] = await Promise.allSettled([
+        getAllCosts(),
+        getCostBooks(),
+        getCostsSummary(),
+        ordersApi.getStaffUsers(),
+      ]);
+
+      if (costsRes.status === 'fulfilled') {
+        setRawCosts(Array.isArray(costsRes.value) ? costsRes.value : []);
+      } else {
+        setLoadError(costsRes.reason?.message || 'Unable to load expense records.');
+      }
+
+      if (booksRes.status === 'fulfilled') {
+        setBooks(
+          (Array.isArray(booksRes.value) ? booksRes.value : []).map((b) => ({
+            ...b,
+            id: String(b.id ?? b._id),
+            title: b.title || b.name || '',
+          })),
+        );
+      }
+
+      if (summaryRes.status === 'fulfilled') {
+        setSummaryData(summaryRes.value || null);
+      }
+
+      if (staffRes.status === 'fulfilled' && Array.isArray(staffRes.value) && staffRes.value.length > 0) {
+        setStaffList(staffRes.value);
+      } else if (currentUser?.id) {
+        setStaffList([
+          {
+            id: currentUser.id,
+            name: currentUser.name || currentUser.email,
+            email: currentUser.email || '',
+            role: currentUser.rawRole || currentUser.role || 'WORKER',
+          },
+        ]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    loadExpenseData();
+  }, [loadExpenseData]);
+
+  const ledger = useMemo(
+    () =>
+      rawCosts
+        .map((c) => normalizeCostToEntry(c, books, staffList))
+        .filter(Boolean)
+        .sort((a, b) =>
+          String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
+        ),
+    [rawCosts, books, staffList],
+  );
+
+  const enrichedProfiles = useMemo(() => {
+    return EXPENSE_PROFILES_META.map((prof) => {
+      const entries = ledger.filter((e) => e.profileId === prof.id);
+      const totalPaid = entries.reduce((sum, e) => sum + Number(e.paidAmount || 0), 0);
       return {
-        profiles: rawProfiles,
-        vendors: rawVendors,
-        ledger: rawLedger,
-        enrichedProfiles: summarized,
-        activeProfile: foundProfile,
-        profileMap: map,
+        ...prof,
+        entryCount: entries.length,
+        totalPayable: totalPaid,
+        totalPaid,
+        totalDue: 0,
+        latestEntry: entries[0] || null,
       };
-    }, [profileSlug, refreshKey]);
+    });
+  }, [ledger]);
+
+  const profileMap = useMemo(
+    () => new Map(enrichedProfiles.map((p) => [p.id, p])),
+    [enrichedProfiles],
+  );
+
+  const activeProfile = useMemo(
+    () =>
+      profileSlug
+        ? enrichedProfiles.find((p) => p.slug === profileSlug) || null
+        : null,
+    [enrichedProfiles, profileSlug],
+  );
 
   const filteredProfiles = useMemo(() => {
     const q = profileSearch.trim().toLowerCase();
@@ -318,21 +554,32 @@ export default function ExpenseProfiles() {
     return enrichedProfiles.filter((p) => p.name.toLowerCase().includes(q));
   }, [enrichedProfiles, profileSearch]);
 
-  const activeProfileVendors = useMemo(() => {
+  const activeProfilePayees = useMemo(() => {
     if (!activeProfile) return [];
-    return summarizeVendors(activeProfile.id, vendors, ledger);
-  }, [activeProfile, vendors, ledger]);
-
-  const modalVendorBalances = useMemo(() => {
-    const pid = formState.profileId || activeProfile?.id || profiles[0]?.id;
-    if (!pid) return [];
-    return summarizeVendors(pid, vendors, ledger);
-  }, [formState.profileId, activeProfile, profiles, vendors, ledger]);
-
-  const selectedVendorBalance = useMemo(() => {
-    if (!formState.vendorId || formState.vendorId === '__new__') return null;
-    return modalVendorBalances.find((v) => v.id === formState.vendorId) || null;
-  }, [formState.vendorId, modalVendorBalances]);
+    const map = new Map();
+    ledger
+      .filter((e) => e.profileId === activeProfile.id)
+      .forEach((e) => {
+        const key = e.vendorName || 'Other';
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            name: key,
+            bookId: e.bookId,
+            employeeId: e.employeeId,
+            entryCount: 0,
+            totalPayable: 0,
+            totalPaid: 0,
+            totalDue: 0,
+          });
+        }
+        const row = map.get(key);
+        row.entryCount += 1;
+        row.totalPayable += Number(e.paidAmount || 0);
+        row.totalPaid += Number(e.paidAmount || 0);
+      });
+    return Array.from(map.values());
+  }, [activeProfile, ledger]);
 
   const uniqueStaffNames = useMemo(() => {
     const set = new Set(ledger.map((item) => item.recordedByName).filter(Boolean));
@@ -343,10 +590,17 @@ export default function ExpenseProfiles() {
     const q = searchQuery.trim().toLowerCase();
     return ledger.filter((entry) => {
       if (activeProfile && entry.profileId !== activeProfile.id) return false;
-      if (!activeProfile && filterProfileId !== 'all' && entry.profileId !== filterProfileId) {
+      if (
+        !activeProfile &&
+        filterProfileId !== 'all' &&
+        entry.profileId !== filterProfileId
+      ) {
         return false;
       }
-      if (filterStaffName !== 'all' && entry.recordedByName !== filterStaffName) {
+      if (
+        filterStaffName !== 'all' &&
+        entry.recordedByName !== filterStaffName
+      ) {
         return false;
       }
       if (!q) return true;
@@ -363,193 +617,139 @@ export default function ExpenseProfiles() {
         .toLowerCase()
         .includes(q);
     });
-  }, [ledger, activeProfile, filterProfileId, filterStaffName, searchQuery, profileMap]);
+  }, [
+    ledger,
+    activeProfile,
+    filterProfileId,
+    filterStaffName,
+    searchQuery,
+    profileMap,
+  ]);
 
   function openQuickEntryModal({
     profileId = '',
-    vendorId = '',
-    mode = 'expense',
-    suggestedPaid = '',
-    suggestedBill = '',
+    bookId = '',
+    employeeId = '',
     entry = null,
   } = {}) {
     if (entry) {
       setEditingEntry(entry);
-      const entryDate = entry.createdAt ? String(entry.createdAt).slice(0, 10) : getTodayDateInput();
-      const bill = Number(entry.billAmount) || 0;
-      const paid = Number(entry.paidAmount) || 0;
-      const due = Math.max(0, bill - paid);
-
-      if (bill === 0 && paid > 0) setEntryMode('pay');
-      else if (paid === 0 && bill > 0) setEntryMode('bill');
-      else setEntryMode('expense');
-
       setFormState({
         profileId: entry.profileId,
-        vendorId: entry.vendorId || '',
-        customVendorName: entry.vendorName || '',
-        customVendorPhone: '',
-        billAmount: bill ? String(bill) : '',
-        paidAmount: paid ? String(paid) : '',
-        dueAmount: due ? String(due) : '',
-        date: entryDate,
-        method: entry.method || 'Cash',
-        bookTitle: entry.bookTitle || '',
-        authorizedBy: entry.authorizedBy || '',
+        bookId: entry.bookId || books[0]?.id || '',
+        employeeId: entry.employeeId || staffList[0]?.id || '',
+        title: entry.title || '',
+        amount: String(entry.paidAmount || ''),
+        date: entry.date || getTodayDateInput(),
         description: entry.description || '',
       });
       setEntryModalOpen(true);
       return;
     }
 
-    const defaultPid = profileId || activeProfile?.id || profiles[0]?.id || 'prof-binding';
-    const vendorsForProf = vendors.filter((v) => v.profileId === defaultPid);
-    const initialVendorId =
-      vendorId || (vendorsForProf.length ? vendorsForProf[0].id : '__new__');
-
+    const defaultPid =
+      profileId || activeProfile?.id || EXPENSE_PROFILES_META[0].id;
     setEditingEntry(null);
-    setEntryMode(mode);
     setFormState({
       profileId: defaultPid,
-      vendorId: initialVendorId,
-      customVendorName: '',
-      customVendorPhone: '',
-      billAmount: suggestedBill ? String(suggestedBill) : '',
-      paidAmount: suggestedPaid ? String(suggestedPaid) : '',
-      dueAmount: '',
+      bookId: bookId || books[0]?.id || '',
+      employeeId: employeeId || staffList[0]?.id || '',
+      title: '',
+      amount: '',
       date: getTodayDateInput(),
-      method: 'Cash',
-      bookTitle: '',
-      authorizedBy: isAdmin ? 'Self (Admin)' : 'Phone approval from Admin',
       description: '',
     });
     setEntryModalOpen(true);
   }
 
-  function handleProfileChangeInModal(nextProfileId) {
-    const vendorsForProf = vendors.filter((v) => v.profileId === nextProfileId);
-    setFormState((prev) => ({
-      ...prev,
-      profileId: nextProfileId,
-      vendorId: vendorsForProf[0]?.id || '__new__',
-      customVendorName: '',
-      customVendorPhone: '',
-    }));
-  }
-
-  function saveEntryRecord(printAfter = false) {
-    if (!formState.profileId) {
+  async function saveEntryRecord(printAfter = false) {
+    const profMeta = EXPENSE_PROFILES_META.find(
+      (p) => p.id === formState.profileId,
+    );
+    if (!profMeta) {
       toast.error('Please select an expense profile.');
       return;
     }
 
-    const isCreatingVendor = formState.vendorId === '__new__' || !formState.vendorId;
-    if (isCreatingVendor && !formState.customVendorName.trim()) {
-      toast.error('Please select or enter a payee name.');
-      return;
-    }
-
-    let billAmt = 0;
-    let paidAmt = 0;
-
-    if (entryMode === 'pay') {
-      billAmt = 0;
-      paidAmt = Math.max(0, Number(formState.paidAmount) || 0);
-    } else if (entryMode === 'bill') {
-      billAmt = Math.max(0, Number(formState.billAmount) || 0);
-      paidAmt = 0;
-    } else {
-      paidAmt = Math.max(0, Number(formState.paidAmount) || 0);
-      const dueAmt = Math.max(0, Number(formState.dueAmount) || 0);
-      billAmt = paidAmt + dueAmt;
-    }
-
-    if (billAmt <= 0 && paidAmt <= 0) {
+    const numAmount = Number(formState.amount);
+    if (!numAmount || numAmount <= 0) {
       toast.error('Enter an amount greater than 0.');
       return;
     }
 
-    const entryIso = formState.date
-      ? new Date(`${formState.date}T12:00:00`).toISOString()
-      : new Date().toISOString();
+    if (!formState.date) {
+      toast.error('Please select a date.');
+      return;
+    }
 
-    if (editingEntry) {
-      let resolvedVendorId = formState.vendorId;
-      let resolvedVendorName = formState.customVendorName;
-      if (formState.vendorId === '__new__') {
-        const createdV = addExpenseVendor({
-          profileId: formState.profileId,
-          name: formState.customVendorName,
-          phone: formState.customVendorPhone,
-        });
-        if (createdV) {
-          resolvedVendorId = createdV.id;
-          resolvedVendorName = createdV.name;
-        }
+    if (profMeta.costKind === 'book' && !formState.bookId) {
+      toast.error('Please select a book.');
+      return;
+    }
+
+    if (profMeta.costKind === 'salary' && !formState.employeeId) {
+      toast.error('Please select an employee.');
+      return;
+    }
+
+    if (profMeta.costKind === 'marketing' && !formState.title.trim()) {
+      toast.error('Please enter a marketing title.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      let response;
+      if (profMeta.costKind === 'book') {
+        const payload = {
+          bookId: formState.bookId,
+          productionType: profMeta.productionType,
+          amount: numAmount,
+          date: formState.date,
+          note: formState.description.trim(),
+        };
+        response = editingEntry
+          ? await updateCost(editingEntry.id, payload)
+          : await createBookCost(payload);
+      } else if (profMeta.costKind === 'salary') {
+        const payload = {
+          employeeId: formState.employeeId,
+          amount: numAmount,
+          date: formState.date,
+          note: formState.description.trim(),
+        };
+        response = editingEntry
+          ? await updateCost(editingEntry.id, payload)
+          : await createSalaryCost(payload);
       } else {
-        const matched = vendors.find((v) => v.id === formState.vendorId);
-        if (matched) resolvedVendorName = matched.name;
+        const payload = {
+          title: formState.title.trim(),
+          amount: numAmount,
+          date: formState.date,
+          note: formState.description.trim(),
+        };
+        response = editingEntry
+          ? await updateCost(editingEntry.id, payload)
+          : await createMarketingCost(payload);
       }
 
-      const updated = updateExpenseEntry(editingEntry.id, {
-        profileId: formState.profileId,
-        vendorId: resolvedVendorId,
-        vendorName: resolvedVendorName,
-        billAmount: billAmt,
-        paidAmount: paidAmt,
-        method: formState.method,
-        bookTitle: formState.bookTitle,
-        authorizedBy: formState.authorizedBy,
-        description: formState.description,
-        createdAt: entryIso,
-      });
-      toast.success(`Updated entry ${editingEntry.refNo}.`);
+      toast.success(
+        editingEntry
+          ? 'Expense record updated.'
+          : `${profMeta.name} expense saved.`,
+      );
       setEntryModalOpen(false);
-      triggerRefresh();
-      if (printAfter && updated) setMemoEntry(updated);
-      return;
-    }
+      await loadExpenseData();
 
-    const created = addExpenseEntry({
-      profileId: formState.profileId,
-      vendorId: formState.vendorId === '__new__' ? '' : formState.vendorId,
-      vendorName: formState.customVendorName,
-      vendorPhone: formState.customVendorPhone,
-      bookTitle: formState.bookTitle,
-      description: formState.description,
-      billAmount: billAmt,
-      paidAmount: paidAmt,
-      method: formState.method,
-      recordedById: currentUser?.id || 'staff',
-      recordedByName: currentUser?.name || 'Staff Member',
-      recordedByRole: currentUser?.role || 'employee',
-      authorizedBy: formState.authorizedBy,
-      createdAt: entryIso,
-    });
-
-    if (!created) {
-      toast.error('Could not save expense entry.');
-      return;
-    }
-
-    const profName = profileMap.get(formState.profileId)?.name || 'Expense';
-    if (currentUser?.role === 'employee' && currentUser?.id) {
-      const actionSummary =
-        paidAmt > 0
-          ? `Paid ${formatCurrency(paidAmt)} (${formState.method}) to ${created.vendorName}`
-          : `Logged bill ${formatCurrency(billAmt)} for ${created.vendorName}`;
-      logEmployeeActivity(currentUser.id, {
-        type: 'expense',
-        title: `${profName} Expense (${created.refNo})`,
-        description: `${actionSummary}${formState.description ? ` — ${formState.description}` : ''}`,
-      });
-    }
-
-    toast.success(`${profName} entry saved.`);
-    setEntryModalOpen(false);
-    triggerRefresh();
-    if (printAfter || (entryMode === 'pay' && paidAmt > 0)) {
-      setMemoEntry(created);
+      const savedRecord = response?.data ?? response;
+      if (printAfter && savedRecord) {
+        const memoItem = normalizeCostToEntry(savedRecord, books, staffList);
+        if (memoItem) setMemoEntry(memoItem);
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Unable to save expense entry.');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -558,59 +758,16 @@ export default function ExpenseProfiles() {
     saveEntryRecord(false);
   }
 
-  function handleCreateProfile(e) {
-    e.preventDefault();
-    if (!newProfileForm.name.trim()) {
-      toast.error('Profile name is required.');
-      return;
-    }
-    const created = addExpenseProfile(newProfileForm);
-    if (created) {
-      toast.success(`Created "${created.name}".`);
-      setProfileModalOpen(false);
-      setNewProfileForm({ name: '', subtitle: '', color: 'indigo' });
-      triggerRefresh();
-    }
-  }
-
-  function handleCreateVendor(e) {
-    e.preventDefault();
-    const pid = newVendorForm.profileId || activeProfile?.id || profiles[0]?.id;
-    if (!pid || !newVendorForm.name.trim()) {
-      toast.error('Payee name is required.');
-      return;
-    }
-    const created = addExpenseVendor({
-      profileId: pid,
-      name: newVendorForm.name,
-      phone: newVendorForm.phone,
-      notes: newVendorForm.notes,
-    });
-    if (created) {
-      toast.success(`Added payee "${created.name}".`);
-      setVendorModalOpen(false);
-      setNewVendorForm({ profileId: '', name: '', phone: '', notes: '' });
-      triggerRefresh();
-    }
-  }
-
-  function executeConfirm() {
+  async function executeConfirm() {
     if (!confirmState) return;
-    if (confirmState.type === 'entry') {
-      deleteExpenseEntry(confirmState.id);
+    try {
+      await deleteCost(confirmState.id);
       toast.success(`Deleted ${confirmState.label}.`);
-      triggerRefresh();
-    } else if (confirmState.type === 'profile') {
-      const ok = deleteExpenseProfile(confirmState.id);
-      if (ok) {
-        toast.success(`Deleted "${confirmState.label}".`);
-        if (activeProfile?.id === confirmState.id) navigate(basePath);
-        triggerRefresh();
-      } else {
-        toast.error('Default profiles cannot be deleted.');
-      }
+      setConfirmState(null);
+      await loadExpenseData();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete expense record.');
     }
-    setConfirmState(null);
   }
 
   if (profileSlug && !activeProfile) {
@@ -631,6 +788,10 @@ export default function ExpenseProfiles() {
   const inputCls =
     'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary';
 
+  const modalProfMeta =
+    EXPENSE_PROFILES_META.find((p) => p.id === formState.profileId) ||
+    EXPENSE_PROFILES_META[0];
+
   return (
     <div className="space-y-4">
       {activeProfile && (
@@ -648,43 +809,23 @@ export default function ExpenseProfiles() {
 
       <PageHeader
         title={activeProfile ? activeProfile.name : 'Expense Profiles'}
+        description="Track book production, staff salary, and marketing expenses across profiles."
         action={
           <div className="flex items-center gap-2">
-            {!activeProfile && isAdmin && (
-              <button
-                type="button"
-                onClick={() => setProfileModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300"
-              >
-                <FiPlus size={14} />
-                <span>New Profile</span>
-              </button>
-            )}
-            {activeProfile && (
-              <button
-                type="button"
-                onClick={() => {
-                  setNewVendorForm({
-                    profileId: activeProfile.id,
-                    name: '',
-                    phone: '',
-                    notes: '',
-                  });
-                  setVendorModalOpen(true);
-                }}
-                title="Add Payee"
-                aria-label="Add Payee"
-                className="p-2 text-slate-600 hover:text-dark transition"
-              >
-                <FiUsers size={17} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={loadExpenseData}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <FiRefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
             <button
               type="button"
               onClick={() =>
                 openQuickEntryModal({
                   profileId: activeProfile?.id || '',
-                  mode: 'expense',
                 })
               }
               className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
@@ -696,35 +837,70 @@ export default function ExpenseProfiles() {
         }
       />
 
-      {/* Inside Profile: Clean Minimal Summary Row */}
-      {activeProfile && (
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadExpenseData}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Monthly Summary Strip when on Overview */}
+      {!activeProfile && summaryData && (
         <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
           <div>
-            <p className="text-xs text-slate-500">Payable</p>
+            <p className="text-xs text-slate-500">Book Production</p>
             <p className="mt-0.5 text-base font-bold text-slate-900">
-              {formatCurrency(activeProfile.totalPayable)}
+              {formatCurrency(summaryData.bookProduction || 0)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Paid</p>
+            <p className="text-xs text-slate-500">Staff Salary</p>
+            <p className="mt-0.5 text-base font-bold text-emerald-700">
+              {formatCurrency(summaryData.employeeSalary || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Marketing</p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">
+              {formatCurrency(summaryData.marketing || 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Grand Total</p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">
+              {formatCurrency(summaryData.grandTotal || 0)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Inside Profile: Clean Minimal Summary Row */}
+      {activeProfile && (
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
+          <div>
+            <p className="text-xs text-slate-500">Total Paid</p>
             <p className="mt-0.5 text-base font-bold text-emerald-700">
               {formatCurrency(activeProfile.totalPaid)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Due</p>
-            <p
-              className={`mt-0.5 text-base font-bold ${
-                activeProfile.totalDue > 0 ? 'text-rose-600' : 'text-slate-700'
-              }`}
-            >
-              {formatCurrency(activeProfile.totalDue)}
             </p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Entries</p>
             <p className="mt-0.5 text-base font-bold text-slate-900">
               {activeProfile.entryCount}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Last Activity</p>
+            <p className="mt-0.5 text-base font-bold text-slate-900">
+              {activeProfile.latestEntry
+                ? formatDateOnly(activeProfile.latestEntry.createdAt)
+                : '—'}
             </p>
           </div>
         </div>
@@ -779,14 +955,17 @@ export default function ExpenseProfiles() {
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              Payees ({activeProfileVendors.length})
+              Payees / Items ({activeProfilePayees.length})
             </button>
           </div>
         )}
 
         {!activeProfile && overviewTab === 'profiles' && (
           <div className="relative w-full sm:w-64">
-            <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+            <FiSearch
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              size={14}
+            />
             <input
               type="text"
               value={profileSearch}
@@ -798,7 +977,7 @@ export default function ExpenseProfiles() {
         )}
       </div>
 
-      {/* OVERVIEW: CLEAN PROFILES TABLE (Click row to open Profile) */}
+      {/* OVERVIEW: PROFILES TABLE */}
       {!activeProfile && overviewTab === 'profiles' && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
@@ -807,9 +986,7 @@ export default function ExpenseProfiles() {
                 <tr className="whitespace-nowrap">
                   <th className="px-4 py-3 font-semibold">Profile</th>
                   <th className="px-4 py-3 text-center font-semibold">Entries</th>
-                  <th className="px-4 py-3 text-right font-semibold">Payable</th>
-                  <th className="px-4 py-3 text-right font-semibold">Paid</th>
-                  <th className="px-4 py-3 text-right font-semibold">Due</th>
+                  <th className="px-4 py-3 text-right font-semibold">Total Paid</th>
                   <th className="px-4 py-3 font-semibold">Last Date</th>
                   <th className="px-4 py-3 text-right font-semibold">Action</th>
                 </tr>
@@ -833,23 +1010,15 @@ export default function ExpenseProfiles() {
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-center font-medium text-slate-600">
-                        {prof.entryCount}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-slate-900">
-                        {formatCurrency(prof.totalPayable)}
+                        {loading ? '...' : prof.entryCount}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-emerald-700">
-                        {formatCurrency(prof.totalPaid)}
-                      </td>
-                      <td
-                        className={`whitespace-nowrap px-4 py-3.5 text-right font-semibold ${
-                          prof.totalDue > 0 ? 'text-rose-600' : 'text-slate-500'
-                        }`}
-                      >
-                        {formatCurrency(prof.totalDue)}
+                        {loading ? '...' : formatCurrency(prof.totalPaid)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-slate-500">
-                        {prof.latestEntry ? formatDateOnly(prof.latestEntry.createdAt) : '—'}
+                        {prof.latestEntry
+                          ? formatDateOnly(prof.latestEntry.createdAt)
+                          : '—'}
                       </td>
                       <td
                         className="whitespace-nowrap px-4 py-3.5 text-right"
@@ -861,37 +1030,19 @@ export default function ExpenseProfiles() {
                             onClick={() =>
                               openQuickEntryModal({
                                 profileId: prof.id,
-                                mode: 'expense',
                               })
                             }
-                            title="Add Payment"
-                            aria-label="Add Payment"
-                            className="p-1 text-emerald-600 hover:text-emerald-800 transition"
+                            title="Add Expense"
+                            aria-label="Add Expense"
+                            className="p-1 text-emerald-600 transition hover:text-emerald-800"
                           >
                             <FiPlus size={16} />
                           </button>
-                          {!prof.isDefault && isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmState({
-                                  type: 'profile',
-                                  id: prof.id,
-                                  label: prof.name,
-                                })
-                              }
-                              title="Delete Profile"
-                              aria-label="Delete Profile"
-                              className="p-1 text-rose-500 hover:text-rose-700 transition"
-                            >
-                              <FiTrash2 size={15} />
-                            </button>
-                          )}
                           <Link
                             to={`${basePath}/${prof.slug}`}
                             title="Open Profile"
                             aria-label="Open Profile"
-                            className="p-1 text-slate-400 hover:text-dark transition"
+                            className="p-1 text-slate-400 transition hover:text-dark"
                           >
                             <FiChevronRight size={16} />
                           </Link>
@@ -906,51 +1057,35 @@ export default function ExpenseProfiles() {
         </div>
       )}
 
-      {/* DETAIL VIEW -> PAYEES TABLE */}
+      {/* DETAIL VIEW -> PAYEES / ITEMS TABLE */}
       {activeProfile && detailTab === 'payees' && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {activeProfileVendors.length === 0 ? (
+          {activeProfilePayees.length === 0 ? (
             <p className="py-10 text-center text-xs text-slate-500">
-              No payees in {activeProfile.name} yet.
+              No entries in {activeProfile.name} yet.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-white text-slate-500">
                   <tr className="whitespace-nowrap">
-                    <th className="px-4 py-3 font-semibold">Payee</th>
-                    <th className="px-4 py-3 font-semibold">Phone</th>
+                    <th className="px-4 py-3 font-semibold">Payee / Book / Item</th>
                     <th className="px-4 py-3 text-center font-semibold">Entries</th>
-                    <th className="px-4 py-3 text-right font-semibold">Payable</th>
-                    <th className="px-4 py-3 text-right font-semibold">Paid</th>
-                    <th className="px-4 py-3 text-right font-semibold">Due</th>
+                    <th className="px-4 py-3 text-right font-semibold">Total Paid</th>
                     <th className="px-4 py-3 text-right font-semibold">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activeProfileVendors.map((v) => (
+                  {activeProfilePayees.map((v) => (
                     <tr key={v.id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-slate-900">
                         {v.name}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-500">
-                        {v.phone || '—'}
-                      </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-center text-slate-600">
                         {v.entryCount}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium text-slate-900">
-                        {formatCurrency(v.totalPayable)}
-                      </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-emerald-700">
                         {formatCurrency(v.totalPaid)}
-                      </td>
-                      <td
-                        className={`whitespace-nowrap px-4 py-3.5 text-right font-semibold ${
-                          v.totalDue > 0 ? 'text-rose-600' : 'text-slate-500'
-                        }`}
-                      >
-                        {formatCurrency(v.totalDue)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-right">
                         <button
@@ -958,14 +1093,13 @@ export default function ExpenseProfiles() {
                           onClick={() =>
                             openQuickEntryModal({
                               profileId: activeProfile.id,
-                              vendorId: v.id,
-                              mode: v.totalDue > 0 ? 'pay' : 'expense',
-                              suggestedPaid: v.totalDue > 0 ? v.totalDue : '',
+                              bookId: v.bookId,
+                              employeeId: v.employeeId,
                             })
                           }
-                          title={v.totalDue > 0 ? 'Pay Due' : 'Add Payment'}
-                          aria-label={v.totalDue > 0 ? 'Pay Due' : 'Add Payment'}
-                          className="p-1 text-emerald-600 hover:text-emerald-800 transition"
+                          title="Add Payment"
+                          aria-label="Add Payment"
+                          className="p-1 text-emerald-600 transition hover:text-emerald-800"
                         >
                           <FiDollarSign size={16} />
                         </button>
@@ -979,13 +1113,16 @@ export default function ExpenseProfiles() {
         </div>
       )}
 
-      {/* HISTORY TABLE (Inside Profile & Overview History Tab) */}
+      {/* HISTORY TABLE */}
       {((!activeProfile && overviewTab === 'history') ||
         (activeProfile && detailTab === 'history')) && (
         <div className="space-y-3">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="relative">
-              <FiSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+              <FiSearch
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                size={14}
+              />
               <input
                 type="text"
                 value={searchQuery}
@@ -1002,7 +1139,7 @@ export default function ExpenseProfiles() {
                 className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-primary"
               >
                 <option value="all">All Profiles</option>
-                {profiles.map((p) => (
+                {EXPENSE_PROFILES_META.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -1025,7 +1162,11 @@ export default function ExpenseProfiles() {
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            {filteredLedger.length === 0 ? (
+            {loading ? (
+              <p className="py-10 text-center text-xs text-slate-500">
+                Loading expense history...
+              </p>
+            ) : filteredLedger.length === 0 ? (
               <p className="py-10 text-center text-xs text-slate-500">
                 No transactions found.
               </p>
@@ -1035,12 +1176,12 @@ export default function ExpenseProfiles() {
                   <thead className="border-b border-slate-200 bg-white text-slate-500">
                     <tr className="whitespace-nowrap">
                       <th className="px-4 py-3 font-semibold">Date</th>
-                      {!activeProfile && <th className="px-4 py-3 font-semibold">Profile</th>}
-                      <th className="px-4 py-3 font-semibold">Payee</th>
-                      <th className="px-4 py-3 font-semibold">Book / Note</th>
-                      <th className="px-4 py-3 text-right font-semibold">Paid</th>
-                      <th className="px-4 py-3 text-right font-semibold">Due</th>
-                      <th className="px-4 py-3 font-semibold">Method</th>
+                      {!activeProfile && (
+                        <th className="px-4 py-3 font-semibold">Profile</th>
+                      )}
+                      <th className="px-4 py-3 font-semibold">Payee / Item</th>
+                      <th className="px-4 py-3 font-semibold">Note</th>
+                      <th className="px-4 py-3 text-right font-semibold">Amount</th>
                       <th className="px-4 py-3 font-semibold">By</th>
                       <th className="px-4 py-3 text-right font-semibold">Action</th>
                     </tr>
@@ -1048,10 +1189,6 @@ export default function ExpenseProfiles() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredLedger.map((entry) => {
                       const prof = profileMap.get(entry.profileId);
-                      const entryDue = Math.max(
-                        0,
-                        (Number(entry.billAmount) || 0) - (Number(entry.paidAmount) || 0),
-                      );
                       return (
                         <tr key={entry.id} className="hover:bg-slate-50/70">
                           <td className="whitespace-nowrap px-4 py-3 text-slate-600">
@@ -1060,7 +1197,10 @@ export default function ExpenseProfiles() {
                           {!activeProfile && (
                             <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
                               {prof ? (
-                                <Link to={`${basePath}/${prof.slug}`} className="hover:underline">
+                                <Link
+                                  to={`${basePath}/${prof.slug}`}
+                                  className="hover:underline"
+                                >
                                   {prof.name}
                                 </Link>
                               ) : (
@@ -1071,21 +1211,14 @@ export default function ExpenseProfiles() {
                           <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
                             {entry.vendorName}
                           </td>
-                          <td className="max-w-xs truncate px-4 py-3 text-slate-500" title={entry.description || entry.bookTitle}>
-                            {entry.bookTitle || entry.description || '—'}
+                          <td
+                            className="max-w-xs truncate px-4 py-3 text-slate-500"
+                            title={entry.description || entry.bookTitle}
+                          >
+                            {entry.description || entry.bookTitle || '—'}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-emerald-700">
-                            {entry.paidAmount > 0 ? formatCurrency(entry.paidAmount) : '—'}
-                          </td>
-                          <td
-                            className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${
-                              entryDue > 0 ? 'text-rose-600' : 'text-slate-400'
-                            }`}
-                          >
-                            {entryDue > 0 ? formatCurrency(entryDue) : '—'}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                            {entry.method || 'Cash'}
+                            {formatCurrency(entry.paidAmount)}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                             {entry.recordedByName}
@@ -1097,38 +1230,33 @@ export default function ExpenseProfiles() {
                                 onClick={() => setMemoEntry(entry)}
                                 title="Print Memo"
                                 aria-label="Print Memo"
-                                className="p-1 text-slate-600 hover:text-dark transition"
+                                className="p-1 text-slate-600 transition hover:text-dark"
                               >
                                 <FiPrinter size={15} />
                               </button>
-                              {isAdmin && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => openQuickEntryModal({ entry })}
-                                    title="Edit"
-                                    aria-label="Edit"
-                                    className="p-1 text-slate-600 hover:text-dark transition"
-                                  >
-                                    <FiEdit2 size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setConfirmState({
-                                        type: 'entry',
-                                        id: entry.id,
-                                        label: entry.refNo,
-                                      })
-                                    }
-                                    title="Delete"
-                                    aria-label="Delete"
-                                    className="p-1 text-rose-500 hover:text-rose-700 transition"
-                                  >
-                                    <FiTrash2 size={14} />
-                                  </button>
-                                </>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => openQuickEntryModal({ entry })}
+                                title="Edit"
+                                aria-label="Edit"
+                                className="p-1 text-slate-600 transition hover:text-dark"
+                              >
+                                <FiEdit2 size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmState({
+                                    id: entry.id,
+                                    label: entry.refNo,
+                                  })
+                                }
+                                title="Delete"
+                                aria-label="Delete"
+                                className="p-1 text-rose-500 transition hover:text-rose-700"
+                              >
+                                <FiTrash2 size={14} />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1142,13 +1270,15 @@ export default function ExpenseProfiles() {
         </div>
       )}
 
-      {/* MODAL: RECORD EXPENSE / PAYMENT */}
+      {/* MODAL: RECORD / EDIT EXPENSE */}
       {entryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-white p-5 sm:p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h2 className="text-base font-bold text-slate-900">
-                {editingEntry ? `Edit ${editingEntry.refNo}` : 'Record Expense / Payment'}
+                {editingEntry
+                  ? `Edit ${editingEntry.refNo}`
+                  : 'Record Expense'}
               </h2>
               <button
                 type="button"
@@ -1162,38 +1292,23 @@ export default function ExpenseProfiles() {
             </div>
 
             <form onSubmit={handleSaveEntry} className="mt-4 space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'expense', label: 'Expense + Due' },
-                  { id: 'pay', label: 'Pay Due' },
-                  { id: 'bill', label: 'Bill Only' },
-                ].map((modeOpt) => (
-                  <button
-                    key={modeOpt.id}
-                    type="button"
-                    onClick={() => setEntryMode(modeOpt.id)}
-                    className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
-                      entryMode === modeOpt.id
-                        ? 'border-primary bg-primary text-dark'
-                        : 'border-slate-200 bg-white text-slate-600'
-                    }`}
-                  >
-                    {modeOpt.label}
-                  </button>
-                ))}
-              </div>
-
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Profile
+                    Expense Profile *
                   </label>
                   <select
                     value={formState.profileId}
-                    onChange={(e) => handleProfileChangeInModal(e.target.value)}
+                    disabled={Boolean(editingEntry)}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        profileId: e.target.value,
+                      }))
+                    }
                     className={inputCls}
                   >
-                    {profiles.map((p) => (
+                    {EXPENSE_PROFILES_META.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
@@ -1203,207 +1318,120 @@ export default function ExpenseProfiles() {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Date
+                    Date *
                   </label>
                   <input
                     type="date"
                     required
                     value={formState.date}
                     onChange={(e) =>
-                      setFormState((prev) => ({ ...prev, date: e.target.value }))
+                      setFormState((prev) => ({
+                        ...prev,
+                        date: e.target.value,
+                      }))
                     }
                     className={inputCls}
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Payee
-                </label>
-                <select
-                  value={formState.vendorId}
-                  onChange={(e) =>
-                    setFormState((prev) => ({ ...prev, vendorId: e.target.value }))
-                  }
-                  className={inputCls}
-                >
-                  {modalVendorBalances.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} {v.totalDue > 0 ? `(Due: ${formatCurrency(v.totalDue)})` : ''}
-                    </option>
-                  ))}
-                  <option value="__new__">+ New Payee</option>
-                </select>
-
-                {selectedVendorBalance && selectedVendorBalance.totalDue > 0 && entryMode !== 'bill' && (
-                  <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
-                    <span>Current Due: {formatCurrency(selectedVendorBalance.totalDue)}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormState((prev) => ({
-                          ...prev,
-                          paidAmount: String(selectedVendorBalance.totalDue),
-                        }))
-                      }
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      Fill Due
-                    </button>
-                  </div>
-                )}
-
-                {formState.vendorId === '__new__' && (
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      value={formState.customVendorName}
-                      onChange={(e) =>
-                        setFormState((prev) => ({
-                          ...prev,
-                          customVendorName: e.target.value,
-                        }))
-                      }
-                      placeholder="Payee name"
-                      className={inputCls}
-                    />
-                    <input
-                      type="text"
-                      value={formState.customVendorPhone}
-                      onChange={(e) =>
-                        setFormState((prev) => ({
-                          ...prev,
-                          customVendorPhone: e.target.value,
-                        }))
-                      }
-                      placeholder="Phone (optional)"
-                      className={inputCls}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {entryMode === 'expense' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Amount Paid (৳) *
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      required
-                      value={formState.paidAmount}
-                      onChange={(e) =>
-                        setFormState((prev) => ({ ...prev, paidAmount: e.target.value }))
-                      }
-                      placeholder="0"
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Due Amount (৳, Optional)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={formState.dueAmount}
-                      onChange={(e) =>
-                        setFormState((prev) => ({ ...prev, dueAmount: e.target.value }))
-                      }
-                      placeholder="0"
-                      className={inputCls}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {entryMode === 'pay' && (
+              {modalProfMeta.costKind === 'book' && (
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Paid Amount (৳) *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    value={formState.paidAmount}
-                    onChange={(e) =>
-                      setFormState((prev) => ({ ...prev, paidAmount: e.target.value }))
-                    }
-                    placeholder="0"
-                    className={inputCls}
-                  />
-                </div>
-              )}
-
-              {entryMode === 'bill' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Bill Amount (৳) *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    required
-                    value={formState.billAmount}
-                    onChange={(e) =>
-                      setFormState((prev) => ({ ...prev, billAmount: e.target.value }))
-                    }
-                    placeholder="0"
-                    className={inputCls}
-                  />
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {entryMode !== 'bill' && (
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Payment Method
-                    </label>
-                    <select
-                      value={formState.method}
-                      onChange={(e) =>
-                        setFormState((prev) => ({ ...prev, method: e.target.value }))
-                      }
-                      className={inputCls}
-                    >
-                      {EXPENSE_PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Related Book (Optional)
+                    Book *
                   </label>
                   <select
-                    value={formState.bookTitle}
+                    required
+                    value={formState.bookId}
                     onChange={(e) =>
-                      setFormState((prev) => ({ ...prev, bookTitle: e.target.value }))
+                      setFormState((prev) => ({
+                        ...prev,
+                        bookId: e.target.value,
+                      }))
                     }
                     className={inputCls}
                   >
-                    <option value="">None</option>
-                    {(books || []).map((b) => (
-                      <option key={b.id} value={b.title}>
+                    {!books.length && (
+                      <option value="">No books available</option>
+                    )}
+                    {books.map((b) => (
+                      <option key={b.id} value={b.id}>
                         {b.title}
                       </option>
                     ))}
                   </select>
                 </div>
+              )}
+
+              {modalProfMeta.costKind === 'salary' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Employee *
+                  </label>
+                  <select
+                    required
+                    value={formState.employeeId}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        employeeId: e.target.value,
+                      }))
+                    }
+                    className={inputCls}
+                  >
+                    {!staffList.length && (
+                      <option value="">No employees available</option>
+                    )}
+                    {staffList.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name}
+                        {emp.email ? ` (${emp.email})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {modalProfMeta.costKind === 'marketing' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Marketing Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formState.title}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        title: e.target.value,
+                      }))
+                    }
+                    placeholder="e.g. Facebook Boost, Book Fair Banner"
+                    className={inputCls}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Amount (৳) *
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  required
+                  value={formState.amount}
+                  onChange={(e) =>
+                    setFormState((prev) => ({
+                      ...prev,
+                      amount: e.target.value,
+                    }))
+                  }
+                  placeholder="0"
+                  className={inputCls}
+                />
               </div>
 
               <div>
@@ -1414,9 +1442,12 @@ export default function ExpenseProfiles() {
                   type="text"
                   value={formState.description}
                   onChange={(e) =>
-                    setFormState((prev) => ({ ...prev, description: e.target.value }))
+                    setFormState((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
                   }
-                  placeholder="Optional note..."
+                  placeholder="Optional note or vendor reference..."
                   className={inputCls}
                 />
               </div>
@@ -1431,16 +1462,18 @@ export default function ExpenseProfiles() {
                 </button>
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => saveEntryRecord(true)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-800 hover:border-slate-400"
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-800 hover:border-slate-400 disabled:opacity-60"
                 >
-                  Save & Print Memo
+                  Save &amp; Print Memo
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
+                  disabled={saving}
+                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
                 >
-                  Save
+                  {saving ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>
@@ -1457,147 +1490,13 @@ export default function ExpenseProfiles() {
         />
       )}
 
-      {/* MODAL: NEW EXPENSE PROFILE */}
-      {profileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 sm:p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-base font-bold text-slate-900">New Expense Profile</h2>
-              <button
-                type="button"
-                onClick={() => setProfileModalOpen(false)}
-                title="Close"
-                aria-label="Close"
-                className="p-1 text-slate-400 hover:text-dark"
-              >
-                <FiX size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleCreateProfile} className="mt-4 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newProfileForm.name}
-                  onChange={(e) =>
-                    setNewProfileForm((p) => ({ ...p, name: e.target.value }))
-                  }
-                  placeholder="Profile name"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Icon Color
-                </label>
-                <select
-                  value={newProfileForm.color}
-                  onChange={(e) =>
-                    setNewProfileForm((p) => ({ ...p, color: e.target.value }))
-                  }
-                  className={inputCls}
-                >
-                  {PROFILE_COLORS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setProfileModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark"
-                >
-                  Create
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: ADD PAYEE */}
-      {vendorModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 sm:p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-base font-bold text-slate-900">Add Payee</h2>
-              <button
-                type="button"
-                onClick={() => setVendorModalOpen(false)}
-                title="Close"
-                aria-label="Close"
-                className="p-1 text-slate-400 hover:text-dark"
-              >
-                <FiX size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleCreateVendor} className="mt-4 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newVendorForm.name}
-                  onChange={(e) =>
-                    setNewVendorForm((v) => ({ ...v, name: e.target.value }))
-                  }
-                  placeholder="Payee name"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Phone
-                </label>
-                <input
-                  type="text"
-                  value={newVendorForm.phone}
-                  onChange={(e) =>
-                    setNewVendorForm((v) => ({ ...v, phone: e.target.value }))
-                  }
-                  placeholder="01XXXXXXXXX"
-                  className={inputCls}
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setVendorModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark"
-                >
-                  Save
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* CONFIRM DELETE */}
       {confirmState && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">Confirm Delete</h3>
+            <h3 className="text-base font-bold text-slate-900">
+              Confirm Delete
+            </h3>
             <p className="mt-2 text-xs text-slate-600">
               Delete <strong>{confirmState.label}</strong>?
             </p>

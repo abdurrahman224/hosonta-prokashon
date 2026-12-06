@@ -1,18 +1,30 @@
+import { useEffect, useState } from 'react';
 import BookSection from './BookSection';
-import books from '../../../data/books';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 function NewArrivalsSection() {
+  const [apiBooks, setApiBooks] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 20, sort: 'newest' })
+      .then(res => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setApiBooks(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <BookSection
       title="নতুন বইয়ের সম্ভার"
-      to="/books"
-      select={() => {
-        const flagged = books.filter(book => book.isNew || book.newArrival);
-        if (flagged.length) return flagged;
-        return [...books].sort(
-          (a, b) => new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0),
-        );
-      }}
+      to="/books?sort=new"
+      items={apiBooks}
     />
   );
 }

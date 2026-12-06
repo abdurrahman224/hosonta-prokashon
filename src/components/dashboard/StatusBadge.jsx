@@ -29,6 +29,7 @@ const statusClasses = {
   pre_order: 'bg-violet-50 text-violet-600',
   upcoming: 'bg-sky-50 text-sky-600',
   archived: 'bg-slate-100 text-slate-600',
+  closed: 'bg-slate-100 text-slate-600',
 }
 
 const statusLabels = {
@@ -62,6 +63,7 @@ const statusLabels = {
   pre_order: 'Pre-Order',
   upcoming: 'Upcoming',
   archived: 'Archived',
+  closed: 'Closed',
 }
 
 function StatusBadge({ status }) {

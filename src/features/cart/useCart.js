@@ -20,7 +20,10 @@ export function useCart() {
 
   const addToCart = useCallback(
     (book, quantity = 1) => {
-      const availableBook = books.find((item) => String(item.id) === String(book.id)) ?? book
+      const availableBook =
+        book?.slug || book?.coverImageUrl
+          ? book
+          : books.find((item) => String(item.id) === String(book.id)) ?? book
       const stock = Number(availableBook.stock ?? 0)
       if (stock <= 0) return { success: false, message: 'স্টকে নেই।' }
 
@@ -32,6 +35,7 @@ export function useCart() {
         cartItemAdded({
           bookId: book.id,
           quantity,
+          book: availableBook,
           lastAdded: {
             book: availableBook,
             quantity,
@@ -57,12 +61,15 @@ export function useCart() {
 
   const updateQuantity = useCallback(
     (bookId, quantity) => {
-      const book = books.find((item) => String(item.id) === String(bookId))
-      const nextQuantity = Math.max(0, Math.min(Number(quantity), Number(book?.stock ?? 0)))
+      const cartItem = cartItems.find((item) => String(item.bookId) === String(bookId))
+      const book =
+        cartItem?.book || books.find((item) => String(item.id) === String(bookId))
+      const maxStock = Number(book?.stock ?? 0)
+      const nextQuantity = Math.max(0, Math.min(Number(quantity), maxStock))
       dispatch(cartItemQuantityUpdated({ bookId, quantity: nextQuantity }))
       return nextQuantity > 0 || !book?.stock ? { success: false, message: 'স্টকে নেই।' } : { success: true }
     },
-    [books, dispatch],
+    [books, cartItems, dispatch],
   )
 
   const clearCart = useCallback(() => {
@@ -73,7 +80,8 @@ export function useCart() {
     () =>
       cartItems
         .map((item) => {
-          const book = books.find((entry) => String(entry.id) === String(item.bookId))
+          const book =
+            item.book || books.find((entry) => String(entry.id) === String(item.bookId))
           return book ? { ...item, book, lineTotal: getBookPricing(book).sellingPrice * item.quantity } : null
         })
         .filter(Boolean),

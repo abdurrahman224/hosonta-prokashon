@@ -51,8 +51,8 @@ function BookCard({ book, compact = false }) {
     else toast.error(result.message);
   };
 
-  const handleWishlist = () => {
-    const result = toggleWishlist(book.id);
+  const handleWishlist = async () => {
+    const result = await toggleWishlist(book.id, book);
     if (!result.success) toast.error(result.message);
     else
       toast.success(

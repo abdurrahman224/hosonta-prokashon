@@ -21,6 +21,7 @@ import {
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth';
 import { useCart } from '../../features/cart/useCart';
+import { storefrontApi } from '../../features/storefront/storefrontApi';
 import { useWishlist } from '../../features/wishlist/useWishlist';
 import useFormat from '../../hooks/useFormat';
 import { getBookPath } from '../../utils/bookSlug';
@@ -41,7 +42,31 @@ function Cart() {
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [couponOpen, setCouponOpen] = useState(false);
   const [removingIds, setRemovingIds] = useState([]);
+  const [deliveryCharges, setDeliveryCharges] = useState({
+    insideDhaka: DELIVERY_FEE,
+    outsideDhaka: 120,
+  });
   const timeouts = useRef([]);
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getPublicSettings()
+      .then(res => {
+        if (!active) return;
+        const charges = res?.data?.delivery_charges;
+        if (charges) {
+          setDeliveryCharges({
+            insideDhaka: Number(charges.insideDhaka ?? DELIVERY_FEE),
+            outsideDhaka: Number(charges.outsideDhaka ?? 120),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const pending = timeouts.current;
@@ -51,7 +76,7 @@ function Cart() {
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const discount =
     appliedCoupon === COUPON_CODE ? Math.round(cartTotal * COUPON_RATE) : 0;
-  const delivery = cartTotal ? DELIVERY_FEE : 0;
+  const delivery = cartTotal ? deliveryCharges.insideDhaka : 0;
   const total = cartTotal - discount + delivery;
 
   const animateRemove = (bookId, onDone) => {
@@ -83,15 +108,20 @@ function Cart() {
     toast.success('কুপন সরানো হয়েছে।');
   };
 
-  const moveToWishlist = bookId => {
+  const moveToWishlist = async bookId => {
     if (!currentUser) {
       toast.error('উইশলিস্টে বই সংরক্ষণ করতে লগইন করুন।');
       return;
     }
-    const result = toggleWishlist(bookId);
+    const targetItem = items.find(entry => String(entry.book.id) === String(bookId));
+    const result = await toggleWishlist(bookId, targetItem?.book || null);
     if (result.success) {
       animateRemove(bookId, () => removeFromCart(bookId));
-      toast.success('উইশলিস্টে যোগ হয়েছে।');
+      toast.success(
+        result.added ? 'উইশলিস্টে যোগ হয়েছে।' : 'উইশলিস্ট থেকে সরানো হয়েছে।',
+      );
+    } else if (result.message) {
+      toast.error(result.message);
     }
   };
 
@@ -191,8 +221,8 @@ function Cart() {
             <p className="mt-4 flex items-start gap-2 rounded-xl bg-cream px-3 py-2.5 text-xs leading-5 text-dark-muted">
               <FiTruck className="mt-0.5 shrink-0 text-dark/70" />
               <span>
-                ঢাকা শহরের মধ্যে ৬০ টাকা, ঢাকার বাইরে ১২০ টাকা। ঠিকানা দেওয়ার
-                পর সঠিক চার্জ হিসাব করা হবে।
+                ঢাকা শহরের মধ্যে {formatNumber(deliveryCharges.insideDhaka)} টাকা, ঢাকার বাইরে{' '}
+                {formatNumber(deliveryCharges.outsideDhaka)} টাকা। ঠিকানা দেওয়ার পর সঠিক চার্জ হিসাব করা হবে।
               </span>
             </p>
 

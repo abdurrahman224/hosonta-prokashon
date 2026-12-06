@@ -2,8 +2,10 @@ import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { FiImage, FiSend, FiX } from 'react-icons/fi'
 import StarRating from './StarRating'
-import useData from '../../features/data/useData'
 import { useAuth } from '../../features/auth/useAuth'
+import { userApi } from '../../features/dashboard/user/userApi'
+import useData from '../../features/data/useData'
+import { getAccessToken } from '../../services/apiClient'
 
 const MAX_IMAGES = 3
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024
@@ -42,20 +44,44 @@ function ReviewForm({ bookId, review, onSubmitted, onCancel }) {
     event.target.value = ''
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     if (!rating) return toast.error('রেটিং নির্বাচন করুন।')
     if (comment.trim().length < 20) return toast.error('মন্তব্যে অন্তত ২০টি অক্ষর লিখুন।')
     if (comment.trim().length > 1000) return toast.error('মন্তব্য সর্বোচ্চ ১০০০ অক্ষর হতে পারবে।')
     if (title.trim().length > 80) return toast.error('শিরোনাম সর্বোচ্চ ৮০ অক্ষর হতে পারবে।')
+
     setIsSubmitting(true)
-    const result = review
-      ? updateReview(review.id, { rating, title, comment, images }, currentUser)
-      : addReview({ bookId, rating, title, comment, images }, currentUser)
-    setIsSubmitting(false)
-    if (!result.success) return toast.error(result.message)
-    toast.success('আপনার রিভিউ অনুমোদনের জন্য জমা হয়েছে।')
-    onSubmitted?.()
+    try {
+      if (getAccessToken()) {
+        if (review?.id) {
+          await userApi.updateReview(review.id, { rating, title, comment })
+        } else {
+          await userApi.createReview({ bookId, rating, title, comment })
+        }
+        toast.success(
+          review?.id
+            ? 'আপনার রিভিউ আপডেট করা হয়েছে।'
+            : 'আপনার রিভিউ অনুমোদনের জন্য জমা হয়েছে।',
+        )
+        onSubmitted?.()
+        return
+      }
+
+      const result = review
+        ? updateReview(review.id, { rating, title, comment, images }, currentUser)
+        : addReview({ bookId, rating, title, comment, images }, currentUser)
+      if (!result.success) {
+        toast.error(result.message)
+        return
+      }
+      toast.success('আপনার রিভিউ অনুমোদনের জন্য জমা হয়েছে।')
+      onSubmitted?.()
+    } catch (err) {
+      toast.error(err?.message || 'রিভিউ জমা দেওয়া যায়নি।')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -89,7 +115,7 @@ function ReviewForm({ bookId, review, onSubmitted, onCancel }) {
       <div className="mt-5 flex flex-wrap gap-3">
         {onCancel && <button type="button" onClick={onCancel} className="rounded-md border border-dark/10 px-5 py-3 font-semibold text-dark">বাতিল</button>}
         <button type="submit" disabled={isSubmitting} className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 font-semibold text-dark transition hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60">
-          <FiSend /> {isSubmitting ? 'জমা হচ্ছে...' : 'রিভিউ জমা দিন'}
+          <FiSend /> {isSubmitting ? 'জমা হচ্ছে...' : review ? 'আপডেট করুন' : 'রিভিউ জমা দিন'}
         </button>
       </div>
     </form>

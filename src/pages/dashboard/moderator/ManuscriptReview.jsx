@@ -12,148 +12,89 @@ import {
   LuExternalLink as ExternalLink,
   LuFileText as FileText,
   LuPenTool as PenTool,
+  LuRefreshCw as RefreshIcon,
   LuSearch as Search,
   LuUpload as Upload,
   LuX as XIcon,
 } from 'react-icons/lu';
+import Pagination from '../../../components/common/Pagination';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import authors from '../../../data/authors';
-import seedManuscripts from '../../../data/manuscripts';
+import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 import { PERMISSIONS } from '../../../utils/roles';
-import {
-  addActivityLog,
-  getStoredManuscripts,
-  saveStoredManuscripts,
-} from '../../../utils/moderationStorage';
 import { getKpiTone } from '../../../utils/statCardTones';
 
-const STATUS = {
-  SUBMITTED: 'submitted',
-  IN_REVIEW: 'in_review',
-  PUBLISHED: 'published',
-  APPROVED: 'approved',
-  REJECTED: 'rejected',
-};
-
 const STATUS_META = {
-  submitted: {
+  SUBMITTED: {
     label: 'Submitted',
     tone: 'bg-sky-50 text-sky-700 ring-sky-200',
     dot: 'bg-sky-500',
   },
-  screening: {
+  SCREENING: {
     label: 'Submitted',
     tone: 'bg-sky-50 text-sky-700 ring-sky-200',
     dot: 'bg-sky-500',
   },
-  in_review: {
+  RESUBMITTED: {
+    label: 'Submitted',
+    tone: 'bg-sky-50 text-sky-700 ring-sky-200',
+    dot: 'bg-sky-500',
+  },
+  IN_REVIEW: {
     label: 'In Review',
     tone: 'bg-amber-50 text-amber-700 ring-amber-200',
     dot: 'bg-amber-500',
   },
-  revision_requested: {
-    label: 'In Review',
-    tone: 'bg-amber-50 text-amber-700 ring-amber-200',
-    dot: 'bg-amber-500',
+  REVISION_REQUESTED: {
+    label: 'Revision Requested',
+    tone: 'bg-orange-50 text-orange-700 ring-orange-200',
+    dot: 'bg-orange-500',
   },
-  resubmitted: {
-    label: 'Submitted',
-    tone: 'bg-sky-50 text-sky-700 ring-sky-200',
-    dot: 'bg-sky-500',
+  APPROVED: {
+    label: 'Approved',
+    tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    dot: 'bg-emerald-500',
   },
-  approved: {
+  PUBLISHED: {
     label: 'Published',
     tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
     dot: 'bg-emerald-500',
   },
-  published: {
-    label: 'Published',
-    tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    dot: 'bg-emerald-500',
-  },
-  rejected: {
+  REJECTED: {
     label: 'Rejected',
     tone: 'bg-rose-50 text-rose-700 ring-rose-200',
     dot: 'bg-rose-500',
   },
-  withdrawn: {
+  WITHDRAWN: {
     label: 'Rejected',
     tone: 'bg-rose-50 text-rose-700 ring-rose-200',
     dot: 'bg-rose-500',
   },
 };
-
-const BN_MONTHS = {
-  'জানুয়ারি': 'Jan',
-  'জানুয়ারি': 'Jan',
-  'ফেব্রুয়ারি': 'Feb',
-  'ফেব্রুয়ারি': 'Feb',
-  'মার্চ': 'Mar',
-  'এপ্রিল': 'Apr',
-  'মে': 'May',
-  'জুন': 'Jun',
-  'জুলাই': 'Jul',
-  'আগস্ট': 'Aug',
-  'সেপ্টেম্বর': 'Sep',
-  'অক্টোবর': 'Oct',
-  'নভেম্বর': 'Nov',
-  'ডিসেম্বর': 'Dec',
-};
-
-function toEnglishDigits(str = '') {
-  const bn = '০১২৩৪৫৬৭৮৯';
-  return String(str).replace(/[০-৯]/g, d => String(bn.indexOf(d)));
-}
-
-function parseFlexibleDate(value) {
-  if (!value) return null;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-
-  const raw = toEnglishDigits(value).trim();
-  if (!raw) return null;
-
-  const dmyMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmyMatch) {
-    const [, dd, mm, yyyy] = dmyMatch;
-    const parsed = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-
-  let replaced = raw.replace(/,/g, '');
-  Object.entries(BN_MONTHS).forEach(([bnMonth, enMonth]) => {
-    replaced = replaced.replace(bnMonth, enMonth);
-  });
-
-  const parsed = new Date(replaced);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
 
 const formatDay = d => {
-  const parsed = parseFlexibleDate(d);
-  if (parsed) {
-    return parsed.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  }
-  return d ? String(d) : '—';
+  if (!d) return '—';
+  const parsed = new Date(d);
+  if (Number.isNaN(parsed.getTime())) return String(d);
+  return parsed.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 };
 
 const formatDateTime = d => {
-  const parsed = parseFlexibleDate(d);
-  if (parsed) {
-    return parsed.toLocaleString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-  }
-  return d ? String(d) : '—';
+  if (!d) return '—';
+  const parsed = new Date(d);
+  if (Number.isNaN(parsed.getTime())) return String(d);
+  return parsed.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
 };
 
 const formatFileSize = bytes => {
@@ -162,104 +103,9 @@ const formatFileSize = bytes => {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
 
-const uid = p =>
-  `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-
-function normalizeStatus(s) {
-  if (s === 'revision') return STATUS.IN_REVIEW;
-  if (s === 'approved') return STATUS.PUBLISHED;
-  return s || STATUS.SUBMITTED;
-}
-
-function normalizeManuscript(m) {
-  const seedMatch = seedManuscripts.find(item => item.id === m.id) || {};
-  const merged = {
-    ...seedMatch,
-    ...m,
-  };
-  const updatedAt = merged.updatedAt || merged.reviewedAt || merged.submittedAt;
-  const baseVersions = Array.isArray(merged.versions) ? merged.versions : [];
-  const versions =
-    baseVersions.length > 0
-      ? baseVersions
-      : merged.fileName
-        ? [
-            {
-              id: `file-${merged.id}`,
-              version: 1,
-              name: merged.fileName,
-              size: merged.fileSize || 0,
-              type: merged.fileType || '',
-              dataUrl: merged.fileDataUrl || null,
-              submittedBy: merged.authorId,
-              submittedAt: merged.submittedAt,
-            },
-          ]
-        : [];
-  const submitMode =
-    merged.submitMode ||
-    (versions.length > 0 || Boolean(merged.fileName) ? 'file' : 'text');
-
-  return {
-    ...merged,
-    submitMode,
-    versions,
-    status: normalizeStatus(merged.status),
-    updatedAt,
-    authorFeedback:
-      merged.authorFeedback ??
-      (merged.feedback
-        ? [
-            {
-              id: uid('fb'),
-              text: merged.feedback,
-              byId: merged.reviewedBy,
-              at: merged.reviewedAt || updatedAt,
-            },
-          ]
-        : []),
-  };
-}
-
-function getAllNormalizedManuscripts() {
-  return getStoredManuscripts().map(normalizeManuscript);
-}
-
-function updateManuscriptDecision(id, to, actor, feedback = '') {
-  const nowIso = new Date().toISOString();
-  const trimmedFeedback = feedback.trim();
-  const all = getAllNormalizedManuscripts().map(m => {
-    if (m.id !== id) return m;
-    return {
-      ...m,
-      status: to,
-      reviewedBy: actor.id,
-      reviewedAt: nowIso,
-      updatedAt: nowIso,
-      feedback: trimmedFeedback || m.feedback || '',
-      productionStatus: to === STATUS.PUBLISHED ? 'published' : null,
-      authorFeedback: trimmedFeedback
-        ? [
-            ...(m.authorFeedback || []),
-            { id: uid('fb'), text: trimmedFeedback, byId: actor.id, at: nowIso },
-          ]
-        : m.authorFeedback || [],
-    };
-  });
-  saveStoredManuscripts(all);
-  addActivityLog({
-    actorId: actor.id,
-    actorRole: actor.role,
-    action: to,
-    entity: 'manuscript',
-    entityId: id,
-    comment: trimmedFeedback || undefined,
-  });
-  return all.find(m => m.id === id) || null;
-}
-
 function StatusPill({ status }) {
-  const meta = STATUS_META[status] ?? STATUS_META.submitted;
+  const key = String(status || 'SUBMITTED').toUpperCase();
+  const meta = STATUS_META[key] ?? STATUS_META.SUBMITTED;
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${meta.tone}`}
@@ -272,12 +118,10 @@ function StatusPill({ status }) {
 
 function ManuscriptModal({
   manuscript,
-  authorInfo,
   canReview,
   onClose,
   onDecisionUpdated,
 }) {
-  const { currentUser } = useAuth();
   const [feedback, setFeedback] = useState(manuscript?.feedback || '');
   const [busy, setBusy] = useState(false);
 
@@ -291,29 +135,35 @@ function ManuscriptModal({
 
   if (!manuscript) return null;
 
-  const isFileSubmission = manuscript.submitMode === 'file';
-  const primaryFile = manuscript.versions?.[manuscript.versions.length - 1] || null;
+  const isFileSubmission = manuscript.submitMode === 'file' || Boolean(manuscript.fileUrl);
   const readableContent =
-    manuscript.text || manuscript.sampleExcerpt || manuscript.summary || '';
+    manuscript.text || manuscript.content || manuscript.summary || '';
   const estimatedWords =
     manuscript.wordCount ||
     (readableContent ? readableContent.trim().split(/\s+/).length : 0);
 
-  const handleDecision = nextStatus => {
+  const handleDecision = async nextStatus => {
+    if ((nextStatus === 'REJECTED' || nextStatus === 'REVISION_REQUESTED') && !feedback.trim()) {
+      toast.error('Please add feedback for the author.');
+      return;
+    }
     setBusy(true);
     try {
-      const updated = updateManuscriptDecision(
-        manuscript.id,
-        nextStatus,
-        currentUser,
-        feedback,
-      );
+      const res = await moderatorApi.reviewManuscript(manuscript.id, {
+        status: nextStatus,
+        reviewNote: feedback,
+      });
       toast.success(
-        nextStatus === STATUS.PUBLISHED
-          ? 'Manuscript marked as Published.'
-          : 'Manuscript marked as Rejected.',
+        nextStatus === 'APPROVED'
+          ? 'Manuscript approved.'
+          : nextStatus === 'REVISION_REQUESTED'
+            ? 'Revision requested from author.'
+            : 'Manuscript rejected.',
       );
-      onDecisionUpdated(updated);
+      onDecisionUpdated(res?.data || { ...manuscript, status: nextStatus, feedback });
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to submit manuscript decision.');
     } finally {
       setBusy(false);
     }
@@ -343,10 +193,10 @@ function ManuscriptModal({
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                 <span className="font-semibold text-slate-700">
-                  {authorInfo.name}
+                  {manuscript.authorName}
                 </span>
                 <span>•</span>
-                <span>Category: {manuscript.type || 'Uncategorized'}</span>
+                <span>Category: {manuscript.type || 'General'}</span>
                 <span>•</span>
                 <span>Submitted {formatDay(manuscript.submittedAt)}</span>
               </div>
@@ -363,12 +213,11 @@ function ManuscriptModal({
           </button>
         </div>
 
-        {/* Modal Body: Left Manuscript Reader + Right Publishing Decision */}
+        {/* Modal Body */}
         <div className="flex-1 overflow-y-auto bg-slate-50/70 p-4 sm:p-6">
           <div className="grid gap-5 lg:grid-cols-[1.55fr_1fr]">
             {/* Left Column: Manuscript Viewer */}
             <div className="space-y-4">
-              {/* Manuscript Specs Strip */}
               <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 sm:grid-cols-4">
                 <div>
                   <p className="text-[11px] font-medium text-slate-500">Book Name</p>
@@ -414,8 +263,7 @@ function ManuscriptModal({
                 </div>
               </div>
 
-              {/* Uploaded File Header (when submitted as Upload File) */}
-              {isFileSubmission && primaryFile && (
+              {isFileSubmission && manuscript.fileUrl && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200/80 bg-blue-50/40 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
@@ -423,82 +271,54 @@ function ManuscriptModal({
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-slate-900">
-                        {primaryFile.name}
+                        {manuscript.fileName || 'Manuscript File'}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {formatFileSize(primaryFile.size) || 'Manuscript document'}
+                        {formatFileSize(manuscript.fileSize) || 'Manuscript document'}
                         {manuscript.wordCount
                           ? ` • ${manuscript.wordCount.toLocaleString()} words`
                           : ''}
                       </p>
                     </div>
                   </div>
-                  {primaryFile.dataUrl && (
-                    <div className="flex items-center gap-2">
-                      {primaryFile.type === 'application/pdf' && (
-                        <a
-                          href={primaryFile.dataUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                        >
-                          <ExternalLink size={13} />
-                          Open PDF
-                        </a>
-                      )}
-                      <a
-                        href={primaryFile.dataUrl}
-                        download={primaryFile.name}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        <Download size={13} />
-                        Download
-                      </a>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={manuscript.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    >
+                      <ExternalLink size={13} />
+                      Open File
+                    </a>
+                    <a
+                      href={manuscript.fileUrl}
+                      download={manuscript.fileName || undefined}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      <Download size={13} />
+                      Download
+                    </a>
+                  </div>
                 </div>
               )}
 
-              {/* Manuscript Document Reader Sheet */}
-              <div className="rounded-xl border border-amber-900/15  p-3 shadow-inner sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-900/10 pb-3">
-                  {/* <span className="text-[11px] font-bold  tracking-widest text-amber-900/70">
-                    {isFileSubmission
-                      ? 'Manuscript Document Preview'
-                      : 'Author Written Manuscript'}
-                  </span> */}
-                  {/* <span className="text-xs text-slate-500">
-                    {manuscript.language || 'Bengali'}
-                    {estimatedWords
-                      ? ` · ${estimatedWords.toLocaleString()} words`
-                      : ''}
-                  </span> */}
-                </div>
-
+              <div className="rounded-xl border border-amber-900/15 bg-white p-3 shadow-inner sm:p-4">
                 {isFileSubmission &&
-                primaryFile?.dataUrl &&
-                primaryFile?.type === 'application/pdf' ? (
+                manuscript.fileUrl &&
+                manuscript.fileType === 'application/pdf' ? (
                   <iframe
-                    src={primaryFile.dataUrl}
+                    src={manuscript.fileUrl}
                     title={manuscript.title}
-                    className="mt-4 h-[380px] w-full rounded-xl"
+                    className="h-[380px] w-full rounded-xl"
                   />
                 ) : (
-                  <div className="mt-4 space-y-4">
-                    {/* <div className="border-b border-dashed border-amber-900/10 pb-3">
-                      <h3 className="font-heading text-xl font-bold text-slate-900">
-                        {manuscript.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs font-medium text-slate-500">
-                        By {authorInfo.name} · {manuscript.type}
-                      </p>
-                    </div> */}
-
+                  <div className="space-y-4">
                     {manuscript.summary &&
                       manuscript.summary !== readableContent && (
-                        <div className="rounded-xl  p-3.5 text-xs leading-relaxed text-slate-600 ring-1 ring-amber-900/10">
+                        <div className="rounded-xl p-3.5 text-xs leading-relaxed text-slate-600 ring-1 ring-amber-900/10">
                           <span className="font-bold text-slate-800">
-                            Subtitle :{' '}
+                            Summary:{' '}
                           </span>
                           {manuscript.summary}
                         </div>
@@ -520,25 +340,32 @@ function ManuscriptModal({
               </div>
             </div>
 
-            {/* Right Column: Author Profile & Admin Decision */}
+            {/* Right Column: Author Profile & Decision */}
             <div className="space-y-4">
-              {/* Author Card */}
-              <div className="rounded-2xl border border-slate-200/80  p-4 sm:p-5">
-                <p className="text-[11px] font-bold  tracking-wider ">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
+                <p className="text-[11px] font-bold tracking-wider text-slate-500">
                   Author Details
                 </p>
                 <div className="mt-3 flex items-center gap-3">
-                  <img
-                    src={authorInfo.avatar}
-                    alt={authorInfo.name}
-                    className="h-11 w-11 rounded-full object-cover ring-2 ring-primary/30"
-                  />
+                  {manuscript.authorAvatar ? (
+                    <img
+                      src={manuscript.authorAvatar}
+                      alt={manuscript.authorName}
+                      className="h-11 w-11 rounded-full object-cover ring-2 ring-primary/30"
+                    />
+                  ) : (
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-primary ring-2 ring-primary/30">
+                      {String(manuscript.authorName || 'A')
+                        .charAt(0)
+                        .toUpperCase()}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <p className="truncate font-heading text-sm font-bold text-slate-900">
-                      {authorInfo.name}
+                      {manuscript.authorName}
                     </p>
-                    <p className="truncate text-xs ">
-                      {authorInfo.email}
+                    <p className="truncate text-xs text-slate-500">
+                      {manuscript.authorEmail || 'No email'}
                     </p>
                   </div>
                 </div>
@@ -549,28 +376,26 @@ function ManuscriptModal({
                       {formatDateTime(manuscript.submittedAt)}
                     </p>
                   </div>
-                  {/* <div>
-                    <p className="text-slate-400">Reference ID</p>
-                    <p className="font-mono font-semibold text-slate-700">
-                      {manuscript.id}
-                    </p>
-                  </div> */}
+                  {manuscript.reviewedAt && (
+                    <div>
+                      <p className="text-slate-400">Reviewed</p>
+                      <p className="font-semibold text-slate-700">
+                        {formatDateTime(manuscript.reviewedAt)}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Decision Card */}
               {canReview && (
-                <div className="rounded-xl border border-slate-200/80 p-3.5 sm:p-4">
-                  <p className="text-[11px] font-bold  tracking-wider text-slate-400">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+                  <p className="text-[11px] font-bold tracking-wider text-slate-400">
                     Decision
                   </p>
-                  {/* <p className="mt-1 text-xs ">
-                    Publish this manuscript or mark it as rejected with optional feedback for the author.
-                  </p> */}
 
                   <label className="mt-3 block">
                     <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                      Feedback for Author (Optional)
+                      Feedback for Author
                     </span>
                     <textarea
                       rows={4}
@@ -581,24 +406,33 @@ function ManuscriptModal({
                     />
                   </label>
 
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div className="mt-4 grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleDecision(STATUS.PUBLISHED)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                      onClick={() => handleDecision('APPROVED')}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
                     >
                       <CheckIcon size={15} />
-                      <span>Published</span>
+                      <span>Approve</span>
                     </button>
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleDecision(STATUS.REJECTED)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
+                      onClick={() => handleDecision('REJECTED')}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-50"
                     >
                       <XIcon size={15} />
-                      <span>Rejected</span>
+                      <span>Reject</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleDecision('REVISION_REQUESTED')}
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      <ClockIcon size={14} />
+                      <span>Request Revision</span>
                     </button>
                   </div>
 
@@ -619,37 +453,6 @@ function ManuscriptModal({
     </div>
   );
 }
-
-const STAT_CARDS = [
-  {
-    key: 'all',
-    label: 'Total Manuscripts',
-    match: () => true,
-    iconBg: 'bg-primary/20 text-dark',
-    icon: BookOpen,
-  },
-  {
-    key: 'pending',
-    label: 'Pending Review',
-    match: m => !['published', 'approved', 'rejected', 'withdrawn'].includes(m.status),
-    iconBg: 'bg-amber-100 text-amber-800',
-    icon: ClockIcon,
-  },
-  {
-    key: 'published',
-    label: 'Published',
-    match: m => m.status === 'published' || m.status === 'approved',
-    iconBg: 'bg-emerald-100 text-emerald-700',
-    icon: CheckIcon,
-  },
-  {
-    key: 'rejected',
-    label: 'Rejected',
-    match: m => m.status === 'rejected' || m.status === 'withdrawn',
-    iconBg: 'bg-rose-100 text-rose-700',
-    icon: XIcon,
-  },
-];
 
 function SortButton({ field, sort, onToggle, children }) {
   return (
@@ -673,49 +476,100 @@ function SortButton({ field, sort, onToggle, children }) {
 }
 
 function ManuscriptReview() {
-  const { users = [], can } = useAuth();
+  const { can } = useAuth();
   const canReview = can(PERMISSIONS.MANUSCRIPTS_REVIEW);
 
-  const [refreshTick, setRefreshTick] = useState(0);
-  const [selectedId, setSelectedId] = useState(null);
+  const [items, setItems] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [stats, setStats] = useState(null);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [selectedManuscript, setSelectedManuscript] = useState(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'published' | 'rejected'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sort, setSort] = useState({ key: 'submittedAt', dir: 'desc' });
 
-  const items = useMemo(() => {
-    void refreshTick;
-    return getAllNormalizedManuscripts();
-  }, [refreshTick]);
-
-  const resolveAuthor = useCallback(
-    manuscript => {
-      const userMatch = users.find(
-        u => String(u.id) === String(manuscript.authorId),
-      );
-      const authorMatch = authors.find(
-        a => String(a.id) === String(manuscript.authorId),
-      );
-      return {
-        name:
-          manuscript.authorName ||
-          userMatch?.name ||
-          authorMatch?.name ||
-          manuscript.authorId ||
-          'Unknown Author',
-        email:
-          manuscript.authorEmail ||
-          userMatch?.email ||
-          authorMatch?.email ||
-          'author@hosontoprokashon.com',
-        avatar:
-          userMatch?.avatar ||
-          authorMatch?.photo ||
-          'https://i.pravatar.cc/100?img=47',
-      };
+  const loadManuscripts = useCallback(
+    async (targetPage = page, targetLimit = limit) => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await moderatorApi.getManuscripts({
+          page: targetPage,
+          limit: targetLimit,
+        });
+        setItems(Array.isArray(res?.data) ? res.data : []);
+        setMeta(res?.meta || null);
+        setStats(res?.stats || res?.meta?.stats || null);
+      } catch (err) {
+        setError(err?.message || 'Failed to load manuscripts.');
+      } finally {
+        setLoading(false);
+      }
     },
-    [users],
+    [limit, page],
   );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadManuscripts(page, limit);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [limit, loadManuscripts, page]);
+
+  const openManuscriptDetail = async manuscript => {
+    setSelectedManuscript(manuscript);
+    try {
+      const res = await moderatorApi.getManuscriptById(manuscript.id);
+      if (res?.data) {
+        setSelectedManuscript(curr =>
+          curr && String(curr.id) === String(manuscript.id) ? res.data : curr,
+        );
+      }
+    } catch {
+      // Keep row data if detail endpoint is unavailable
+    }
+  };
+
+  const statCounts = useMemo(() => {
+    if (stats) {
+      return {
+        all: Number(stats.total ?? meta?.total ?? items.length),
+        pending:
+          Number(stats.submitted ?? 0) +
+          Number(stats.inReview ?? 0) +
+          Number(stats.revisionRequested ?? 0),
+        approved: Number(stats.approved ?? 0),
+        rejected: Number(stats.rejected ?? 0),
+      };
+    }
+    return {
+      all: meta?.total ?? items.length,
+      pending: items.filter(
+        m =>
+          !['APPROVED', 'PUBLISHED', 'REJECTED', 'WITHDRAWN'].includes(
+            String(m.status || '').toUpperCase(),
+          ),
+      ).length,
+      approved: items.filter(m =>
+        ['APPROVED', 'PUBLISHED'].includes(String(m.status || '').toUpperCase()),
+      ).length,
+      rejected: items.filter(m =>
+        ['REJECTED', 'WITHDRAWN'].includes(String(m.status || '').toUpperCase()),
+      ).length,
+    };
+  }, [items, meta?.total, stats]);
+
+  const statCards = [
+    { key: 'all', label: 'Total Manuscripts', icon: BookOpen, count: statCounts.all },
+    { key: 'pending', label: 'Pending Review', icon: ClockIcon, count: statCounts.pending },
+    { key: 'approved', label: 'Approved', icon: CheckIcon, count: statCounts.approved },
+    { key: 'rejected', label: 'Rejected', icon: XIcon, count: statCounts.rejected },
+  ];
 
   const categories = useMemo(
     () => [...new Set(items.map(m => m.type).filter(Boolean))],
@@ -724,31 +578,25 @@ function ManuscriptReview() {
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const toDateKey = value => {
-      const parsed = parseFlexibleDate(value);
-      return parsed ? parsed.toISOString() : '';
-    };
 
     const filtered = items
       .filter(m => {
+        const upper = String(m.status || '').toUpperCase();
         if (statusFilter === 'pending') {
-          return !['published', 'approved', 'rejected', 'withdrawn'].includes(
-            m.status,
-          );
+          return !['APPROVED', 'PUBLISHED', 'REJECTED', 'WITHDRAWN'].includes(upper);
         }
-        if (statusFilter === 'published') {
-          return m.status === 'published' || m.status === 'approved';
+        if (statusFilter === 'approved') {
+          return upper === 'APPROVED' || upper === 'PUBLISHED';
         }
         if (statusFilter === 'rejected') {
-          return m.status === 'rejected' || m.status === 'withdrawn';
+          return upper === 'REJECTED' || upper === 'WITHDRAWN';
         }
         return true;
       })
       .filter(m => !categoryFilter || m.type === categoryFilter)
       .filter(m => {
         if (!q) return true;
-        const author = resolveAuthor(m);
-        return [m.title, m.type, m.id, author.name, m.fileName].some(v =>
+        return [m.title, m.type, m.id, m.authorName, m.authorEmail, m.fileName].some(v =>
           String(v ?? '')
             .toLowerCase()
             .includes(q),
@@ -758,21 +606,16 @@ function ManuscriptReview() {
     return [...filtered].sort((a, b) => {
       const getVal = item => {
         if (sort.key === 'title') return item.title || '';
-        if (sort.key === 'author') return resolveAuthor(item).name;
+        if (sort.key === 'author') return item.authorName || '';
         if (sort.key === 'type') return item.type || '';
         if (sort.key === 'status') return item.status || '';
-        return toDateKey(item.submittedAt);
+        return item.submittedAt ? new Date(item.submittedAt).toISOString() : '';
       };
       const x = getVal(a);
       const y = getVal(b);
       return (x > y ? 1 : x < y ? -1 : 0) * (sort.dir === 'asc' ? 1 : -1);
     });
-  }, [items, search, statusFilter, categoryFilter, sort, resolveAuthor]);
-
-  const selectedManuscript = useMemo(
-    () => items.find(m => m.id === selectedId) || null,
-    [items, selectedId],
-  );
+  }, [items, search, statusFilter, categoryFilter, sort]);
 
   const toggleSort = key =>
     setSort(s => ({
@@ -782,16 +625,40 @@ function ManuscriptReview() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Author Manuscripts"
-        description="Browse author manuscripts, click any row to read or inspect the submission, and publish or reject directly."
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader
+          title="Author Manuscripts"
+          description="Browse author manuscripts, inspect submissions, and record editorial decisions."
+        />
+        <button
+          type="button"
+          onClick={() => loadManuscripts(page, limit)}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+        >
+          <RefreshIcon size={14} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadManuscripts(page, limit)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100/50"
+          >
+            <RefreshIcon size={12} />
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Clickable Summary Stat Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {STAT_CARDS.map((card, idx) => {
+        {statCards.map((card, idx) => {
           const Icon = card.icon;
-          const count = items.filter(card.match).length;
           const isActive = statusFilter === card.key;
           const tone = getKpiTone(idx);
           return (
@@ -809,7 +676,7 @@ function ManuscriptReview() {
                     {card.label}
                   </p>
                   <p className={`mt-1 font-heading text-2xl font-bold ${tone.value}`}>
-                    {count}
+                    {loading && !stats ? '...' : card.count}
                   </p>
                 </div>
                 <span
@@ -859,7 +726,7 @@ function ManuscriptReview() {
               {[
                 { key: 'all', label: 'All' },
                 { key: 'pending', label: 'Pending' },
-                { key: 'published', label: 'Published' },
+                { key: 'approved', label: 'Approved' },
                 { key: 'rejected', label: 'Rejected' },
               ].map(tab => (
                 <button
@@ -882,7 +749,7 @@ function ManuscriptReview() {
         {/* Desktop Table */}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold  tracking-wider text-slate-500">
+            <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold tracking-wider text-slate-500">
               <tr>
                 <th className="px-5 py-3.5">
                   <SortButton field="title" sort={sort} onToggle={toggleSort}>
@@ -915,12 +782,11 @@ function ManuscriptReview() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map(m => {
-                const author = resolveAuthor(m);
                 const isFile = m.submitMode === 'file';
                 return (
                   <tr
                     key={m.id}
-                    onClick={() => setSelectedId(m.id)}
+                    onClick={() => openManuscriptDetail(m)}
                     className="group cursor-pointer transition hover:bg-amber-50/40"
                   >
                     <td className="px-5 py-4">
@@ -932,7 +798,7 @@ function ManuscriptReview() {
                           <p className="truncate font-heading text-sm font-bold text-slate-900">
                             {m.title}
                           </p>
-                          <p className="line-clamp-1 text-xs ">
+                          <p className="line-clamp-1 text-xs text-slate-500">
                             {m.summary || m.comments || m.id}
                           </p>
                         </div>
@@ -941,24 +807,32 @@ function ManuscriptReview() {
 
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2.5">
-                        <img
-                          src={author.avatar}
-                          alt={author.name}
-                          className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
-                        />
+                        {m.authorAvatar ? (
+                          <img
+                            src={m.authorAvatar}
+                            alt={m.authorName}
+                            className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-primary">
+                            {String(m.authorName || 'A')
+                              .charAt(0)
+                              .toUpperCase()}
+                          </div>
+                        )}
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold  sm:text-sm">
-                            {author.name}
+                          <p className="truncate text-xs font-semibold sm:text-sm">
+                            {m.authorName}
                           </p>
-                          <p className="truncate text-[11px] ">
-                            {author.email}
+                          <p className="truncate text-[11px] text-slate-500">
+                            {m.authorEmail || '—'}
                           </p>
                         </div>
                       </div>
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-4">
-                      <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold ">
+                      <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold">
                         {m.type || 'General'}
                       </span>
                     </td>
@@ -1019,12 +893,11 @@ function ManuscriptReview() {
         {/* Mobile Cards */}
         <div className="grid gap-3 p-4 md:hidden">
           {rows.map(m => {
-            const author = resolveAuthor(m);
             const isFile = m.submitMode === 'file';
             return (
               <div
                 key={m.id}
-                onClick={() => setSelectedId(m.id)}
+                onClick={() => openManuscriptDetail(m)}
                 className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-primary"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1033,7 +906,7 @@ function ManuscriptReview() {
                       {m.title}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {author.name} · {m.type}
+                      {m.authorName} · {m.type}
                     </p>
                   </div>
                   <StatusPill status={m.status} />
@@ -1057,27 +930,47 @@ function ManuscriptReview() {
           })}
         </div>
 
-        {rows.length === 0 && (
+        {loading && rows.length === 0 && (
+          <div className="py-14 text-center text-xs text-slate-500">
+            Loading manuscripts...
+          </div>
+        )}
+
+        {!loading && rows.length === 0 && (
           <div className="py-14 text-center">
             <BookOpen size={36} className="mx-auto text-slate-300" />
             <p className="mt-2 text-sm font-semibold text-slate-700">
               No manuscripts found
             </p>
-            {/* <p className="text-xs text-slate-400">
-              Try clearing your filters or check back when authors submit new work.
-            </p> */}
           </div>
         )}
       </section>
+
+      {meta && (
+        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+          <Pagination
+            currentPage={meta.page ?? page}
+            totalPages={meta.totalPages ?? 1}
+            totalItems={meta.total ?? items.length}
+            pageSize={limit}
+            pageSizeOptions={[10, 20, 50]}
+            itemLabel="manuscripts"
+            onPageChange={setPage}
+            onPageSizeChange={size => {
+              setLimit(size);
+              setPage(1);
+            }}
+          />
+        </div>
+      )}
 
       {selectedManuscript && (
         <ManuscriptModal
           key={selectedManuscript.id}
           manuscript={selectedManuscript}
-          authorInfo={resolveAuthor(selectedManuscript)}
           canReview={canReview}
-          onClose={() => setSelectedId(null)}
-          onDecisionUpdated={() => setRefreshTick(t => t + 1)}
+          onClose={() => setSelectedManuscript(null)}
+          onDecisionUpdated={() => loadManuscripts(page, limit)}
         />
       )}
     </div>

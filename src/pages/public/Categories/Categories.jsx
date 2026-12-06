@@ -1,19 +1,43 @@
+import { useEffect, useState } from 'react';
 import { FiBookOpen } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import books from '../../../data/books';
-import categoryNames from '../../../data/categoryNames';
-import { bookHasCategory } from '../../../utils/bookHelpers';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 function Categories() {
-  const items = categoryNames.map(name => {
-    const count = books.filter(book => bookHasCategory(book, name)).length;
+  const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-    return {
-      name,
-      count,
-      to: `/categories/${encodeURIComponent(name)}`,
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getCategories()
+      .then(res => {
+        if (!active) return;
+        const list = Array.isArray(res?.flat) && res.flat.length
+          ? res.flat
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+        setItems(
+          list.map(cat => {
+            const label = cat.nameBn || cat.nameEn || cat.slug;
+            return {
+              id: cat.id || label,
+              name: label,
+              count: Number(cat.bookCount ?? 0),
+              to: `/categories/${encodeURIComponent(cat.slug || label)}`,
+            };
+          }),
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
     };
-  });
+  }, []);
 
   return (
     <div className="bg-cream">
@@ -27,25 +51,40 @@ function Categories() {
           </h1>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4">
-          {items.map(item => (
-            <Link
-              key={item.name}
-              to={item.to}
-              className="group flex min-h-36 flex-col items-center justify-center rounded-xl border border-dark/10 bg-white px-3 py-5 text-center shadow-sm transition hover:-translate-y-1 hover:border-primary hover:shadow-md"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/50 text-primary-hover transition group-hover:bg-primary group-hover:text-dark">
-                <FiBookOpen />
-              </span>
-              <h2 className="mt-3 min-h-10 font-heading text-sm font-semibold leading-5 text-dark sm:text-base">
-                {item.name}
-              </h2>
-              <p className="mt-1 text-xs text-dark-muted">
-                {item.count}টি বই
-              </p>
-            </Link>
-          ))}
-        </div>
+        {isLoading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4">
+            {Array.from({ length: 8 }, (_, index) => (
+              <div
+                key={index}
+                className="h-36 animate-pulse rounded-xl border border-dark/10 bg-white/70"
+              />
+            ))}
+          </div>
+        ) : items.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4">
+            {items.map(item => (
+              <Link
+                key={item.id}
+                to={item.to}
+                className="group flex min-h-36 flex-col items-center justify-center rounded-xl border border-dark/10 bg-white px-3 py-5 text-center shadow-sm transition hover:-translate-y-1 hover:border-primary hover:shadow-md"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/50 text-primary-hover transition group-hover:bg-primary group-hover:text-dark">
+                  <FiBookOpen />
+                </span>
+                <h2 className="mt-3 min-h-10 font-heading text-sm font-semibold leading-5 text-dark sm:text-base">
+                  {item.name}
+                </h2>
+                <p className="mt-1 text-xs text-dark-muted">
+                  {item.count}টি বই
+                </p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-dark/20 bg-white px-6 py-14 text-center text-dark-muted">
+            কোনো বিষয় পাওয়া যায়নি।
+          </div>
+        )}
       </main>
     </div>
   );

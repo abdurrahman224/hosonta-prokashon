@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiArrowRight,
   FiBookOpen,
@@ -8,97 +8,174 @@ import {
   FiMessageCircle,
   FiMessageSquare,
   FiPhoneCall,
+  FiRefreshCw,
   FiUserCheck,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { useChat } from '../../../features/chat/useChat';
-import { useData } from '../../../features/data/useData';
-import { getStoredManuscripts } from '../../../utils/authorStorage';
+import { booksApi } from '../../../features/dashboard/books/booksApi';
+import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 import { getTodayFollowUpStats } from '../../../utils/followUpStorage';
-import {
-  getActivityLog,
-  getStoredBooks,
-  getStoredMagazines,
-  getStoredMessages,
-} from '../../../utils/moderationStorage';
-import { getAuthorApplications } from '../../../utils/userStorage';
 
 export default function ModeratorDashboard() {
   const { currentUser } = useAuth();
-  const { reviews = [] } = useData();
   const { totalStaffUnreadCount } = useChat();
 
-  const {
-    pendingBooks,
-    pendingManuscripts,
-    pendingReviewsCount,
-    reportedReviewsCount,
-    pendingMagazines,
-    openMessagesCount,
-    pendingApplications,
-    followUpStats,
-    recentActivities,
-  } = useMemo(() => {
-    const books = getStoredBooks();
-    const manuscripts = getStoredManuscripts();
-    const magazines = getStoredMagazines();
-    const messages = getStoredMessages();
-    const applications = getAuthorApplications();
-    const activity = getActivityLog();
-    const todayFollowUps = getTodayFollowUpStats(currentUser?.id);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [queues, setQueues] = useState({
+    pendingManuscripts: 0,
+    pendingReviews: 0,
+    reportedReviews: 0,
+    pendingMagazines: 0,
+    pendingAuthorApplications: 0,
+    openInquiries: 0,
+  });
+  const [bookSubmissions, setBookSubmissions] = useState([]);
+  const [manuscripts, setManuscripts] = useState([]);
+  const [applications, setApplications] = useState([]);
 
-    return {
-      pendingBooks: books.filter(b => b.status === 'pending'),
-      pendingManuscripts: manuscripts.filter(m =>
-        ['submitted', 'screening', 'in_review', 'resubmitted'].includes(
-          m.status,
-        ),
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const currentYear = new Date().getFullYear();
+
+    const [dashboardRes, booksRes, manuscriptsRes, appsRes] =
+      await Promise.allSettled([
+        moderatorApi.getDashboardOverview(currentYear),
+        booksApi.getBookSubmissions({ page: 1, limit: 20 }),
+        moderatorApi.getManuscripts({ page: 1, limit: 20 }),
+        moderatorApi.getAuthorApplications({ page: 1, limit: 20 }),
+      ]);
+
+    const errors = [];
+
+    if (dashboardRes.status === 'fulfilled') {
+      const q = dashboardRes.value?.data?.queues || {};
+      setQueues({
+        pendingManuscripts: Number(q.pendingManuscripts ?? 0),
+        pendingReviews: Number(q.pendingReviews ?? 0),
+        reportedReviews: Number(q.reportedReviews ?? 0),
+        pendingMagazines: Number(q.pendingMagazines ?? 0),
+        pendingAuthorApplications: Number(q.pendingAuthorApplications ?? 0),
+        openInquiries: Number(q.openInquiries ?? 0),
+      });
+    } else {
+      errors.push(
+        dashboardRes.reason?.message || 'Failed to load dashboard queues.',
+      );
+    }
+
+    if (booksRes.status === 'fulfilled') {
+      setBookSubmissions(
+        Array.isArray(booksRes.value?.data) ? booksRes.value.data : [],
+      );
+    }
+
+    if (manuscriptsRes.status === 'fulfilled') {
+      setManuscripts(
+        Array.isArray(manuscriptsRes.value?.data)
+          ? manuscriptsRes.value.data
+          : [],
+      );
+    }
+
+    if (appsRes.status === 'fulfilled') {
+      setApplications(
+        Array.isArray(appsRes.value?.data) ? appsRes.value.data : [],
+      );
+    }
+
+    if (errors.length > 0) {
+      setError(errors[0]);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadOverview();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOverview]);
+
+  const pendingBookCount = useMemo(
+    () =>
+      bookSubmissions.filter(
+        b => String(b.status || '').toUpperCase() === 'PENDING',
+      ).length,
+    [bookSubmissions],
+  );
+
+  const pendingManuscriptsList = useMemo(
+    () =>
+      manuscripts.filter(m =>
+        [
+          'SUBMITTED',
+          'SCREENING',
+          'IN_REVIEW',
+          'REVISION_REQUESTED',
+          'RESUBMITTED',
+        ].includes(String(m.status || '').toUpperCase()),
       ),
-      pendingReviewsCount: reviews.filter(r => r.status === 'pending').length,
-      reportedReviewsCount: reviews.filter(r => Boolean(r.reported)).length,
-      pendingMagazines: magazines.filter(m => m.status === 'pending'),
-      openMessagesCount: messages.filter(m => m.status === 'open').length,
-      pendingApplications: applications.filter(a => a.status === 'pending'),
-      followUpStats: todayFollowUps,
-      recentActivities: [...activity].reverse().slice(0, 6),
-    };
-  }, [currentUser?.id, reviews]);
+    [manuscripts],
+  );
+
+  const pendingApplicationsList = useMemo(
+    () =>
+      applications.filter(
+        a => String(a.status || '').toUpperCase() === 'PENDING',
+      ),
+    [applications],
+  );
+
+  const followUpStats = useMemo(
+    () => getTodayFollowUpStats(currentUser?.id),
+    [currentUser?.id],
+  );
+
+  const pendingManuscriptsCount =
+    queues.pendingManuscripts || pendingManuscriptsList.length;
+  const pendingApplicationsCount =
+    queues.pendingAuthorApplications || pendingApplicationsList.length;
+  const totalReviewsQueue =
+    Number(queues.pendingReviews || 0) + Number(queues.reportedReviews || 0);
 
   const cards = [
     {
       label: 'Book Review Queue',
-      value: pendingBooks.length,
+      value: pendingBookCount,
       note: 'Awaiting approval',
       icon: FiBookOpen,
       to: '/dashboard/book-review',
     },
     {
       label: 'Manuscripts Queue',
-      value: pendingManuscripts.length,
+      value: pendingManuscriptsCount,
       note: 'In editorial review',
       icon: FiClipboard,
       to: '/dashboard/manuscripts',
     },
     {
       label: 'Review Moderation',
-      value: pendingReviewsCount + reportedReviewsCount,
-      note: `${reportedReviewsCount} reported · ${pendingReviewsCount} pending`,
+      value: totalReviewsQueue,
+      note: `${queues.reportedReviews} reported · ${queues.pendingReviews} pending`,
       icon: FiFileText,
       to: '/dashboard/review-moderation',
     },
     {
       label: 'Magazine Reviews',
-      value: pendingMagazines.length,
+      value: queues.pendingMagazines,
       note: 'Pending submissions',
       icon: FiFileText,
       to: '/dashboard/magazine-review',
     },
     {
       label: 'Messages & Live Chat',
-      value: openMessagesCount + totalStaffUnreadCount,
-      note: `${totalStaffUnreadCount} unread live chats`,
+      value: queues.openInquiries + totalStaffUnreadCount,
+      note: `${queues.openInquiries} open inquiries`,
       icon: FiMessageCircle,
       to: '/dashboard/live-chat',
     },
@@ -114,32 +191,32 @@ export default function ModeratorDashboard() {
   const queueItems = [
     {
       title: 'Book Submissions Waiting Review',
-      count: pendingBooks.length,
+      count: pendingBookCount,
       to: '/dashboard/book-review',
       cta: 'Open Queue',
     },
     {
       title: 'Manuscripts Requiring Editorial Decision',
-      count: pendingManuscripts.length,
+      count: pendingManuscriptsCount,
       to: '/dashboard/manuscripts',
       cta: 'Review Manuscripts',
     },
     {
       title: 'Reader Reviews & Reports',
-      count: pendingReviewsCount + reportedReviewsCount,
+      count: totalReviewsQueue,
       to: '/dashboard/review-moderation',
       cta: 'Moderate Reviews',
     },
     {
       title: 'Pending Author Applications',
-      count: pendingApplications.length,
+      count: pendingApplicationsCount,
       to: '/dashboard/authors?tab=applications',
       cta: 'Review Applications',
     },
     {
       title: 'Open Customer Inquiries',
-      count: openMessagesCount,
-      to: '/dashboard/message-moderation',
+      count: queues.openInquiries,
+      to: '/dashboard/live-chat',
       cta: 'Open Inquiries',
     },
   ];
@@ -161,6 +238,15 @@ export default function ModeratorDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={loadOverview}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dark/15 bg-white px-3 py-2 text-xs font-semibold text-dark transition hover:bg-slate-50 disabled:opacity-60"
+          >
+            <FiRefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
           <Link
             to="/dashboard/live-chat"
             className="inline-flex items-center gap-1.5 rounded-lg border border-dark/15 bg-white px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-slate-50"
@@ -177,6 +263,19 @@ export default function ModeratorDashboard() {
           </Link>
         </div>
       </div>
+
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadOverview}
+            className="rounded-lg bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Stat Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
@@ -196,7 +295,9 @@ export default function ModeratorDashboard() {
                 />
               </div>
               <p className="mt-1.5 truncate font-heading text-lg font-bold text-dark sm:text-xl">
-                {card.value}
+                {loading && card.label !== "Today's Follow-Ups"
+                  ? '...'
+                  : card.value}
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-500">
                 {card.note}
@@ -206,7 +307,7 @@ export default function ModeratorDashboard() {
         })}
       </div>
 
-      {/* Moderation Work Queues + Pending Books / Activity */}
+      {/* Moderation Work Queues + Pending Manuscripts & Applications */}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-dark/10 bg-white p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -232,7 +333,8 @@ export default function ModeratorDashboard() {
                     {item.title}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    {item.count} item{item.count === 1 ? '' : 's'} pending
+                    {loading ? '...' : item.count} item
+                    {item.count === 1 ? '' : 's'} pending
                   </p>
                 </div>
                 <Link
@@ -266,10 +368,11 @@ export default function ModeratorDashboard() {
           </div>
 
           <div className="space-y-2">
-            {pendingManuscripts.slice(0, 3).map(ms => (
-              <div
+            {pendingManuscriptsList.slice(0, 3).map(ms => (
+              <Link
                 key={ms.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2"
+                to="/dashboard/manuscripts"
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 transition hover:bg-slate-50"
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-dark">
@@ -280,64 +383,58 @@ export default function ModeratorDashboard() {
                   </p>
                 </div>
                 <StatusBadge status={ms.status} />
-              </div>
+              </Link>
             ))}
 
-            {pendingApplications.slice(0, 2).map(app => (
-              <div
-                key={app.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <FiUserCheck size={14} className="shrink-0 text-slate-400" />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-dark">
-                      {app.name}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      Author Application
-                    </p>
+            {pendingApplicationsList.slice(0, 3).map(app => {
+              const applicantName =
+                app.fullName || app.applicant?.name || 'Applicant';
+              const genreOrEmail =
+                app.primaryGenre ||
+                app.email ||
+                app.applicant?.email ||
+                'Author Application';
+              return (
+                <Link
+                  key={app.id}
+                  to="/dashboard/authors?tab=applications"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2 transition hover:bg-slate-50"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FiUserCheck
+                      size={14}
+                      className="shrink-0 text-slate-400"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-dark">
+                        {applicantName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        Author Application · {genreOrEmail}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <StatusBadge status={app.status} />
-              </div>
-            ))}
+                  <StatusBadge status={app.status} />
+                </Link>
+              );
+            })}
 
-            {pendingManuscripts.length === 0 &&
-              pendingApplications.length === 0 && (
+            {!loading &&
+              pendingManuscriptsList.length === 0 &&
+              pendingApplicationsList.length === 0 && (
                 <p className="py-6 text-center text-xs text-slate-500">
                   All manuscripts and applications are up to date.
                 </p>
               )}
-          </div>
 
-          {recentActivities.length > 0 && (
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Recent Moderation Activity
-              </p>
-              <div className="space-y-1.5">
-                {recentActivities.slice(0, 3).map(act => (
-                  <div
-                    key={act.id}
-                    className="flex items-center justify-between text-xs text-slate-600"
-                  >
-                    <span className="truncate capitalize">
-                      {act.action} {act.entity} #{act.entityId}
-                    </span>
-                    <span className="shrink-0 text-[11px] text-slate-400">
-                      {act.createdAt
-                        ? new Date(act.createdAt).toLocaleDateString('en-GB', {
-                            day: '2-digit',
-                            month: 'short',
-                          })
-                        : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            {loading &&
+              pendingManuscriptsList.length === 0 &&
+              pendingApplicationsList.length === 0 && (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Loading pending items...
+                </p>
+              )}
+          </div>
         </section>
       </div>
     </div>

@@ -1,27 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FiChevronRight } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
-import books from '../../../data/books'
-import categoryNames from '../../../data/categoryNames'
-
-const toText = (value) =>
-  (value && typeof value === 'object'
-    ? Object.values(value).join(' ')
-    : String(value ?? '')
-  ).toLowerCase()
+import { storefrontApi } from '../../../features/storefront/storefrontApi'
 
 const coverOf = (book) =>
-  book?.image ?? book?.cover ?? book?.coverImage ?? book?.img ?? null
-
-const items = categoryNames.map((name) => {
-  const match = books.find((book) => toText(book.category).includes(name.toLowerCase()))
-  return {
-    key: name,
-    label: name,
-    image: coverOf(match),
-    to: `/categories/${encodeURIComponent(name)}`,
-  }
-})
+  book?.coverImageUrl ?? book?.image ?? book?.cover ?? book?.coverImage ?? book?.img ?? null
 
 function CircleItem({ item }) {
   const [failed, setFailed] = useState(false)
@@ -56,6 +39,44 @@ function CircleItem({ item }) {
 
 function CategorySection() {
   const scroller = useRef(null)
+  const [items, setItems] = useState([])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      storefrontApi.getCategories(),
+      storefrontApi.getStoreBooks({ page: 1, limit: 24, sort: 'newest' }).catch(() => ({ data: [] })),
+    ])
+      .then(([catRes, bookRes]) => {
+        if (!active) return
+        const apiCategories = Array.isArray(catRes?.flat) && catRes.flat.length
+          ? catRes.flat
+          : Array.isArray(catRes?.data)
+            ? catRes.data
+            : []
+
+        const storeBooks = Array.isArray(bookRes?.data) ? bookRes.data : []
+        const mapped = apiCategories.map((cat) => {
+          const label = cat.nameBn || cat.nameEn || cat.slug
+          const match = storeBooks.find(
+            (book) => String(book.categoryId) === String(cat.id),
+          )
+          return {
+            key: cat.id || label,
+            label,
+            image: coverOf(match),
+            to: `/categories/${encodeURIComponent(cat.slug || label)}`,
+          }
+        })
+        setItems(mapped)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  if (!items.length) return null
 
   const scrollNext = () => {
     scroller.current?.scrollBy({ left: scroller.current.clientWidth * 0.8, behavior: 'smooth' })

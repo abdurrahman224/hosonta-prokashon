@@ -9,7 +9,9 @@ import {
 } from 'react-icons/fi';
 import ConfirmModal from '../dashboard/ConfirmModal';
 import { useAuth } from '../../features/auth/useAuth';
+import { userApi } from '../../features/dashboard/user/userApi';
 import useData from '../../features/data/useData';
+import { getAccessToken } from '../../services/apiClient';
 import StarRating from './StarRating';
 
 const reasons = [
@@ -32,23 +34,44 @@ function relativeDate(date) {
   return `${toBengali(Math.floor(days / 365))} বছর আগে`;
 }
 
-function ReviewCard({ review, onEdit }) {
+function ReviewCard({ review, onEdit, onDeleted }) {
   const { currentUser, can } = useAuth();
   const { toggleHelpful, reportReview, deleteReview } = useData();
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const isOwner = currentUser?.id === review.userId;
-  const hasHelpful = currentUser && review.helpfulBy.includes(currentUser.id);
-  const isLong = review.comment.length > 260;
+  const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
+
+  const isOwner = Boolean(
+    currentUser?.id && String(currentUser.id) === String(review.userId),
+  );
+  const helpfulBy = Array.isArray(review.helpfulBy) ? review.helpfulBy : [];
+  const hasHelpful = currentUser && helpfulBy.includes(currentUser.id);
+  const commentText = review.comment || '';
+  const isLong = commentText.length > 260;
   const displayedComment =
-    !expanded && isLong ? `${review.comment.slice(0, 260)}...` : review.comment;
+    !expanded && isLong ? `${commentText.slice(0, 260)}...` : commentText;
 
   const handleHelpful = () => {
     const result = toggleHelpful(review.id, currentUser?.id);
     if (!result.success) toast.error(result.message);
   };
 
-  const handleReport = reason => {
+  const handleReport = async reason => {
+    if (reporting) return;
+    if (getAccessToken()) {
+      setReporting(true);
+      try {
+        await userApi.reportReview(review.id, reason);
+        toast.success('রিভিউ রিপোর্ট করা হয়েছে।');
+      } catch (err) {
+        toast.error(err?.message || 'রিভিউ রিপোর্ট করা যায়নি।');
+      } finally {
+        setReporting(false);
+      }
+      return;
+    }
+
     const result = reportReview(
       review.id,
       currentUser?.id,
@@ -60,12 +83,29 @@ function ReviewCard({ review, onEdit }) {
     );
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    if (deleting) return;
+    if (getAccessToken()) {
+      setDeleting(true);
+      try {
+        await userApi.deleteReview(review.id);
+        setConfirmDelete(false);
+        toast.success('রিভিউ মুছে ফেলা হয়েছে।');
+        onDeleted?.(review.id);
+      } catch (err) {
+        toast.error(err?.message || 'রিভিউ মুছে ফেলা যায়নি।');
+      } finally {
+        setDeleting(false);
+      }
+      return;
+    }
+
     const result = deleteReview(review.id, currentUser);
     setConfirmDelete(false);
     toast[result.success ? 'success' : 'error'](
       result.success ? 'রিভিউ মুছে ফেলা হয়েছে।' : result.message,
     );
+    if (result.success) onDeleted?.(review.id);
   };
 
   return (
@@ -118,7 +158,7 @@ function ReviewCard({ review, onEdit }) {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => onEdit(review)}
+                  onClick={() => onEdit?.(review)}
                   className="rounded-md p-2 text-base text-primary-hover transition hover:bg-cream"
                   aria-label="এডিট"
                   title="এডিট"
@@ -174,12 +214,13 @@ function ReviewCard({ review, onEdit }) {
             onClick={handleHelpful}
             className={`inline-flex items-center gap-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${hasHelpful ? 'text-primary-hover' : 'text-dark-muted'}`}
           >
-            <FiThumbsUp /> সহায়ক ({review.helpfulCount})
+            <FiThumbsUp /> সহায়ক ({review.helpfulCount ?? 0})
           </button>
           {currentUser && !isOwner && can('review:report') && (
             <div className="group relative">
               <button
                 type="button"
+                disabled={reporting}
                 className="rounded-md p-1 text-dark-muted hover:bg-cream"
                 aria-label="রিভিউ রিপোর্ট করুন"
               >
@@ -190,6 +231,7 @@ function ReviewCard({ review, onEdit }) {
                   <button
                     key={value}
                     type="button"
+                    disabled={reporting}
                     onClick={() => handleReport(value)}
                     className="block w-full rounded px-2 py-1.5 text-left text-sm text-dark hover:bg-cream"
                   >
@@ -205,9 +247,10 @@ function ReviewCard({ review, onEdit }) {
         isOpen={confirmDelete}
         title="রিভিউ মুছে ফেলবেন?"
         message="এই কাজটি পরে ফিরিয়ে আনা যাবে না।"
-        confirmLabel="ডিলিট"
+        confirmLabel={deleting ? 'মুছে ফেলা হচ্ছে...' : 'ডিলিট'}
+        isDanger
         onConfirm={handleDelete}
-        onCancel={() => setConfirmDelete(false)}
+        onCancel={() => !deleting && setConfirmDelete(false)}
       />
     </>
   );

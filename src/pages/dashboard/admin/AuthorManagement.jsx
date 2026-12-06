@@ -17,6 +17,7 @@ import {
   FiX,
 } from 'react-icons/fi';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import Pagination from '../../../components/common/Pagination';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
@@ -129,10 +130,13 @@ export default function AuthorManagement() {
   } = useAdmin();
   const {
     authorApplications: applications,
+    authorApplicationsMeta,
     applicationsStatus,
     loadAuthorApplications,
     reviewApplication,
   } = useModerator();
+  const [appsPage, setAppsPage] = useState(1);
+  const [appsLimit, setAppsLimit] = useState(20);
   const [searchParams, setSearchParams] = useSearchParams();
   const { id: routeAuthorId } = useParams();
   const navigate = useNavigate();
@@ -143,8 +147,11 @@ export default function AuthorManagement() {
       loadAuthors({ page: 1, limit: 20 }).catch(() => {});
       loadAuthorsSummary().catch(() => {});
     }
-    loadAuthorApplications({ page: 1, limit: 20 }).catch(() => {});
-  }, [can, loadAuthorApplications, loadAuthors, loadAuthorsSummary]);
+  }, [can, loadAuthors, loadAuthorsSummary]);
+
+  useEffect(() => {
+    loadAuthorApplications({ page: appsPage, limit: appsLimit }).catch(() => {});
+  }, [appsLimit, appsPage, loadAuthorApplications]);
 
   useEffect(() => {
     if (routeAuthorId && can(PERMISSIONS.AUTHORS_READ)) {
@@ -192,6 +199,7 @@ export default function AuthorManagement() {
   // 2. DATA: Author Applications (API)
   // -------------------------------------------------------------
   const [rejectingApp, setRejectingApp] = useState(null);
+  const [selectedApplication, setSelectedApplication] = useState(null);
   const [appFeedback, setAppFeedback] = useState('');
   const [reviewingAppId, setReviewingAppId] = useState(null);
 
@@ -208,20 +216,25 @@ export default function AuthorManagement() {
     [applications],
   );
 
-  const decideApplication = async (application, status) => {
+  const decideApplication = async (application, status, customNote = '') => {
     if (!can(PERMISSIONS.AUTHOR_APPLICATIONS_REVIEW)) {
       toast.error('Permission denied to review applications.');
       return;
     }
+    const noteToSend =
+      String(customNote || '').trim() ||
+      (status === 'REJECTED' ? appFeedback.trim() : 'Approved');
     setReviewingAppId(application.id);
     try {
       await reviewApplication({
         id: application.id,
         status,
-        reviewNote: status === 'REJECTED' ? appFeedback.trim() : 'Approved by Admin',
+        reviewNote: noteToSend,
       });
       setRejectingApp(null);
+      setSelectedApplication(null);
       setAppFeedback('');
+      loadAuthorApplications({ page: appsPage, limit: appsLimit }).catch(() => {});
       loadAuthorsSummary().catch(() => {});
       if (status === 'APPROVED') {
         loadAuthors({ page: 1, limit: 20 }).catch(() => {});
@@ -2021,21 +2034,24 @@ export default function AuthorManagement() {
                 key: 'status',
                 header: 'Status',
                 width: '160px',
-                render: author => (
-                  <div onClick={e => e.stopPropagation()}>
-                    <select
-                      value={String(author.status || 'APPROVED').toUpperCase()}
-                      onChange={e => handleAuthorStatusChange(author.id, e.target.value)}
-                      aria-label={`Change status for ${author.name}`}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
-                    >
-                      <option value="APPROVED">APPROVED</option>
-                      <option value="PENDING">PENDING</option>
-                      <option value="REJECTED">REJECTED</option>
-                      <option value="SUSPENDED">SUSPENDED</option>
-                    </select>
-                  </div>
-                ),
+                render: author =>
+                  can(PERMISSIONS.AUTHORS_UPDATE) ? (
+                    <div onClick={e => e.stopPropagation()}>
+                      <select
+                        value={String(author.status || 'APPROVED').toUpperCase()}
+                        onChange={e => handleAuthorStatusChange(author.id, e.target.value)}
+                        aria-label={`Change status for ${author.name}`}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
+                      >
+                        <option value="APPROVED">APPROVED</option>
+                        <option value="PENDING">PENDING</option>
+                        <option value="REJECTED">REJECTED</option>
+                        <option value="SUSPENDED">SUSPENDED</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <StatusBadge status={author.status || 'APPROVED'} />
+                  ),
               },
             ]}
             emptyMessage={
@@ -2054,8 +2070,13 @@ export default function AuthorManagement() {
             title="Author Applications Queue"
             subtitle="লেখক হওয়ার জন্য পাঠকদের জমাকৃত আবেদনসমূহ পর্যালোচনা ও সিদ্ধান্ত গ্রহণ"
             data={normalizedApplications}
-            searchKeys={['displayName', 'displayEmail', 'displayIdentity', 'displaySample']}
+            pagination={false}
+            searchKeys={['displayName', 'displayEmail', 'displayIdentity', 'displaySample', 'phone', 'primaryGenre']}
             searchPlaceholder="Search applicant, email or sample..."
+            onRowClick={application => {
+              setSelectedApplication(application);
+              setAppFeedback(application.reviewNote || '');
+            }}
             filters={[
               {
                 key: 'status',
@@ -2079,6 +2100,7 @@ export default function AuthorManagement() {
                     </span>
                     <span className="text-[11px] text-slate-400">
                       {item.displayEmail || `User ID: #${item.displayUserId}`}
+                      {item.phone ? ` · ${item.phone}` : ''}
                     </span>
                   </div>
                 ),
@@ -2121,6 +2143,13 @@ export default function AuthorManagement() {
               reviewingAppId !== application.id
                 ? [
                     {
+                      label: 'View',
+                      onClick: () => {
+                        setSelectedApplication(application);
+                        setAppFeedback(application.reviewNote || '');
+                      },
+                    },
+                    {
                       label: 'Approve',
                       onClick: () => decideApplication(application, 'APPROVED'),
                     },
@@ -2130,7 +2159,15 @@ export default function AuthorManagement() {
                       onClick: () => setRejectingApp(application),
                     },
                   ]
-                : []
+                : [
+                    {
+                      label: 'View',
+                      onClick: () => {
+                        setSelectedApplication(application);
+                        setAppFeedback(application.reviewNote || '');
+                      },
+                    },
+                  ]
             }
             emptyMessage={
               applicationsStatus === 'loading'
@@ -2138,6 +2175,23 @@ export default function AuthorManagement() {
                 : 'No author applications found.'
             }
           />
+          {authorApplicationsMeta && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+              <Pagination
+                currentPage={authorApplicationsMeta.page ?? appsPage}
+                totalPages={authorApplicationsMeta.totalPages ?? 1}
+                totalItems={authorApplicationsMeta.total ?? applications.length}
+                pageSize={appsLimit}
+                pageSizeOptions={[10, 20, 50]}
+                itemLabel="applications"
+                onPageChange={setAppsPage}
+                onPageSizeChange={size => {
+                  setAppsLimit(size);
+                  setAppsPage(1);
+                }}
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -2543,6 +2597,151 @@ export default function AuthorManagement() {
                 Reject Application
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Application Details & Review */}
+      {selectedApplication && (
+        <div
+          onClick={() => {
+            setSelectedApplication(null);
+            setAppFeedback('');
+          }}
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-heading text-base font-bold text-slate-900 sm:text-lg">
+                    {selectedApplication.displayName}
+                  </h2>
+                  <StatusBadge status={selectedApplication.status} />
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {selectedApplication.displayEmail}
+                  {selectedApplication.phone ? ` · ${selectedApplication.phone}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedApplication(null);
+                  setAppFeedback('');
+                }}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Close"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 text-xs">
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+                <div>
+                  <p className="text-slate-400">Primary Genre</p>
+                  <p className="font-semibold text-slate-800">
+                    {selectedApplication.primaryGenre || '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-400">Writing Since</p>
+                  <p className="font-semibold text-slate-800">
+                    {selectedApplication.writingSince || '—'}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-slate-400">Address</p>
+                  <p className="font-semibold text-slate-800">
+                    {selectedApplication.address || '—'}
+                  </p>
+                </div>
+              </div>
+
+              {(selectedApplication.shortBio || selectedApplication.introduction) && (
+                <div>
+                  <p className="mb-1 font-semibold text-slate-700">Introduction / Bio</p>
+                  <p className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 leading-relaxed text-slate-700">
+                    {selectedApplication.introduction || selectedApplication.shortBio}
+                  </p>
+                </div>
+              )}
+
+              {selectedApplication.writingSample && (
+                <div>
+                  <p className="mb-1 font-semibold text-slate-700">Writing Sample</p>
+                  <p className="whitespace-pre-line rounded-xl border border-slate-100 bg-slate-50/60 p-3 leading-relaxed text-slate-700">
+                    {selectedApplication.writingSample}
+                  </p>
+                </div>
+              )}
+
+              {selectedApplication.motivation && (
+                <div>
+                  <p className="mb-1 font-semibold text-slate-700">Motivation</p>
+                  <p className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 leading-relaxed text-slate-700">
+                    {selectedApplication.motivation}
+                  </p>
+                </div>
+              )}
+
+              {String(selectedApplication.status || '').toUpperCase() === 'PENDING' &&
+              can(PERMISSIONS.AUTHOR_APPLICATIONS_REVIEW) ? (
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-700">
+                    Review Note (Optional for approval, required for rejection)
+                  </label>
+                  <textarea
+                    value={appFeedback}
+                    onChange={e => setAppFeedback(e.target.value)}
+                    rows={3}
+                    placeholder="Write review note for the applicant..."
+                    className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900 outline-none focus:border-primary"
+                  />
+                </div>
+              ) : (
+                selectedApplication.reviewNote && (
+                  <div>
+                    <p className="mb-1 font-semibold text-slate-700">Review Note</p>
+                    <p className="rounded-xl bg-amber-50 p-3 text-amber-900">
+                      {selectedApplication.reviewNote}
+                    </p>
+                  </div>
+                )
+              )}
+            </div>
+
+            {String(selectedApplication.status || '').toUpperCase() === 'PENDING' &&
+              can(PERMISSIONS.AUTHOR_APPLICATIONS_REVIEW) && (
+                <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                  <button
+                    type="button"
+                    disabled={reviewingAppId === selectedApplication.id}
+                    onClick={() =>
+                      appFeedback.trim()
+                        ? decideApplication(selectedApplication, 'REJECTED', appFeedback)
+                        : toast.error('Please enter a review note for rejection.')
+                    }
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reviewingAppId === selectedApplication.id}
+                    onClick={() =>
+                      decideApplication(selectedApplication, 'APPROVED', appFeedback)
+                    }
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    Approve Author
+                  </button>
+                </div>
+              )}
           </div>
         </div>
       )}
