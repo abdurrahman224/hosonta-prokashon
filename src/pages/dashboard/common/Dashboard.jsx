@@ -39,6 +39,8 @@ const MONTH_SHORT_NAMES = [
   'Dec',
 ];
 
+const CURRENT_MONTH_IDX = new Date().getMonth();
+
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = [CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2].map(String);
 
@@ -134,9 +136,8 @@ function DashboardContent() {
     });
   }, [overview]);
 
-  const currentCalendarMonthIdx = new Date().getMonth();
   const latestMonth =
-    monthlySeries[currentCalendarMonthIdx] || monthlySeries[monthlySeries.length - 1];
+    monthlySeries[CURRENT_MONTH_IDX] || monthlySeries[monthlySeries.length - 1];
   const latestGrowth = latestMonth?.growthPct ?? 0;
 
   const dailyBest = useMemo(
@@ -209,7 +210,14 @@ function DashboardContent() {
                 {stat.title}
               </p>
               <p className={`mt-1 truncate font-heading text-lg font-bold sm:text-xl ${tone.value}`}>
-                {isLoading ? '...' : stat.value}
+                {isLoading && !overview ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-6 w-20 animate-pulse rounded bg-slate-200/80 align-middle"
+                  />
+                ) : (
+                  stat.value
+                )}
               </p>
             </div>
           );
@@ -248,45 +256,57 @@ function DashboardContent() {
         }
       >
         <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={monthlySeries}
-              margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-              barGap={4}
-            >
-              <CartesianGrid stroke={GRID} vertical={false} />
-              <XAxis
-                dataKey="month"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 12, fill: SLATE }}
-                tickMargin={8}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                width={48}
-                tick={{ fontSize: 11, fill: SLATE }}
-                tickFormatter={v => `৳${formatK(v)}`}
-              />
-              <Tooltip
-                cursor={{ fill: '#F8FAFC' }}
-                content={<RevenueExpenseTooltip />}
-              />
-              <Bar
-                dataKey="revenue"
-                fill={INK}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={20}
-              />
-              <Bar
-                dataKey="expense"
-                fill={MUTED}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={20}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          {isLoading && !overview ? (
+            <div aria-hidden="true" className="flex h-full items-end gap-3 rounded-lg bg-slate-50/70 p-4">
+              {Array.from({ length: 12 }, (_, idx) => (
+                <span
+                  key={idx}
+                  style={{ height: `${35 + ((idx * 19) % 55)}%` }}
+                  className="flex-1 animate-pulse rounded-t bg-slate-200/80"
+                />
+              ))}
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlySeries}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                barGap={4}
+              >
+                <CartesianGrid stroke={GRID} vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 12, fill: SLATE }}
+                  tickMargin={8}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  width={48}
+                  tick={{ fontSize: 11, fill: SLATE }}
+                  tickFormatter={v => `৳${formatK(v)}`}
+                />
+                <Tooltip
+                  cursor={{ fill: '#F8FAFC' }}
+                  content={<RevenueExpenseTooltip />}
+                />
+                <Bar
+                  dataKey="revenue"
+                  fill={INK}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={20}
+                />
+                <Bar
+                  dataKey="expense"
+                  fill={MUTED}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={20}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </ChartCard>
 

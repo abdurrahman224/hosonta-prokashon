@@ -16,7 +16,7 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import Pagination from '../../../components/common/Pagination';
-import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton';
 import { publishersApi } from '../../../features/dashboard/publishers/publishersApi';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { getKpiTone } from '../../../utils/statCardTones';
@@ -770,8 +770,17 @@ export default function PublishersManagement() {
         />
 
         {loadingList ? (
-          <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-12">
-            <LoadingSpinner label="Loading publishers..." />
+          <div aria-hidden="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {Array.from({ length: 4 }, (_, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-5 w-36 bg-slate-200/80" />
+                  <Skeleton className="h-5 w-14 rounded-full bg-slate-200/80" />
+                </div>
+                <Skeleton className="h-4 w-3/4 bg-slate-200/80" />
+                <Skeleton className="h-4 w-1/2 bg-slate-200/80" />
+              </div>
+            ))}
           </div>
         ) : filteredPublishers.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white py-10 text-center text-sm text-slate-400">
@@ -1011,8 +1020,12 @@ export default function PublishersManagement() {
             </div>
 
             {loadingDetail ? (
-              <div className="flex items-center justify-center py-12">
-                <LoadingSpinner label="Loading publisher catalog..." />
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <tbody>
+                    <TableSkeletonRows rows={5} columns={5} />
+                  </tbody>
+                </table>
               </div>
             ) : activeBooks.length === 0 ? (
               <div className="px-4 py-12 text-center">

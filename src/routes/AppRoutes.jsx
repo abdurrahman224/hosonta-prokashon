@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import { RoutePageSkeleton } from '../components/common/Skeleton'
 import ProtectedRoute from './common/ProtectedRoute'
 import { publicRoutes, commonDashboardRoutes, notFoundRoute } from './common/commonRoutes'
 import adminRoutes from './admin/adminRoutes'
@@ -12,11 +13,7 @@ const DashboardLayout = lazy(() => import('../components/dashboard/DashboardLayo
 const PublicLiveChatPage = lazy(() => import('../pages/public/PublicLiveChatPage'))
 
 function RouteFallback() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center bg-cream px-5 py-16 text-dark">
-      লোড হচ্ছে...
-    </div>
-  )
+  return <RoutePageSkeleton />
 }
 
 function AppRoutes() {

@@ -27,7 +27,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Skeleton from '../../../components/common/Skeleton';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { getBookPath } from '../../../utils/bookSlug';
 
@@ -254,8 +254,28 @@ export default function BookDetailsDashboard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[360px] items-center justify-center">
-        <LoadingSpinner label="Loading book details..." />
+      <div aria-hidden="true" className="mx-auto max-w-6xl space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <Skeleton className="h-9 w-36 bg-slate-200/80" />
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-24 bg-slate-200/80" />
+            <Skeleton className="h-9 w-24 bg-slate-200/80" />
+          </div>
+        </div>
+        <div className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-6 lg:grid-cols-[260px_1fr]">
+          <Skeleton className="aspect-[3/4] w-full rounded-xl bg-slate-200/80" />
+          <div className="space-y-4">
+            <Skeleton className="h-7 w-2/3 bg-slate-200/80" />
+            <Skeleton className="h-4 w-1/3 bg-slate-200/80" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Skeleton className="h-16 w-full rounded-xl bg-slate-200/80" />
+              <Skeleton className="h-16 w-full rounded-xl bg-slate-200/80" />
+              <Skeleton className="h-16 w-full rounded-xl bg-slate-200/80" />
+              <Skeleton className="h-16 w-full rounded-xl bg-slate-200/80" />
+            </div>
+            <Skeleton className="h-24 w-full bg-slate-200/80" />
+          </div>
+        </div>
       </div>
     );
   }

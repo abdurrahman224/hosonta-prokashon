@@ -17,6 +17,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
+import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton';
 import {
   Bar,
   BarChart,
@@ -442,7 +443,11 @@ export default function EmployeeDashboard() {
             <FiDollarSign className="text-base text-slate-700" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {loading ? '...' : formatCurrency(todayTotalSales)}
+            {loading ? (
+              <Skeleton className="h-7 w-24 bg-slate-200/80" />
+            ) : (
+              formatCurrency(todayTotalSales)
+            )}
           </p>
         </div>
 
@@ -452,7 +457,11 @@ export default function EmployeeDashboard() {
             <FiShoppingBag className="text-base text-amber-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {loading ? '...' : formatCurrency(todayCounterSales)}
+            {loading ? (
+              <Skeleton className="h-7 w-24 bg-slate-200/80" />
+            ) : (
+              formatCurrency(todayCounterSales)
+            )}
           </p>
         </div>
 
@@ -462,7 +471,11 @@ export default function EmployeeDashboard() {
             <FiGlobe className="text-base text-blue-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {loading ? '...' : formatCurrency(todayOnlineSales)}
+            {loading ? (
+              <Skeleton className="h-7 w-24 bg-slate-200/80" />
+            ) : (
+              formatCurrency(todayOnlineSales)
+            )}
           </p>
         </div>
 
@@ -472,7 +485,11 @@ export default function EmployeeDashboard() {
             <FiPackage className="text-base text-emerald-600" />
           </div>
           <p className="mt-1.5 font-heading text-xl font-bold text-slate-900">
-            {loading ? '...' : totalOrdersCount}
+            {loading ? (
+              <Skeleton className="h-7 w-16 bg-slate-200/80" />
+            ) : (
+              totalOrdersCount
+            )}
           </p>
         </div>
       </div>
@@ -497,9 +514,13 @@ export default function EmployeeDashboard() {
           </div>
 
           {loading ? (
-            <p className="py-6 text-center text-xs text-slate-500">
-              Loading attendance...
-            </p>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <tbody>
+                  <TableSkeletonRows rows={4} columns={4} />
+                </tbody>
+              </table>
+            </div>
           ) : recentAttendance.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500">
               No attendance logs yet.
@@ -556,9 +577,17 @@ export default function EmployeeDashboard() {
           </div>
 
           {loading ? (
-            <p className="py-6 text-center text-xs text-slate-500">
-              Loading activities...
-            </p>
+            <div aria-hidden="true" className="mt-3 space-y-3">
+              {Array.from({ length: 4 }, (_, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-3 py-1">
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-3.5 w-3/4 bg-slate-200/80" />
+                    <Skeleton className="h-3 w-1/2 bg-slate-200/80" />
+                  </div>
+                  <Skeleton className="h-5 w-16 rounded-full bg-slate-200/80" />
+                </div>
+              ))}
+            </div>
           ) : recentActivities.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500">
               No recent activities recorded.

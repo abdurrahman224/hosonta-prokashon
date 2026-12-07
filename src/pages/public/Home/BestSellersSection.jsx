@@ -4,6 +4,7 @@ import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 function BestSellersSection() {
   const [apiBooks, setApiBooks] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -14,7 +15,10 @@ function BestSellersSection() {
         const rows = Array.isArray(res?.data) ? res.data : [];
         setApiBooks(rows);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -25,6 +29,7 @@ function BestSellersSection() {
       title="বেস্ট সেলার বই"
       to="/books?sort=rating-high"
       items={apiBooks}
+      loading={isLoading}
     />
   );
 }

@@ -28,6 +28,7 @@ import {
   FiXCircle,
 } from 'react-icons/fi';
 import Pagination from '../../../components/common/Pagination';
+import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
@@ -2713,7 +2714,10 @@ function Orders() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pageRows.map((r) => (
+                  {loading && pageRows.length === 0 ? (
+                    <TableSkeletonRows rows={6} columns={cols.length + 2} />
+                  ) : (
+                    pageRows.map((r) => (
                     <tr
                       key={r.id}
                       onClick={() => setDetailId(r.id)}
@@ -2808,16 +2812,15 @@ function Orders() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
-              {pageRows.length === 0 && (
+              {!loading && pageRows.length === 0 && (
                 <p className="py-12 text-center text-sm text-slate-400">
-                  {loading
-                    ? 'Loading orders...'
-                    : rows.length === 0
-                      ? 'No orders yet.'
-                      : 'No orders match the current filters.'}
+                  {rows.length === 0
+                    ? 'No orders yet.'
+                    : 'No orders match the current filters.'}
                 </p>
               )}
             </div>
@@ -2860,9 +2863,11 @@ function Orders() {
 
           <div className="overflow-x-auto">
             {issuesLoading ? (
-              <p className="py-12 text-center text-sm text-slate-400">
-                Loading order issues...
-              </p>
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <tbody>
+                  <TableSkeletonRows rows={5} columns={6} />
+                </tbody>
+              </table>
             ) : issues.length === 0 ? (
               <p className="py-12 text-center text-sm text-slate-400">
                 No order issues reported yet.

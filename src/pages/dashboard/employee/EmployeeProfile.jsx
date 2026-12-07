@@ -14,6 +14,7 @@ import {
   FiUser,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
+import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { getAllCosts } from '../../../features/dashboard/admin/costsApi';
@@ -521,9 +522,13 @@ function EmployeeProfile() {
         {activeTab === 'attendance' && (
           <div className="p-4 sm:p-5">
             {loading ? (
-              <p className="py-10 text-center text-sm text-slate-500">
-                Loading attendance logs...
-              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
+                  <tbody>
+                    <TableSkeletonRows rows={5} columns={6} />
+                  </tbody>
+                </table>
+              </div>
             ) : attendanceLogs.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 No attendance records yet. Click &quot;Check In (In Time)&quot; above to start today&apos;s shift.

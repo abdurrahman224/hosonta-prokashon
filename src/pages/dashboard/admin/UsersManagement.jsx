@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   FiArrowLeft,
+  FiCheckCircle,
+  FiClock,
   FiCopy,
   FiExternalLink,
   FiEye,
@@ -20,10 +22,12 @@ import {
   FiUserPlus,
   FiUsers,
   FiX,
+  FiXCircle,
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
+import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
@@ -1994,7 +1998,10 @@ function UsersManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {visibleUsers.map((user) => (
+              {usersStatus === 'loading' && visibleUsers.length === 0 ? (
+                <TableSkeletonRows rows={6} columns={9} />
+              ) : (
+                visibleUsers.map((user) => (
                 <tr
                   key={user.id}
                   onClick={() => handleSelectUser(user)}
@@ -2180,15 +2187,16 @@ function UsersManagement() {
                     </div>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
 
-          {visibleUsers.length === 0 && (
+          {usersStatus !== 'loading' && visibleUsers.length === 0 && (
             <div className="py-14 text-center">
               <FiUsers className="mx-auto text-4xl text-slate-300" />
               <p className="mt-2 text-sm font-semibold text-slate-700">
-                {usersStatus === 'loading' ? 'Loading users...' : 'No users found'}
+                No users found
               </p>
               <p className="text-xs text-slate-400">Try searching with another name or phone number.</p>
             </div>

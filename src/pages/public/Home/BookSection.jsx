@@ -2,10 +2,11 @@ import { useRef, useState, useEffect, useCallback } from 'react';
 import { FiArrowRight, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import BookRow from '../../../components/books/BookRow';
+import { BookCarouselSectionSkeleton } from '../../../components/common/Skeleton';
 
 const BOOKS_PER_SECTION = 24;
 
-function BookSection({ title, to, select, items: externalItems = null }) {
+function BookSection({ title, to, select, items: externalItems = null, loading = false }) {
   const scrollerRef = useRef(null);
   const items = (
     Array.isArray(externalItems)
@@ -55,6 +56,7 @@ function BookSection({ title, to, select, items: externalItems = null }) {
     });
   };
 
+  if (loading && !items.length) return <BookCarouselSectionSkeleton />;
   if (!items.length) return null;
 
   return (

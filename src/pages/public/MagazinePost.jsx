@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { FiArrowLeft, FiCalendar, FiFileText } from 'react-icons/fi'
 import { Link, useParams } from 'react-router-dom'
-import LoadingSpinner from '../../components/common/LoadingSpinner'
 import MagazineCard from '../../components/common/MagazineCard'
+import { MagazinePostSkeleton } from '../../components/common/Skeleton'
 import { storefrontApi } from '../../features/storefront/storefrontApi'
 import useFormat from '../../hooks/useFormat'
 
@@ -50,11 +50,7 @@ function MagazinePost() {
   }, [id])
 
   if (id && state.loadedId !== id) {
-    return (
-      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5 py-20">
-        <LoadingSpinner label="Magazine লোড হচ্ছে..." />
-      </main>
-    )
+    return <MagazinePostSkeleton />
   }
 
   if (!state.post) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FiArrowLeft, FiBookOpen } from 'react-icons/fi';
 import { Link, useParams } from 'react-router-dom';
 import BookCard from '../../../components/books/BookCard';
+import { BookCardSkeleton } from '../../../components/common/Skeleton';
 import FilterSidebar from '../../../components/filters/FilterSidebar';
 import {
   FilterButton,
@@ -252,8 +253,10 @@ function CategoryProfile() {
             </div>
 
             {isLoading && visibleBooks.length === 0 ? (
-              <div className="mt-5 py-12 text-center text-sm text-dark-muted">
-                বই লোড হচ্ছে...
+              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+                {Array.from({ length: 8 }, (_, index) => (
+                  <BookCardSkeleton key={index} compact />
+                ))}
               </div>
             ) : visibleBooks.length > 0 ? (
               <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">

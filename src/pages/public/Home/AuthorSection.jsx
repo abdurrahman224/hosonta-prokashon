@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FiChevronRight } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
+import { HomeCircleCarouselSkeleton } from '../../../components/common/Skeleton'
 import { extractAuthorsFromBooks, storefrontApi } from '../../../features/storefront/storefrontApi'
 
 function CircleItem({ item }) {
@@ -23,6 +24,7 @@ function CircleItem({ item }) {
 function AuthorSection() {
   const scroller = useRef(null)
   const [items, setItems] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     let active = true
@@ -40,11 +42,15 @@ function AuthorSection() {
         setItems(authors)
       })
       .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
     return () => {
       active = false
     }
   }, [])
 
+  if (isLoading) return <HomeCircleCarouselSkeleton paddingClass="md:py-4" />
   if (!items.length) return null
 
   const scrollNext = () => {

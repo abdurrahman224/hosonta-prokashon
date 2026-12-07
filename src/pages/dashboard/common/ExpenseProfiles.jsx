@@ -19,6 +19,7 @@ import {
   FiX,
 } from 'react-icons/fi';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import {
@@ -1163,9 +1164,13 @@ export default function ExpenseProfiles() {
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
             {loading ? (
-              <p className="py-10 text-center text-xs text-slate-500">
-                Loading expense history...
-              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <tbody>
+                    <TableSkeletonRows rows={5} columns={activeProfile ? 5 : 6} />
+                  </tbody>
+                </table>
+              </div>
             ) : filteredLedger.length === 0 ? (
               <p className="py-10 text-center text-xs text-slate-500">
                 No transactions found.

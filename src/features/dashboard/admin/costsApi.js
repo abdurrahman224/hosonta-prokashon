@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../services/apiClient'
+import { booksApi } from '../books/booksApi'
 
 function getArrayData(payload, endpoint) {
   if (!Array.isArray(payload?.data)) {
@@ -12,8 +13,23 @@ function toApiDate(date) {
 }
 
 export async function getCostBooks() {
-  const payload = await apiRequest('/costs/books', { method: 'GET' })
-  return getArrayData(payload, '/costs/books')
+  const limit = 100
+  const firstPage = await booksApi.getBooks({ page: 1, limit })
+  const books = Array.isArray(firstPage.data) ? [...firstPage.data] : []
+  const totalPages = Math.max(1, Number(firstPage.meta?.totalPages) || 1)
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const payload = await booksApi.getBooks({ page, limit })
+    books.push(...payload.data)
+  }
+
+  return books
+    .map((book) => ({
+      ...book,
+      id: book.id ?? book._id,
+      title: book.title || book.name || '',
+    }))
+    .filter((book) => book.id && book.title)
 }
 
 export async function getAllCosts() {

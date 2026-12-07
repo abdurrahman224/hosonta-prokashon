@@ -15,6 +15,7 @@ import {
   FiTrendingDown,
   FiTrendingUp,
 } from 'react-icons/fi';
+import Skeleton from '../../../components/common/Skeleton';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
@@ -562,11 +563,6 @@ export default function TotalCost() {
         </div>
       </div>
 
-      {isLoading && (
-        <p className="text-sm text-slate-500" role="status">
-          Loading cost records...
-        </p>
-      )}
       {!isLoading && loadError && (
         <p className="text-sm text-rose-600" role="alert">
           {loadError}
@@ -577,60 +573,105 @@ export default function TotalCost() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className={`rounded-xl border p-4 ${getKpiTone(0).card}`}>
           <p className={`text-xs font-medium ${getKpiTone(0).label}`}>Book Production</p>
-          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(0).value}`}>
-            {formatCurrency(summary.bookCostTotal)}
-          </p>
-          <p className={`mt-1 text-xs ${getKpiTone(0).muted}`}>
-            {summary.bookCount} entries
-          </p>
+          {isLoading ? (
+            <div className="mt-2 space-y-2">
+              <Skeleton className="h-6 w-24 bg-slate-200/80" />
+              <Skeleton className="h-3.5 w-16 bg-slate-200/80" />
+            </div>
+          ) : (
+            <>
+              <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(0).value}`}>
+                {formatCurrency(summary.bookCostTotal)}
+              </p>
+              <p className={`mt-1 text-xs ${getKpiTone(0).muted}`}>
+                {summary.bookCount} entries
+              </p>
+            </>
+          )}
         </div>
 
         <div className={`rounded-xl border p-4 ${getKpiTone(1).card}`}>
           <p className={`text-xs font-medium ${getKpiTone(1).label}`}>Author Royalty</p>
-          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(1).value}`}>
-            {formatCurrency(summary.authorCommissionTotal)}
-          </p>
-          <p className={`mt-1 text-xs ${getKpiTone(1).muted}`}>
-            {summary.commissionCount} entries
-          </p>
+          {isLoading ? (
+            <div className="mt-2 space-y-2">
+              <Skeleton className="h-6 w-24 bg-slate-200/80" />
+              <Skeleton className="h-3.5 w-16 bg-slate-200/80" />
+            </div>
+          ) : (
+            <>
+              <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(1).value}`}>
+                {formatCurrency(summary.authorCommissionTotal)}
+              </p>
+              <p className={`mt-1 text-xs ${getKpiTone(1).muted}`}>
+                {summary.commissionCount} entries
+              </p>
+            </>
+          )}
         </div>
 
         <div className={`rounded-xl border p-4 ${getKpiTone(2).card}`}>
           <p className={`text-xs font-medium ${getKpiTone(2).label}`}>Staff &amp; Office</p>
-          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(2).value}`}>
-            {formatCurrency(summary.employeeExpenseTotal)}
-          </p>
-          <p className={`mt-1 text-xs ${getKpiTone(2).muted}`}>
-            {summary.employeeCount} entries
-          </p>
+          {isLoading ? (
+            <div className="mt-2 space-y-2">
+              <Skeleton className="h-6 w-24 bg-slate-200/80" />
+              <Skeleton className="h-3.5 w-16 bg-slate-200/80" />
+            </div>
+          ) : (
+            <>
+              <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(2).value}`}>
+                {formatCurrency(summary.employeeExpenseTotal)}
+              </p>
+              <p className={`mt-1 text-xs ${getKpiTone(2).muted}`}>
+                {summary.employeeCount} entries
+              </p>
+            </>
+          )}
         </div>
 
         <div className={`rounded-xl border p-4 ${getKpiTone(3).card}`}>
           <p className={`text-xs font-medium ${getKpiTone(3).label}`}>Marketing</p>
-          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(3).value}`}>
-            {formatCurrency(summary.marketingCostTotal)}
-          </p>
-          <p className={`mt-1 text-xs ${getKpiTone(3).muted}`}>
-            {summary.marketingCount} entries
-          </p>
+          {isLoading ? (
+            <div className="mt-2 space-y-2">
+              <Skeleton className="h-6 w-24 bg-slate-200/80" />
+              <Skeleton className="h-3.5 w-16 bg-slate-200/80" />
+            </div>
+          ) : (
+            <>
+              <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(3).value}`}>
+                {formatCurrency(summary.marketingCostTotal)}
+              </p>
+              <p className={`mt-1 text-xs ${getKpiTone(3).muted}`}>
+                {summary.marketingCount} entries
+              </p>
+            </>
+          )}
         </div>
 
         <div className={`rounded-xl border p-4 ${getKpiTone(4).card}`}>
           <p className={`text-xs font-semibold ${getKpiTone(4).label}`}>Grand Total</p>
-          <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(4).value}`}>
-            {formatCurrency(summary.grandTotal)}
-          </p>
-          <p className={`mt-1 inline-flex items-center gap-1 text-xs ${getKpiTone(4).muted}`}>
-            {summary.percentageChange > 0 ? (
-              <FiTrendingUp size={12} />
-            ) : (
-              <FiTrendingDown size={12} />
-            )}
-            <span>
-              {summary.percentageChange > 0 ? '+' : ''}
-              {summary.percentageChange}% vs prev month
-            </span>
-          </p>
+          {isLoading ? (
+            <div className="mt-2 space-y-2">
+              <Skeleton className="h-6 w-28 bg-slate-200/80" />
+              <Skeleton className="h-3.5 w-24 bg-slate-200/80" />
+            </div>
+          ) : (
+            <>
+              <p className={`mt-1 font-heading text-xl font-bold ${getKpiTone(4).value}`}>
+                {formatCurrency(summary.grandTotal)}
+              </p>
+              <p className={`mt-1 inline-flex items-center gap-1 text-xs ${getKpiTone(4).muted}`}>
+                {summary.percentageChange > 0 ? (
+                  <FiTrendingUp size={12} />
+                ) : (
+                  <FiTrendingDown size={12} />
+                )}
+                <span>
+                  {summary.percentageChange > 0 ? '+' : ''}
+                  {summary.percentageChange}% vs prev month
+                </span>
+              </p>
+            </>
+          )}
         </div>
       </div>
 

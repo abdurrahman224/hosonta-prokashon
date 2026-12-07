@@ -12,6 +12,7 @@ import {
   FiUserCheck,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
+import Skeleton from '../../../components/common/Skeleton';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { useChat } from '../../../features/chat/useChat';
@@ -296,7 +297,7 @@ export default function ModeratorDashboard() {
               </div>
               <p className="mt-1.5 truncate font-heading text-lg font-bold text-dark sm:text-xl">
                 {loading && card.label !== "Today's Follow-Ups"
-                  ? '...'
+                  ? <Skeleton className="h-6 w-16 bg-slate-200/80" />
                   : card.value}
               </p>
               <p className="mt-0.5 truncate text-[11px] text-slate-500">
@@ -333,8 +334,13 @@ export default function ModeratorDashboard() {
                     {item.title}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    {loading ? '...' : item.count} item
-                    {item.count === 1 ? '' : 's'} pending
+                    {loading ? (
+                      <Skeleton className="mt-1 h-3.5 w-20 bg-slate-200/80" />
+                    ) : (
+                      <>
+                        {item.count} item{item.count === 1 ? '' : 's'} pending
+                      </>
+                    )}
                   </p>
                 </div>
                 <Link
@@ -430,9 +436,17 @@ export default function ModeratorDashboard() {
             {loading &&
               pendingManuscriptsList.length === 0 &&
               pendingApplicationsList.length === 0 && (
-                <p className="py-6 text-center text-xs text-slate-400">
-                  Loading pending items...
-                </p>
+                <div aria-hidden="true" className="space-y-2 py-1">
+                  {Array.from({ length: 4 }, (_, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2.5">
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-3.5 w-2/3 bg-slate-200/80" />
+                        <Skeleton className="h-3 w-1/2 bg-slate-200/80" />
+                      </div>
+                      <Skeleton className="h-5 w-16 rounded-full bg-slate-200/80" />
+                    </div>
+                  ))}
+                </div>
               )}
           </div>
         </section>

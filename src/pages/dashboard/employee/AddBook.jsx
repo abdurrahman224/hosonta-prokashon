@@ -25,7 +25,7 @@ import {
   booksApi,
   flattenCategories,
 } from '../../../features/dashboard/books/booksApi';
-import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import Skeleton from '../../../components/common/Skeleton';
 
 const QUILL_MODULES = {
   toolbar: [
@@ -648,8 +648,20 @@ export default function AddBook() {
 
   if (loadingBook) {
     return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <LoadingSpinner label="Loading book details..." />
+      <div aria-hidden="true" className="mx-auto max-w-5xl space-y-6">
+        <Skeleton className="h-9 w-40 bg-slate-200/80" />
+        <div className="grid gap-6 rounded-2xl border border-slate-200 bg-white p-6 md:grid-cols-[240px_1fr]">
+          <Skeleton className="aspect-[3/4] w-full rounded-xl bg-slate-200/80" />
+          <div className="space-y-4">
+            <Skeleton className="h-6 w-2/3 bg-slate-200/80" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Skeleton className="h-11 w-full bg-slate-200/80" />
+              <Skeleton className="h-11 w-full bg-slate-200/80" />
+            </div>
+            <Skeleton className="h-11 w-full bg-slate-200/80" />
+            <Skeleton className="h-32 w-full bg-slate-200/80" />
+          </div>
+        </div>
       </div>
     );
   }

@@ -4,7 +4,7 @@ import {
   FiUsers,
 } from 'react-icons/fi';
 import { Link, useParams } from 'react-router-dom';
-import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { AuthorProfileSkeleton } from '../../components/common/Skeleton';
 import { extractAuthorsFromBooks, storefrontApi } from '../../features/storefront/storefrontApi';
 import AuthorProfileContent from './Authors/AuthorProfileContent';
 import { getAuthorSlug } from '../../utils/authorSlug';
@@ -50,11 +50,7 @@ function AuthorProfile() {
   );
 
   if (isLoading) {
-    return (
-      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5 py-20">
-        <LoadingSpinner label="লেখকের তথ্য লোড হচ্ছে..." />
-      </main>
-    );
+    return <AuthorProfileSkeleton />;
   }
 
   if (!author) return <AuthorNotFound />;

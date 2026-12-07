@@ -5,6 +5,7 @@ import { getBookCategories } from '../../../utils/bookHelpers';
 
 function PoetrySection() {
   const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -25,13 +26,16 @@ function PoetrySection() {
         );
         setItems(matched);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  return <BookSection title="কবিতা" to="/books" items={items} />;
+  return <BookSection title="কবিতা" to="/books" items={items} loading={isLoading} />;
 }
 
 export default PoetrySection;

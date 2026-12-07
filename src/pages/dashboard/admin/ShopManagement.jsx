@@ -24,6 +24,7 @@ import { FaWhatsapp } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Pagination from '../../../components/common/Pagination'
+import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton'
 import AddShopModal from '../../../components/dashboard/AddShopModal'
 import ConfirmModal from '../../../components/dashboard/ConfirmModal'
 import PageHeader from '../../../components/dashboard/PageHeader'
@@ -1693,8 +1694,17 @@ export default function ShopManagement({ embedded = false }) {
       {/* Mobile Cards */}
       <div className="space-y-3 lg:hidden">
         {loading ? (
-          <div className="rounded-xl border border-slate-200 bg-white py-10 text-center text-xs text-slate-500">
-            Loading wholesale accounts...
+          <div aria-hidden="true" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {Array.from({ length: 4 }, (_, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-5 w-40 bg-slate-200/80" />
+                  <Skeleton className="h-4 w-16 bg-slate-200/80" />
+                </div>
+                <Skeleton className="h-3.5 w-52 bg-slate-200/80" />
+                <Skeleton className="h-3.5 w-32 bg-slate-200/80" />
+              </div>
+            ))}
           </div>
         ) : visibleShops.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white py-10 text-center text-xs text-slate-500">
@@ -1791,11 +1801,7 @@ export default function ShopManagement({ embedded = false }) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
-                    Loading wholesale accounts...
-                  </td>
-                </tr>
+                <TableSkeletonRows rows={6} columns={9} />
               ) : visibleShops.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-slate-500">

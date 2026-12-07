@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FiCheckCircle, FiHome, FiPackage } from 'react-icons/fi'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import LoadingSpinner from '../../components/common/LoadingSpinner'
+import { OrderSuccessSkeleton } from '../../components/common/Skeleton'
 import { userApi } from '../../features/dashboard/user/userApi'
 import { getAccessToken } from '../../services/apiClient'
 
@@ -29,11 +29,7 @@ function OrderSuccess() {
   }, [id, state?.order])
 
   if (loading) {
-    return (
-      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5">
-        <LoadingSpinner label="অর্ডারের তথ্য লোড হচ্ছে..." />
-      </main>
-    )
+    return <OrderSuccessSkeleton />
   }
 
   if (!order) {

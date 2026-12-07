@@ -12,7 +12,7 @@ import {
 import toast from 'react-hot-toast';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookRow from '../../components/books/BookRow';
-import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { BookDetailsSkeleton } from '../../components/common/Skeleton';
 import { getAuthorPath } from '../../utils/authorSlug';
 import {
   getBookCategories,
@@ -163,11 +163,7 @@ function BookDetails() {
   const book = apiState.loadedSlug === slug ? apiState.book : null;
 
   if (isLoading) {
-    return (
-      <main className="flex min-h-[65vh] items-center justify-center bg-cream px-5 py-20">
-        <LoadingSpinner label="বইয়ের তথ্য লোড হচ্ছে..." />
-      </main>
-    );
+    return <BookDetailsSkeleton />;
   }
 
   if (!book) {

@@ -4,6 +4,7 @@ import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 function NewArrivalsSection() {
   const [apiBooks, setApiBooks] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -14,7 +15,10 @@ function NewArrivalsSection() {
         const rows = Array.isArray(res?.data) ? res.data : [];
         setApiBooks(rows);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -25,6 +29,7 @@ function NewArrivalsSection() {
       title="নতুন বইয়ের সম্ভার"
       to="/books?sort=new"
       items={apiBooks}
+      loading={isLoading}
     />
   );
 }

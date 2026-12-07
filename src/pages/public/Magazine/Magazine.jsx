@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiFileText, FiSearch } from 'react-icons/fi'
 import { useSearchParams } from 'react-router-dom'
-import LoadingSpinner from '../../../components/common/LoadingSpinner'
 import MagazineCard from '../../../components/common/MagazineCard'
+import { MagazineCardSkeleton } from '../../../components/common/Skeleton'
 import SearchBar from '../../../components/common/SearchBar'
 import { storefrontApi } from '../../../features/storefront/storefrontApi'
 import useSearch from '../../../hooks/useSearch'
@@ -105,8 +105,10 @@ function Magazine() {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center py-16">
-            <LoadingSpinner label="Magazine লোড হচ্ছে..." />
+          <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, index) => (
+              <MagazineCardSkeleton key={index} />
+            ))}
           </div>
         ) : visiblePosts.length > 0 ? (
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">

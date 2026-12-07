@@ -18,7 +18,7 @@ import StatusBadge from '../../../components/dashboard/StatusBadge';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import ReviewModal from '../../../components/dashboard/ReviewModal';
 import Pagination from '../../../components/common/Pagination';
-import LoadingSpinner from '../../../components/common/LoadingSpinner';
+import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import {
   booksApi,
   flattenCategories,
@@ -1231,8 +1231,12 @@ function CategoriesPanel({ categories, loading, onAdd, onEdit, onDelete }) {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <LoadingSpinner label="Loading categories..." />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <tbody>
+              <TableSkeletonRows rows={5} columns={6} />
+            </tbody>
+          </table>
         </div>
       ) : categories.length === 0 ? (
         <div className="px-5 py-12 text-center">
@@ -1368,8 +1372,12 @@ function EditHistoryTable({
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-14">
-          <LoadingSpinner label="Loading edit history..." />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <tbody>
+              <TableSkeletonRows rows={5} columns={5} />
+            </tbody>
+          </table>
         </div>
       ) : history.length === 0 ? (
         <div className="px-5 py-14 text-center">

@@ -18,6 +18,7 @@ import {
 } from 'react-icons/fi';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Pagination from '../../../components/common/Pagination';
+import Skeleton from '../../../components/common/Skeleton';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
@@ -1246,6 +1247,27 @@ export default function AuthorManagement() {
   // DEDICATED PAGE VIEW: /dashboard/authors/:id
   // =========================================================
   if (routeAuthorId) {
+    if (!currentAuthor && authorsStatus === 'loading') {
+      return (
+        <div aria-hidden="true" className="space-y-6">
+          <Skeleton className="h-9 w-44 rounded-xl bg-slate-200/80" />
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-16 w-16 rounded-full bg-slate-200/80" />
+              <div className="space-y-2.5">
+                <Skeleton className="h-6 w-48 bg-slate-200/80" />
+                <Skeleton className="h-4 w-72 bg-slate-200/80" />
+              </div>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {Array.from({ length: 3 }, (_, idx) => (
+              <Skeleton key={idx} className="h-24 w-full rounded-xl bg-slate-200/80" />
+            ))}
+          </div>
+        </div>
+      );
+    }
     if (!currentAuthor) {
       return (
         <div className="space-y-6">
@@ -1969,6 +1991,7 @@ export default function AuthorManagement() {
             title="Verified Authors Directory"
             subtitle="Catalog of active and approved publishing authors with royalty balances"
             data={authorsWithStats}
+            loading={authorsStatus === 'loading'}
             searchKeys={['name', 'bio']}
             searchPlaceholder="Search author name or bio..."
             onRowClick={author => navigate(getAuthorUrl(author.id))}
@@ -2070,6 +2093,7 @@ export default function AuthorManagement() {
             title="Author Applications Queue"
             subtitle="লেখক হওয়ার জন্য পাঠকদের জমাকৃত আবেদনসমূহ পর্যালোচনা ও সিদ্ধান্ত গ্রহণ"
             data={normalizedApplications}
+            loading={applicationsStatus === 'loading'}
             pagination={false}
             searchKeys={['displayName', 'displayEmail', 'displayIdentity', 'displaySample', 'phone', 'primaryGenre']}
             searchPlaceholder="Search applicant, email or sample..."

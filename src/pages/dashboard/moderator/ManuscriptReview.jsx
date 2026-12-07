@@ -18,6 +18,7 @@ import {
   LuX as XIcon,
 } from 'react-icons/lu';
 import Pagination from '../../../components/common/Pagination';
+import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
@@ -781,7 +782,10 @@ function ManuscriptReview() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map(m => {
+              {loading && rows.length === 0 ? (
+                <TableSkeletonRows rows={5} columns={7} />
+              ) : (
+                rows.map(m => {
                 const isFile = m.submitMode === 'file';
                 return (
                   <tr
@@ -885,7 +889,8 @@ function ManuscriptReview() {
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>
@@ -931,8 +936,17 @@ function ManuscriptReview() {
         </div>
 
         {loading && rows.length === 0 && (
-          <div className="py-14 text-center text-xs text-slate-500">
-            Loading manuscripts...
+          <div aria-hidden="true" className="divide-y divide-slate-100 md:hidden">
+            {Array.from({ length: 4 }, (_, idx) => (
+              <div key={idx} className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-5 w-44 bg-slate-200/80" />
+                  <Skeleton className="h-5 w-16 rounded-full bg-slate-200/80" />
+                </div>
+                <Skeleton className="h-3.5 w-32 bg-slate-200/80" />
+                <Skeleton className="h-3.5 w-full bg-slate-200/80" />
+              </div>
+            ))}
           </div>
         )}
 
