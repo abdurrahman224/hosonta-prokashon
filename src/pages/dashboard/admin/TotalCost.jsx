@@ -26,7 +26,9 @@ import {
   createSalaryCost,
   deleteCost,
   getAllCosts,
+  getBookProductionCosts,
   getCostBooks,
+  getCostEmployees,
   getCostsSummary,
   updateCost,
 } from '../../../features/dashboard/admin/costsApi';
@@ -189,7 +191,7 @@ function exportCostReportCsv(month, summary, costs) {
 }
 
 export default function TotalCost() {
-  const { currentUser, users } = useAuth();
+  const { currentUser } = useAuth();
 
   // Current month default in YYYY-MM
   const [currentMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -209,6 +211,8 @@ export default function TotalCost() {
   const [apiData, setApiData] = useState({
     books: [],
     costs: [],
+    bookProductionCosts: [],
+    employees: [],
     summary: null,
   });
   const [isLoading, setIsLoading] = useState(true);
@@ -229,18 +233,22 @@ export default function TotalCost() {
       })),
     [apiData.books],
   );
-  const allEmployees = useMemo(
-    () =>
-      (users || []).filter(u => u.role === 'employee' || u.role === 'admin'),
-    [users],
-  );
+  const allEmployees = apiData.employees;
 
   useEffect(() => {
     let active = true;
 
-    Promise.all([getCostBooks(), getAllCosts(), getCostsSummary()])
-      .then(([books, costs, summary]) => {
-        if (active) setApiData({ books, costs, summary });
+    Promise.all([
+      getCostBooks(),
+      getAllCosts(),
+      getBookProductionCosts(),
+      getCostEmployees(),
+      getCostsSummary(),
+    ])
+      .then(([books, costs, bookProductionCosts, employees, summary]) => {
+        if (active) {
+          setApiData({ books, costs, bookProductionCosts, employees, summary });
+        }
       })
       .catch(error => {
         if (!active) return;
@@ -258,11 +266,20 @@ export default function TotalCost() {
   }, [refreshKey]);
 
   const normalizedCosts = useMemo(
-    () =>
-      apiData.costs
+    () => {
+      const costs = apiData.costs
         .map(record => normalizeCostRecord(record, allBooks, allEmployees))
-        .filter(Boolean),
-    [apiData.costs, allBooks, allEmployees],
+        .filter(Boolean);
+      const bookProductionCosts = apiData.bookProductionCosts
+        .map(record => normalizeCostRecord(record, allBooks, allEmployees))
+        .filter(Boolean);
+
+      return [
+        ...costs.filter(item => item.recordType !== 'book'),
+        ...bookProductionCosts,
+      ];
+    },
+    [apiData.bookProductionCosts, apiData.costs, allBooks, allEmployees],
   );
   const bookCosts = useMemo(
     () =>
@@ -1125,6 +1142,7 @@ function CostFormModal({
     e.preventDefault();
     if (isSaving) return;
 
+    const selectedEmployeeId = employeeId || String(employees[0]?.id || '');
     const numAmount = Number(amount);
     if (!amount || isNaN(numAmount) || numAmount <= 0) {
       toast.error('Enter a valid amount greater than 0.');
@@ -1139,7 +1157,7 @@ function CostFormModal({
       toast.error('Select a book.');
       return;
     }
-    if (type === 'employee' && !employeeId) {
+    if (type === 'employee' && !selectedEmployeeId) {
       toast.error('Select an employee.');
       return;
     }
@@ -1172,9 +1190,14 @@ function CostFormModal({
         };
       } else if (type === 'employee') {
         const selectedEmployee = employees.find(
-          employee => String(employee.id) === String(employeeId),
+          employee => String(employee.id) === selectedEmployeeId,
         );
-        const payload = { employeeId, amount: numAmount, date, note };
+        const payload = {
+          employeeId: selectedEmployeeId,
+          amount: numAmount,
+          date,
+          note,
+        };
         saved = isEditing
           ? await updateCost(initialItem.id, payload)
           : await createSalaryCost(payload);
@@ -1316,7 +1339,7 @@ function CostFormModal({
                   Employee *
                 </label>
                 <select
-                  value={employeeId}
+                  value={employeeId || String(employees[0]?.id || '')}
                   onChange={e => setEmployeeId(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
                   required

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Children, useMemo, useState } from 'react'
 import {
   FiSearch,
   FiX,
@@ -381,7 +381,7 @@ function DataTable({
                           }`}
                         >
                           {column.render
-                            ? column.render(row, index)
+                            ? Children.toArray(column.render(row, index))
                             : row[column.key]}
                         </td>
                       );

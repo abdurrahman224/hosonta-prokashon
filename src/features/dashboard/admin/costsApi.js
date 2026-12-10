@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../services/apiClient'
+import { adminApi } from './adminApi'
 import { booksApi } from '../books/booksApi'
 
 function getArrayData(payload, endpoint) {
@@ -48,6 +49,60 @@ export async function getAllCosts() {
   }
 
   return costs
+}
+
+export async function getCostEmployees() {
+  const limit = 100
+  const firstPage = await adminApi.getUsers({ page: 1, limit })
+  const users = getArrayData(firstPage, '/users')
+  const totalPages = Math.max(1, Number(firstPage.meta?.totalPages) || 1)
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const payload = await adminApi.getUsers({ page, limit })
+    users.push(...getArrayData(payload, '/users'))
+  }
+
+  return users
+    .map(user => {
+      const rawRole = String(user.role || '').toUpperCase()
+      return {
+        ...user,
+        id: user.id ?? user._id,
+        role:
+          rawRole === 'WORKER'
+            ? 'employee'
+            : rawRole === 'SUPER_ADMIN'
+              ? 'admin'
+              : rawRole.toLowerCase(),
+      }
+    })
+    .filter(user => user.id && ['employee', 'admin'].includes(user.role))
+}
+
+export async function getBookProductionCosts() {
+  const payload = await apiRequest('/costs/books', { method: 'GET' })
+  const groups = getArrayData(payload, '/costs/books')
+
+  return groups.flatMap(group => {
+    const book = group?.book
+    const entries = group?.entries
+    const bookId = book?.id ?? book?._id
+    if (!bookId || !Array.isArray(entries)) {
+      throw new Error('Invalid response from /costs/books.')
+    }
+
+    return entries.map(entry => {
+      if (!entry || typeof entry !== 'object') {
+        throw new Error('Invalid response from /costs/books.')
+      }
+      return {
+        ...entry,
+        book,
+        bookId,
+        bookName: book.title || book.name || '',
+      }
+    })
+  })
 }
 
 export async function getCostsSummary() {
