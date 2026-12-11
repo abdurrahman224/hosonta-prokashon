@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiClock,
@@ -16,24 +16,9 @@ import {
 } from 'recharts';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import DataTable from '../../../components/dashboard/DataTable';
-import { useAuth } from '../../../features/auth/useAuth';
 import PaymentRequestModal from '../../../components/dashboard/PaymentRequestModal';
-import { getStoredBooks } from '../../../utils/authorStorage';
-import {
-  MIN_WITHDRAWAL,
-  cancelPaymentRequest,
-  getCommittedAmount,
-  getPaymentRequests,
-} from '../../../utils/paymentStorage';
-
-const monthlySales = [
-  { month: 'Jan', sales: 120 },
-  { month: 'Feb', sales: 180 },
-  { month: 'Mar', sales: 145 },
-  { month: 'Apr', sales: 230 },
-  { month: 'May', sales: 210 },
-  { month: 'Jun', sales: 285 },
-];
+import { authorApi } from '../../../features/dashboard/author/authorApi';
+import { getCommittedAmount, MIN_WITHDRAWAL } from '../../../utils/paymentStorage';
 
 const STATUS_STYLES = {
   Pending: 'bg-amber-50 text-amber-700',
@@ -69,57 +54,141 @@ const formatTime = iso =>
     minute: '2-digit',
   });
 
+function getRows(response, keys = []) {
+  const data = response?.data ?? response;
+  if (Array.isArray(data)) return data;
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+  return [];
+}
+
+function normalizePayoutRequest(raw) {
+  const upperStatus = String(raw.status || 'PENDING').toUpperCase();
+  const status =
+    upperStatus === 'CANCELLED'
+      ? 'Cancelled'
+      : upperStatus.charAt(0) + upperStatus.slice(1).toLowerCase();
+  return {
+    ...raw,
+    id: raw.id,
+    amount: Number(raw.amount || 0),
+    method: String(raw.method || '').toUpperCase(),
+    account: raw.accountNo || raw.account || '',
+    requestedAt: raw.createdAt || raw.requestedAt || '',
+    status,
+  };
+}
+
 export default function MySales() {
-  const { currentUser } = useAuth();
-
-  // Author books
-  const allStoredBooks = getStoredBooks();
-  const authorOwnedBooks = allStoredBooks.filter(
-    book => String(book.authorId) === String(currentUser.id) && (book.status === 'published' || !book.status),
-  );
-  const myBooks = authorOwnedBooks.length > 0 ? authorOwnedBooks : allStoredBooks.slice(0, 6);
-
-  // Author Commission calculated per book
+  const [bookAnalytics, setBookAnalytics] = useState([]);
+  const [analytics, setAnalytics] = useState({});
+  const [monthlySales, setMonthlySales] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const salesRows = useMemo(
-    () =>
-      myBooks.map((book, index) => {
-        const units = Number(book.soldCopies) || Math.max(220 - index * 35, 30);
-        const price = toNumber(book.price || 250);
-        const commissionPercent = Number(book.royaltyPercent) || (15 + (index % 3) * 5); // 15%, 20%, 25%
-        const commissionPerCopy =
-          Number(book.royaltyPerCopy) || Math.round(price * (commissionPercent / 100));
-        const authorCommission = units * commissionPerCopy;
-        const totalSales = units * price;
+    () => bookAnalytics.map(entry => {
+        const book = entry.book && typeof entry.book === 'object' ? entry.book : entry;
+        const units = Number(entry.soldCopies ?? entry.copiesSold ?? entry.unitsSold ?? 0);
+        const price = toNumber(entry.price ?? book.price ?? 0);
+        const commissionPercent = Number(
+          entry.royaltyRate ?? entry.commissionRate ?? book.royaltyRate ?? 0,
+        );
+        const commissionPerCopy = Number(
+          entry.royaltyPerCopy ??
+            entry.commissionPerCopy ??
+            (price && commissionPercent ? Math.round(price * commissionPercent / 100) : 0),
+        );
+        const authorCommission = Number(
+          entry.royaltyAmount ??
+            entry.totalRoyalty ??
+            entry.commission ??
+            units * commissionPerCopy,
+        );
         return {
           ...book,
+          id: book.id || entry.bookId || entry.id,
           units,
           price,
           commissionPercent,
           commissionPerCopy,
           authorCommission,
-          revenue: totalSales,
+          revenue: Number(entry.salesAmount ?? entry.revenue ?? units * price),
         };
       }),
-    [myBooks],
+    [bookAnalytics],
   );
 
-  const totalAuthorCommission = useMemo(
-    () => salesRows.reduce((sum, row) => sum + row.authorCommission, 0),
-    [salesRows],
+  const totalAuthorCommission = Number(
+    analytics.totalRoyalty ??
+      analytics.totalCommission ??
+      salesRows.reduce((sum, row) => sum + row.authorCommission, 0),
   );
-  const totalCopiesSold = useMemo(
-    () => salesRows.reduce((sum, row) => sum + row.units, 0),
-    [salesRows],
+  const totalCopiesSold = Number(
+    analytics.totalCopiesSold ??
+      salesRows.reduce((sum, row) => sum + row.units, 0),
   );
 
-  // Payment requests state
-  const [requests, setRequests] = useState(() =>
-    getPaymentRequests(currentUser.id),
-  );
   const [filter, setFilter] = useState('All');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const reloadRequests = () => setRequests(getPaymentRequests(currentUser.id));
+  const reloadRequests = async () => {
+    const response = await authorApi.getMyPayouts({ page: 1, limit: 100 })
+    setRequests(getRows(response, ['items', 'payouts']).map(normalizePayoutRequest))
+  }
+
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([
+      authorApi.getAnalytics(),
+      authorApi.getMonthlyAnalytics(),
+      authorApi.getBookAnalytics(),
+      authorApi.getMyPayouts({ page: 1, limit: 100 }),
+    ]).then(results => {
+      if (!active) return
+      const [analyticsResult, monthlyResult, booksResult, payoutsResult] = results
+      if (analyticsResult.status === 'fulfilled') {
+        const data = analyticsResult.value?.data ?? analyticsResult.value
+        if (data && typeof data === 'object') setAnalytics(data)
+      } else {
+        toast.error(analyticsResult.reason?.message || 'Failed to load sales analytics.')
+      }
+      if (monthlyResult.status === 'fulfilled') {
+        setMonthlySales(
+          getRows(monthlyResult.value, ['months', 'monthly', 'items']).map(item => ({
+            ...item,
+            month: item.month || item.label || item.period || '',
+            sales: Number(
+              item.sales ??
+                item.copiesSold ??
+                item.unitsSold ??
+                item.totalCopiesSold ??
+                0,
+            ),
+          })),
+        )
+      } else {
+        toast.error(monthlyResult.reason?.message || 'Failed to load monthly sales.')
+      }
+      if (booksResult.status === 'fulfilled') {
+        setBookAnalytics(getRows(booksResult.value, ['books', 'items']))
+      } else {
+        toast.error(booksResult.reason?.message || 'Failed to load book sales.')
+      }
+      if (payoutsResult.status === 'fulfilled') {
+        setRequests(
+          getRows(payoutsResult.value, ['items', 'payouts']).map(normalizePayoutRequest),
+        )
+      } else {
+        toast.error(payoutsResult.reason?.message || 'Failed to load payout requests.')
+      }
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const committed = getCommittedAmount(requests);
   const pendingTotal = requests
@@ -128,7 +197,14 @@ export default function MySales() {
   const paidTotal = requests
     .filter(request => request.status === 'Paid')
     .reduce((sum, request) => sum + request.amount, 0);
-  const availableBalance = Math.max(totalAuthorCommission - committed, 0);
+  const availableBalance = Number(
+    analytics.availableBalance ?? Math.max(totalAuthorCommission - committed, 0),
+  );
+  const peakMonth = monthlySales.reduce(
+    (peak, month) => (month.sales > (peak?.sales ?? -1) ? month : peak),
+    null,
+  );
+  const growth = analytics.growthThisMonth ?? analytics.monthlyGrowth ?? null;
 
   const visibleRequests =
     filter === 'All'
@@ -140,10 +216,14 @@ export default function MySales() {
       ? requests.length
       : requests.filter(request => request.status === status).length;
 
-  const cancelRequest = id => {
-    cancelPaymentRequest(id);
-    reloadRequests();
-    toast.success('Payment request cancelled.');
+  const cancelRequest = async id => {
+    try {
+      await authorApi.cancelPayoutRequest(id)
+      await reloadRequests()
+      toast.success('Payment request cancelled.')
+    } catch (error) {
+      toast.error(error.message || 'Failed to cancel payout request.')
+    }
   };
 
   return (
@@ -167,7 +247,7 @@ export default function MySales() {
         />
         <SummaryCard
           label="Growth This Month"
-          value="+18%"
+          value={growth === null ? '—' : `${growth}${typeof growth === 'number' ? '%' : ''}`}
           color="bg-indigo-700"
         />
         <SummaryCard
@@ -186,18 +266,22 @@ export default function MySales() {
               Monthly Sales Performance
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Copies sold per month, January to June
+              Copies sold by month
             </p>
           </div>
           <div className="text-right">
             <p className="text-xs text-slate-400">Peak Month</p>
             <p className="font-heading text-base font-bold text-slate-800">
-              Jun · 285 copies
+              {peakMonth ? `${peakMonth.month} · ${peakMonth.sales} copies` : '—'}
             </p>
           </div>
         </div>
         <div className="mt-6 h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          {loading && monthlySales.length === 0 ? (
+            <p className="flex h-full items-center justify-center text-sm text-slate-500">
+              Loading analytics...
+            </p>
+          ) : <ResponsiveContainer width="100%" height="100%">
             <AreaChart
               data={monthlySales}
               margin={{ top: 10, right: 8, left: -12, bottom: 0 }}
@@ -241,7 +325,7 @@ export default function MySales() {
                 activeDot={{ r: 6, fill: '#E59E0B', stroke: '#fff' }}
               />
             </AreaChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
       </section>
 
@@ -483,8 +567,9 @@ export default function MySales() {
         onClose={() => setModalOpen(false)}
         availableBalance={availableBalance}
         onSubmitted={() => {
-          reloadRequests();
-          toast.success('Payment request submitted.');
+          reloadRequests().catch(error =>
+            toast.error(error.message || 'Failed to refresh payout requests.'),
+          );
         }}
       />
     </div>

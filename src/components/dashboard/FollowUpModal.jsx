@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { FiPhoneCall, FiX } from 'react-icons/fi';
+import toast from 'react-hot-toast';
 import {
   FOLLOWUP_CHANNELS,
   FOLLOWUP_OUTCOMES,
-  addFollowUpLog,
 } from '../../utils/followUpStorage';
+import { moderatorApi } from '../../features/dashboard/moderator/moderatorApi';
 
 export default function FollowUpModal({
   isOpen,
@@ -19,33 +20,51 @@ export default function FollowUpModal({
   const [retargetBooks, setRetargetBooks] = useState(retargetBooksHint);
   const [note, setNote] = useState('');
   const [nextFollowUpDate, setNextFollowUpDate] = useState('');
+  const [saving, setSaving] = useState(false);
 
   if (!isOpen || !user) return null;
 
   const inputCls =
     'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-primary';
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!note.trim()) return;
 
-    const saved = addFollowUpLog({
-      userId: user.id,
-      userName: user.name,
-      userPhone: user.phone || '',
-      followedById: currentUser?.id || 'staff',
-      followedByName: currentUser?.name || 'Moderator',
-      followedByRole: currentUser?.role || 'moderator',
-      channel,
-      outcome,
-      retargetBooks,
-      note,
-      nextFollowUpDate,
-    });
+    const statusByOutcome = {
+      'Interested - Hot Lead': 'INTERESTED',
+      'Will Order Soon': 'INTERESTED',
+      'Callback Requested': 'CALLBACK_REQUESTED',
+      'Placed Order': 'ORDERED',
+      'Not Reachable': 'NOT_REACHABLE',
+      'Not Interested': 'NOT_INTERESTED',
+    };
+    const context = [
+      `Channel: ${channel}`,
+      retargetBooks.trim() ? `Retargeted books: ${retargetBooks.trim()}` : '',
+      `Update: ${note.trim()}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const nextFollowUpAt = nextFollowUpDate
+      ? new Date(`${nextFollowUpDate}T00:00:00`).toISOString()
+      : undefined;
 
-    setNote('');
-    if (onSaved) onSaved(saved);
-    onClose();
+    setSaving(true);
+    try {
+      const response = await moderatorApi.createFollowUpLog(user.id, {
+        note: context,
+        status: statusByOutcome[outcome] || 'CALLBACK_REQUESTED',
+        nextFollowUpAt,
+      });
+      setNote('');
+      if (onSaved) onSaved(response?.data || response);
+      onClose();
+    } catch (error) {
+      toast.error(error.message || 'Failed to save follow-up.')
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -171,9 +190,10 @@ export default function FollowUpModal({
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
+                disabled={saving}
+                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
               >
-                Save Update
+                {saving ? 'Saving...' : 'Save Update'}
               </button>
             </div>
           </div>

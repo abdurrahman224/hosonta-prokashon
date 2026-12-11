@@ -3,6 +3,7 @@ import {
   FiArrowLeft,
   FiUsers,
 } from 'react-icons/fi';
+import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 import { AuthorProfileSkeleton } from '../../components/common/Skeleton';
 import { extractAuthorsFromBooks, storefrontApi } from '../../features/storefront/storefrontApi';
@@ -14,6 +15,7 @@ function AuthorProfile() {
   const decodedSlug = decodeURIComponent(slug ?? '').trim().toLowerCase();
   const [isLoading, setIsLoading] = useState(true);
   const [storeBooks, setStoreBooks] = useState([]);
+  const [authorDetails, setAuthorDetails] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -23,7 +25,9 @@ function AuthorProfile() {
         if (!active) return;
         setStoreBooks(Array.isArray(res?.data) ? res.data : []);
       })
-      .catch(() => {})
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load author books.');
+      })
       .finally(() => {
         if (active) setIsLoading(false);
       });
@@ -49,6 +53,22 @@ function AuthorProfile() {
     [decodedSlug, liveAuthors],
   );
 
+  useEffect(() => {
+    if (!author?.id) return undefined;
+    let active = true;
+    storefrontApi
+      .getPublicAuthorById(author.id)
+      .then(response => {
+        if (active) setAuthorDetails(response?.data || null);
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load author profile.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [author?.id]);
+
   if (isLoading) {
     return <AuthorProfileSkeleton />;
   }
@@ -60,7 +80,12 @@ function AuthorProfile() {
     return key === String(author.id) || String(book.authorName || book.author) === String(author.name);
   });
 
-  return <AuthorProfileContent author={author} books={authorBooks} />;
+  return (
+    <AuthorProfileContent
+      author={{ ...author, ...(authorDetails || {}) }}
+      books={authorBooks}
+    />
+  );
 }
 
 function AuthorNotFound() {

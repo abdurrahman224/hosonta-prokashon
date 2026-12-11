@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiCheckCircle,
@@ -12,12 +12,9 @@ import {
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { getStoredBooks } from '../../../utils/authorStorage';
 import { formatCurrency } from '../../../utils/format';
-import {
-  getAllPaymentRequests,
-  updatePaymentRequestStatus,
-} from '../../../utils/paymentStorage';
 
 function toNumber(value) {
   const bengaliDigits = '০১২৩৪৫৬৭৮৯';
@@ -44,7 +41,8 @@ const formatTime = iso =>
   });
 
 export default function AuthorPayouts() {
-  const [requests, setRequests] = useState(getAllPaymentRequests);
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [requestTab, setRequestTab] = useState('all');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [actionModal, setActionModal] = useState(null); // { type: 'approve' | 'reject' | 'pay', request }
@@ -52,8 +50,20 @@ export default function AuthorPayouts() {
 
   const books = getStoredBooks();
 
-  // Reload payment requests
-  const reload = () => setRequests(getAllPaymentRequests());
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      setRequests(await adminApi.getPayouts());
+    } catch (error) {
+      toast.error(error.message || 'Failed to load payout requests.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   // 1. Author Book Commissions Calculation (কোন বইয়ে Author কতো টাকা কমিশন পাবে)
   const authorCommissions = useMemo(() => {
@@ -145,12 +155,16 @@ export default function AuthorPayouts() {
   );
 
   // Status update handler
-  const handleUpdateStatus = (id, newStatus, note = '') => {
-    updatePaymentRequestStatus(id, newStatus, note);
-    reload();
-    setActionModal(null);
-    setAdminNote('');
-    toast.success(`Payment request marked as ${newStatus}.`);
+  const handleUpdateStatus = async (id, newStatus, note = '') => {
+    try {
+      await adminApi.updatePayout({ id, status: newStatus, adminNote: note });
+      await reload();
+      setActionModal(null);
+      setAdminNote('');
+      toast.success(`Payment request marked as ${newStatus}.`);
+    } catch (error) {
+      toast.error(error.message || 'Failed to update payout request.');
+    }
   };
 
   // Author categories for filter
@@ -225,6 +239,7 @@ export default function AuthorPayouts() {
           activeTab={requestTab}
           onTabChange={setRequestTab}
           data={filteredRequests}
+          loading={loading}
           searchKeys={['id', 'authorName', 'authorEmail', 'method', 'account']}
           searchPlaceholder="Search author, request ID or account..."
           columns={[

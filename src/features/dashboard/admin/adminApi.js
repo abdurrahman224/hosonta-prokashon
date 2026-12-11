@@ -22,6 +22,36 @@ import {
 
 const DUE_PAYMENTS_KEY = 'hosonta_wholesale_due_payments_v1'
 
+function getPayoutRows(response) {
+  const data = response?.data
+  const rows = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data?.payouts)
+        ? data.payouts
+        : []
+
+  return rows.map((payout) => {
+    const author = payout.author || payout.user || {}
+    const rawStatus = String(payout.status || 'PENDING').toLowerCase()
+    const status = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)
+
+    return {
+      ...payout,
+      id: String(payout.id),
+      userId: String(payout.userId || author.id || ''),
+      authorName: payout.authorName || author.name || 'Author',
+      authorEmail: payout.authorEmail || author.email || '',
+      method: payout.method || payout.paymentMethod || '',
+      account: payout.account || payout.accountNo || payout.accountNumber || '',
+      requestedAt: payout.requestedAt || payout.createdAt || '',
+      amount: Number(payout.amount || 0),
+      status,
+    }
+  })
+}
+
 function readDuePayments() {
   try {
     const raw = localStorage.getItem(DUE_PAYMENTS_KEY)
@@ -105,6 +135,30 @@ export const adminApi = {
   deleteMarketingCost: (id) => deleteMarketingCost(id),
 
   // Author Payouts
+  getPayouts: async ({ page = 1, limit = 100 } = {}) =>
+    getPayoutRows(
+      await apiRequest(`/payouts?page=${page}&limit=${limit}`, { method: 'GET' }),
+    ),
+  updatePayout: ({ id, status, adminNote = '' }) =>
+    apiRequest(`/payouts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: {
+        status: String(status || '').toUpperCase(),
+        ...(String(adminNote || '').trim()
+          ? { adminNote: String(adminNote).trim() }
+          : {}),
+      },
+    }),
+
+  // Settings
+  getSetting: (key) =>
+    apiRequest(`/settings/${encodeURIComponent(key)}`, { method: 'GET' }),
+  updateSetting: (key, value) =>
+    apiRequest(`/settings/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: { value },
+    }),
+
   getPaymentRequests: () => getAllPaymentRequests(),
   updatePayoutStatus: ({ id, status, adminNote = '' }) =>
     updatePaymentRequestStatus(id, status, adminNote),

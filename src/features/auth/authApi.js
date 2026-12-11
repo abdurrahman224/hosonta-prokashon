@@ -15,6 +15,13 @@ export const authApi = {
       body: { identifier, password },
     }),
 
+  refresh: ({ refreshToken }) =>
+    apiRequest('/auth/refresh', {
+      method: 'POST',
+      auth: false,
+      body: { refreshToken },
+    }),
+
   forgotPassword: ({ email }) =>
     apiRequest('/auth/forgot-password', {
       method: 'POST',

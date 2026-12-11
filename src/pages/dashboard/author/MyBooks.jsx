@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiPlus,
   FiBook,
@@ -18,6 +18,7 @@ import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
 import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
 
 const LOW_STOCK = 10;
@@ -62,6 +63,7 @@ function MyBooks() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [books, setBooks] = useState(getStoredBooks);
+  const [isLoading, setIsLoading] = useState(true);
   const [bookToDelete, setBookToDelete] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -69,6 +71,47 @@ function MyBooks() {
   const [sortBy, setSortBy] = useState('newest');
 
   const isPending = currentUser.status === 'pending';
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      authorApi.getMyBooks(),
+      authorApi.getMyBookSubmissions(),
+    ])
+      .then(([booksResponse, submissionsResponse]) => {
+        if (!active) return;
+        const booksById = new Map(
+          booksResponse.data.map(book => [String(book.id), book]),
+        );
+        submissionsResponse.data.forEach(submission => {
+          const id = submission.bookId || submission.id;
+          if (!id || booksById.has(String(id))) return;
+          booksById.set(String(id), {
+            ...submission,
+            id,
+            submissionId: submission.id,
+            authorId: currentUser.id,
+            author: submission.authorName,
+            coverImage: submission.cover,
+            pages: Number(submission.totalPages || 0),
+            discountPrice: Number(submission.salePrice ?? submission.price ?? 0),
+            soldCopies: Number(submission.soldCopies || 0),
+            royaltyPerCopy: Number(submission.royaltyPerCopy || 0),
+            status: String(submission.status || 'PENDING').toLowerCase(),
+          });
+        });
+        setBooks(Array.from(booksById.values()));
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load your books.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.id]);
 
   const myBooks = useMemo(
     () => books.filter(b => b.authorId === currentUser.id),
@@ -343,7 +386,11 @@ function MyBooks() {
           </div>
         </div>
 
-        {visibleBooks.length === 0 ? (
+        {isLoading ? (
+          <div className="px-4 py-16 text-center text-sm text-slate-500">
+            Loading your books...
+          </div>
+        ) : visibleBooks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2.5 px-4 py-16 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xl text-slate-400">
               <FiLayers />

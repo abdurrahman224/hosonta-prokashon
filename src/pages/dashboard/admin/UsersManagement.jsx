@@ -801,6 +801,7 @@ export function UserDetailsView({
   staffUsers = [],
   currentUser,
   onRefresh,
+  onAssignFollowUp,
   onStatusChange,
   onRoleChange,
 }) {
@@ -1327,20 +1328,29 @@ export function UserDetailsView({
                     Status: {assignment.status}
                   </span>
                 )}
-                {staffUsers.length > 0 && currentUser?.role === 'admin' && (
+                {staffUsers.length > 0 &&
+                  (currentUser?.role === 'admin' || onAssignFollowUp) && (
                   <select
                     value={assignment?.assignedToId || ''}
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const targetStaff = staffUsers.find((s) => s.id === e.target.value);
                       if (!targetStaff) return;
-                      assignUserFollowUp({
-                        userId: user.id,
-                        assignedToId: targetStaff.id,
-                        assignedToName: targetStaff.name,
-                        assignedToRole: targetStaff.role,
-                      });
-                      toast.success(`Assigned ${user.name} to ${targetStaff.name}.`);
-                      onRefresh?.();
+                      try {
+                        if (onAssignFollowUp) {
+                          await onAssignFollowUp(user.id, targetStaff.id);
+                        } else {
+                          assignUserFollowUp({
+                            userId: user.id,
+                            assignedToId: targetStaff.id,
+                            assignedToName: targetStaff.name,
+                            assignedToRole: targetStaff.role,
+                          });
+                          onRefresh?.();
+                        }
+                        toast.success(`Assigned ${user.name} to ${targetStaff.name}.`);
+                      } catch (error) {
+                        toast.error(error.message || 'Failed to assign follow-up.');
+                      }
                     }}
                     className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
                   >

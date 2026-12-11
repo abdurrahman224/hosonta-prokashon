@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiEye,
@@ -13,9 +13,8 @@ import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { useData } from '../../../features/data/useData';
+import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 import {
-  getFollowUpAssignments,
-  getFollowUpLogs,
   getFollowUpSettings,
   getTodayFollowUpStats,
   getUserCartItems,
@@ -44,6 +43,18 @@ const toEnDigits = (value) => {
   );
 };
 
+function formatFollowUpStatus(status) {
+  const upper = String(status || '').toUpperCase();
+  const labels = {
+    PENDING: 'Pending',
+    INTERESTED: 'Interested - Hot Lead',
+    CALLBACK_REQUESTED: 'Callback Requested',
+    ORDERED: 'Placed Order',
+    PLACED_ORDER: 'Placed Order',
+  };
+  return labels[upper] || status || 'Pending';
+}
+
 export default function UserFollowUps() {
   const { currentUser, users: authUsers = [] } = useAuth();
   const { orders = [], books = [] } = useData();
@@ -58,6 +69,46 @@ export default function UserFollowUps() {
   const [scopeFilter, setScopeFilter] = useState(isModerator ? 'mine' : 'all');
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [quickFollowUpUser, setQuickFollowUpUser] = useState(null);
+  const [apiCustomers, setApiCustomers] = useState([]);
+  const [apiFollowUps, setApiFollowUps] = useState([]);
+  const [apiLoaded, setApiLoaded] = useState(false);
+  const [apiLoading, setApiLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setApiLoading(true);
+    Promise.all([
+      moderatorApi.getFollowUps({ page: 1, limit: 100 }),
+      moderatorApi.getFollowUpCustomers({ page: 1, limit: 100 }),
+    ])
+      .then(([followUpsResponse, customersResponse]) => {
+        if (!active) return;
+        const getRows = (response, keys) => {
+          if (Array.isArray(response?.data)) return response.data;
+          for (const key of keys) {
+            if (Array.isArray(response?.data?.[key])) return response.data[key];
+          }
+          return [];
+        };
+        setApiFollowUps(getRows(followUpsResponse, ['items', 'followUps', 'logs']));
+        setApiCustomers(getRows(customersResponse, ['items', 'customers']));
+        setApiLoaded(true);
+      })
+      .catch(error => {
+        if (active) {
+          setApiLoaded(true);
+          setApiCustomers([]);
+          setApiFollowUps([]);
+          toast.error(error.message || 'Failed to load follow-up data.');
+        }
+      })
+      .finally(() => {
+        if (active) setApiLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshTick]);
 
   const staffUsers = useMemo(
     () =>
@@ -68,17 +119,43 @@ export default function UserFollowUps() {
   );
 
   const { settings, logs, processedUsers, todayStats } = useMemo(() => {
-    void refreshTick;
     const cfg = getFollowUpSettings();
-    const assignments = getFollowUpAssignments();
-    const allLogs = getFollowUpLogs();
+    const mapLog = record => {
+      const customer = record.customer || record.user || {};
+      return {
+        ...record,
+        id: record.id,
+        userId: record.customerId || record.userId || customer.id || '',
+        userName: record.customerName || record.userName || customer.name || '',
+        userPhone: record.customerPhone || record.userPhone || customer.phone || '',
+        followedByName:
+          record.assignee?.name || record.followedBy?.name || record.followedByName || '',
+        followedByRole:
+          record.followedBy?.role || record.followedByRole || '',
+        outcome: record.status || record.outcome || '',
+        note: record.note || '',
+        createdAt: record.createdAt || record.at || null,
+        nextFollowUpDate: record.nextFollowUpAt || record.nextFollowUpDate || '',
+      };
+    };
+    const allLogs = apiLoaded
+      ? apiFollowUps.map(mapLog)
+      : [];
+    const assignments = new Map(
+      apiFollowUps.map(item => [
+        String(item.customerId || item.userId || item.customer?.id || item.user?.id || ''),
+        item.assignment || item.followUpAssignment || item,
+      ]),
+    );
 
-    const mapped = authUsers
-      .filter((u) => u.role === 'user' || u.role === 'author')
-      .map((user) => {
+    const mapped = (apiLoaded ? apiCustomers : [])
+      .map((record) => {
+        const user = record.customer || record.user || record;
+        const userId = user.id || record.customerId || record.userId;
+        if (!userId) return null;
         const userOrders = orders.filter(
           (o) =>
-            (o.userId && o.userId === user.id) ||
+            (o.userId && String(o.userId) === String(userId)) ||
             (o.phone && user.phone && o.phone === user.phone) ||
             (o.customerName && user.name && o.customerName === user.name)
         );
@@ -89,28 +166,54 @@ export default function UserFollowUps() {
           orderCount > 0
             ? Math.round((deliveredCount / orderCount) * 100)
             : user.deliveryRate ?? 100;
-        const wishlistIds = getUserWishlistIds(user);
-        const cartItems = getUserCartItems(user);
+        const wishlistIds = Array.isArray(record.wishlistIds)
+          ? record.wishlistIds
+          : getUserWishlistIds(user);
+        const cartItems = Array.isArray(record.cartItems)
+          ? record.cartItems
+          : getUserCartItems(user);
         const cartCount = cartItems.reduce((s, item) => s + Number(item.quantity || 1), 0);
-        const followUpAssignment = assignments[user.id] || null;
-        const followUpLogs = allLogs.filter((l) => String(l.userId) === String(user.id));
+        const followUpAssignment =
+          assignments.get(String(userId)) ||
+          record.followUpAssignment ||
+          record.assignment ||
+          null;
+        const normalizedAssignment = followUpAssignment
+          ? {
+              ...followUpAssignment,
+              assignedToId:
+                followUpAssignment.assignedToId ||
+                followUpAssignment.assignedTo?.id ||
+                '',
+              assignedToName:
+                followUpAssignment.assignedToName ||
+                followUpAssignment.assignedTo?.name ||
+                '',
+              status: formatFollowUpStatus(followUpAssignment.status),
+            }
+          : null;
+        const followUpLogs = allLogs.filter(
+          (l) => String(l.userId) === String(userId),
+        );
 
         return {
           ...user,
-          phone: toEnDigits(user.phone || '01712-345678'),
-          orderCount,
-          totalSpent,
+          id: userId,
+          phone: toEnDigits(user.phone || ''),
+          orderCount: Number(record.orderCount ?? orderCount),
+          totalSpent: Number(record.totalSpent ?? totalSpent),
           deliveredCount,
           deliveryRate,
           wishlistIds,
           wishlistCount: wishlistIds.length,
           cartItems,
           cartCount,
-          followUpAssignment,
+          followUpAssignment: normalizedAssignment,
           followUpLogs,
           latestLog: followUpLogs[0] || null,
         };
-      });
+      })
+      .filter(Boolean);
 
     const stats = getTodayFollowUpStats(
       isModerator ? currentUser?.id : cfg.assignedModeratorId
@@ -122,7 +225,7 @@ export default function UserFollowUps() {
       processedUsers: mapped,
       todayStats: stats,
     };
-  }, [authUsers, orders, refreshTick, isModerator, currentUser?.id]);
+  }, [apiCustomers, apiFollowUps, apiLoaded, orders, isModerator, currentUser?.id]);
 
   const activeProfileUser = useMemo(() => {
     if (!selectedUserId) return null;
@@ -214,6 +317,10 @@ export default function UserFollowUps() {
         staffUsers={staffUsers}
         currentUser={currentUser}
         onRefresh={triggerRefresh}
+        onAssignFollowUp={async (customerId, assignedToId) => {
+          await moderatorApi.assignFollowUpCustomer(customerId, assignedToId);
+          triggerRefresh();
+        }}
       />
     );
   }
@@ -302,7 +409,9 @@ export default function UserFollowUps() {
       {/* TAB 1: FOLLOW-UP QUEUE TABLE */}
       {activeTab === 'queue' && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {filteredQueue.length === 0 ? (
+          {apiLoading ? (
+            <p className="py-10 text-center text-xs text-slate-500">Loading follow-ups...</p>
+          ) : filteredQueue.length === 0 ? (
             <p className="py-10 text-center text-xs text-slate-500">
               No customers match the selected filter.
             </p>

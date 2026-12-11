@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiBookOpen,
   FiFlag,
@@ -13,6 +13,8 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import StarRating from '../../../components/reviews/StarRating';
 import { useAuth } from '../../../features/auth/useAuth';
 import { useData } from '../../../features/data/useData';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
+import { normalizeModerationReview } from '../../../features/dashboard/moderator/moderatorApi';
 import { PERMISSIONS } from '../../../utils/roles';
 
 const formatDate = dateStr =>
@@ -26,10 +28,40 @@ const formatDate = dateStr =>
 
 function BookReviews() {
   const { currentUser, can } = useAuth();
-  const { books, reviews, reportReview } = useData();
+  const { reportReview } = useData();
+  const [books, setBooks] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [bookFilter, setBookFilter] = useState('');
   const [ratingFilter, setRatingFilter] = useState('');
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([authorApi.getMyBooks(), authorApi.getAuthorReviews()])
+      .then(([booksResponse, reviewsResponse]) => {
+        if (!active) return;
+        setBooks(booksResponse.data);
+        setReviews(
+          (Array.isArray(reviewsResponse?.data) ? reviewsResponse.data : [])
+            .map(normalizeModerationReview)
+            .filter(Boolean)
+            .map(review => ({
+              ...review,
+              status: String(review.status || '').toLowerCase(),
+            })),
+        );
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load book reviews.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const ownBooks = useMemo(
     () =>
@@ -291,6 +323,11 @@ function BookReviews() {
 
       {/* ---------- Reviews Feed ---------- */}
       <div className="space-y-3.5">
+        {isLoading && (
+          <div className="rounded-xl border border-slate-200/80 bg-white px-6 py-12 text-center text-sm text-slate-500">
+            Loading reviews...
+          </div>
+        )}
         {filteredReviews.map(review => {
           const book = ownBookMap.get(String(review.bookId));
           const initial = (review.userName || 'R').charAt(0).toUpperCase();

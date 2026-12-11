@@ -1,31 +1,140 @@
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { FiDownload } from 'react-icons/fi'
 import PageHeader from '../../../components/dashboard/PageHeader'
-import { useData } from '../../../features/data/useData'
-import booksSeed from '../../../data/books'
+import { reportsApi } from '../../../features/dashboard/admin/reportsApi'
 
-function Reports() {
-  const { reviews } = useData()
-  const approved = reviews.filter((review) => review.status === 'approved')
-  const distribution = [5, 4, 3, 2, 1].map((rating) => ({ rating, count: approved.filter((review) => review.rating === rating).length }))
-  const books = booksSeed.map((book) => ({ ...book, count: approved.filter((review) => String(review.bookId) === String(book.id)).length })).sort((first, second) => second.count - first.count).slice(0, 5)
-  const maxRating = Math.max(1, ...distribution.map((item) => item.count))
-  const maxBooks = Math.max(1, ...books.map((book) => book.count))
-  return (
-    <>
-      <PageHeader title="রিপোর্ট" description="রিভিউ ও রেটিংয়ের সামগ্রিক পরিসংখ্যান দেখুন।" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ChartCard title="রেটিং বিতরণ">
-          <div className="space-y-4">{distribution.map((item) => <div key={item.rating} className="flex items-center gap-3"><span className="w-12 text-sm text-dark">{item.rating} স্টার</span><div className="h-3 flex-1 overflow-hidden rounded-full bg-dark/10"><div className="h-full rounded-full bg-primary" style={{ width: `${(item.count / maxRating) * 100}%` }} /></div><span className="w-8 text-right text-sm text-dark-muted">{item.count}</span></div>)}</div>
-        </ChartCard>
-        <ChartCard title="সবচেয়ে বেশি রিভিউ পাওয়া বই">
-          <div className="space-y-4">{books.map((book) => <div key={book.id} className="flex items-center gap-3"><span className="min-w-0 flex-1 truncate text-sm text-dark">{book.title}</span><div className="h-3 w-32 overflow-hidden rounded-full bg-dark/10"><div className="h-full rounded-full bg-primary" style={{ width: `${(book.count / maxBooks) * 100}%` }} /></div><span className="w-6 text-right text-sm text-dark-muted">{book.count}</span></div>)}</div>
-        </ChartCard>
-      </div>
-    </>
-  )
+const reportOptions = [
+  { id: 'sales', label: 'Sales' },
+  { id: 'topBooks', label: 'Top Books' },
+  { id: 'stockValuation', label: 'Stock Valuation' },
+  { id: 'authorRoyalties', label: 'Author Royalties' },
+  { id: 'costs', label: 'Costs' },
+  { id: 'reviews', label: 'Reviews' },
+]
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function ChartCard({ title, children }) {
-  return <section className="rounded-xl border border-dark/10 bg-white p-6"><h2 className="mb-6 font-heading text-xl font-bold text-dark">{title}</h2>{children}</section>
+function getReportPayload(response) {
+  return response?.data ?? response
+}
+
+function Reports() {
+  const [reportId, setReportId] = useState('sales')
+  const [reportData, setReportData] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDownloading, setIsDownloading] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setIsLoading(true)
+    reportsApi
+      .getReport(reportId)
+      .then(response => {
+        if (active) setReportData(getReportPayload(response))
+      })
+      .catch(error => {
+        if (active) {
+          setReportData(null)
+          toast.error(error.message || 'Failed to load report.')
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [reportId])
+
+  const download = async (label, request) => {
+    setIsDownloading(true)
+    try {
+      saveBlob(await request(), `${label.toLowerCase().replace(/\s+/g, '-')}.csv`)
+    } catch (error) {
+      toast.error(error.message || `Failed to export ${label.toLowerCase()}.`)
+    } finally {
+      setIsDownloading(false)
+    }
+  }
+
+  const selected = reportOptions.find(item => item.id === reportId)
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="রিপোর্ট"
+        description="বিক্রয়, বই, স্টক, রয়্যালটি, খরচ ও রিভিউ রিপোর্ট দেখুন এবং CSV ডাউনলোড করুন।"
+      />
+      <section className="rounded-xl border border-dark/10 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm font-semibold text-dark">
+            Report
+            <select
+              value={reportId}
+              onChange={event => setReportId(event.target.value)}
+              className="rounded-lg border border-dark/15 bg-white px-3 py-2 text-sm"
+            >
+              {reportOptions.map(option => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={isDownloading}
+            onClick={() => download(selected.label, () => reportsApi.downloadReport(reportId))}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-dark disabled:opacity-50"
+          >
+            <FiDownload />
+            {isDownloading ? 'Exporting...' : `Export ${selected.label} CSV`}
+          </button>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-dark/10 pt-4">
+          {[
+            ['Costs', reportsApi.downloadCostsCsv],
+            ['Orders', reportsApi.downloadOrdersCsv],
+            ['Stock', reportsApi.downloadStockCsv],
+          ].map(([label, request]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={isDownloading}
+              onClick={() => download(label, request)}
+              className="inline-flex items-center gap-2 rounded-lg border border-dark/15 px-3 py-2 text-xs font-semibold text-dark hover:bg-cream disabled:opacity-50"
+            >
+              <FiDownload /> Export {label} CSV
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="min-h-64 rounded-xl border border-dark/10 bg-white p-4 sm:p-5">
+        <h2 className="font-heading text-lg font-bold text-dark">
+          {selected.label} report
+        </h2>
+        {isLoading ? (
+          <p className="py-12 text-center text-sm text-dark-muted">Loading report...</p>
+        ) : reportData === null ? (
+          <p className="py-12 text-center text-sm text-dark-muted">
+            Report data is unavailable.
+          </p>
+        ) : (
+          <pre className="mt-4 max-h-[60vh] overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-5 text-slate-100">
+            {JSON.stringify(reportData, null, 2)}
+          </pre>
+        )}
+      </section>
+    </div>
+  )
 }
 
 export default Reports

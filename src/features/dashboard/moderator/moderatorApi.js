@@ -211,6 +211,40 @@ export const moderatorApi = {
     }
   },
 
+  assignManuscript(id, editorId) {
+    return apiRequest(`/manuscripts/${encodeURIComponent(id)}/assign`, {
+      method: 'PATCH',
+      body: { editorId: editorId ? String(editorId) : null },
+    })
+  },
+
+  updateManuscriptStatus(id, { status, priority } = {}) {
+    return apiRequest(`/manuscripts/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: {
+        status: String(status || '').toUpperCase(),
+        ...(priority ? { priority: String(priority).toUpperCase() } : {}),
+      },
+    })
+  },
+
+  sendManuscriptFeedback(id, message) {
+    return apiRequest(`/manuscripts/${encodeURIComponent(id)}/feedback`, {
+      method: 'POST',
+      body: { message: String(message || '').trim() },
+    })
+  },
+
+  convertManuscriptToBook(id, { publisherId, categoryId }) {
+    return apiRequest(
+      `/manuscripts/${encodeURIComponent(id)}/convert-to-book`,
+      {
+        method: 'POST',
+        body: { publisherId, categoryId },
+      },
+    )
+  },
+
   // Reviews Moderation API
   async getModerationReviews({ page = 1, limit = 20, tab = 'pending' } = {}) {
     const params = new URLSearchParams()
@@ -244,6 +278,59 @@ export const moderatorApi = {
       meta,
       counts,
     }
+  },
+
+  getFollowUps({ page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    return apiRequest(`/follow-ups?${params.toString()}`, { method: 'GET' })
+  },
+
+  getFollowUpCustomers({ page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    return apiRequest(`/follow-ups/customers?${params.toString()}`, {
+      method: 'GET',
+    })
+  },
+
+  getFollowUpCustomer(customerId) {
+    return apiRequest(`/follow-ups/${encodeURIComponent(customerId)}`, {
+      method: 'GET',
+    })
+  },
+
+  getFollowUpHistory(customerId) {
+    return apiRequest(
+      `/follow-ups/${encodeURIComponent(customerId)}/history`,
+      { method: 'GET' },
+    )
+  },
+
+  assignFollowUpCustomer(customerId, assignedToId) {
+    return apiRequest(
+      `/follow-ups/${encodeURIComponent(customerId)}/assign`,
+      {
+        method: 'POST',
+        body: { assignedToId: String(assignedToId) },
+      },
+    )
+  },
+
+  createFollowUpLog(customerId, { note, status, nextFollowUpAt } = {}) {
+    return apiRequest(
+      `/follow-ups/${encodeURIComponent(customerId)}/logs`,
+      {
+        method: 'POST',
+        body: {
+          note: String(note || '').trim(),
+          status: String(status || '').toUpperCase(),
+          ...(nextFollowUpAt ? { nextFollowUpAt } : {}),
+        },
+      },
+    )
   },
 
   async moderateReview({ id, status, moderatorNote = '' }) {

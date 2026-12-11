@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiCamera,
@@ -14,6 +14,12 @@ import {
 } from 'react-icons/fi';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
+import { userApi } from '../../../features/dashboard/user/userApi';
+import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 
 const BIO_LIMIT = 300;
 
@@ -36,7 +42,7 @@ const STRENGTH_COLORS = [
 ];
 
 function MyProfile() {
-  const { currentUser, updateProfile, changePassword } = useAuth();
+  const { currentUser, syncCurrentUser } = useAuth();
   const [profile, setProfile] = useState({
     name: currentUser.name,
     bio: currentUser.bio ?? '',
@@ -52,30 +58,94 @@ function MyProfile() {
   });
   const [profileError, setProfileError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authorApi
+      .getMyAuthorProfile()
+      .then(response => {
+        if (!active || !response?.data) return;
+        const author = response.data;
+        setProfile(current => ({
+          ...current,
+          bio: author.bio || '',
+          facebook: author.facebookUrl || '',
+          instagram: author.instagramUrl || '',
+          website: author.websiteUrl || '',
+        }));
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load author profile.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const strength = getStrength(passwords.next);
 
-  const handleAvatar = event => {
+  const handleAvatar = async event => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () =>
-      setProfile(current => ({ ...current, avatar: String(reader.result) }));
-    reader.readAsDataURL(file);
+    setUploadingAvatar(true);
+    try {
+      const response = await uploadsApi.uploadImage(file);
+      setProfile(current => ({
+        ...current,
+        avatar: getUploadedFileUrl(response),
+      }));
+    } catch (error) {
+      toast.error(error.message || 'Failed to upload photo.');
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
-  const removeAvatar = () =>
-    setProfile(current => ({ ...current, avatar: '' }));
+  const removeAvatar = async () => {
+    try {
+      const response = await userApi.deleteMyAvatar();
+      setProfile(current => ({ ...current, avatar: '' }));
+      if (response?.data) syncCurrentUser(response.data);
+      toast.success('Profile photo removed.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to remove photo.');
+    }
+  };
 
-  const saveProfile = event => {
+  const saveProfile = async event => {
     event.preventDefault();
     if (!profile.name.trim()) {
       setProfileError('Name is required.');
       return;
     }
-    updateProfile(profile);
-    setProfileError('');
-    toast.success('Profile updated.');
+    setSavingProfile(true);
+    try {
+      const [userResponse] = await Promise.all([
+        userApi.updateMyProfile({
+          name: profile.name.trim(),
+          phone: currentUser.phone || '',
+          avatarUrl: profile.avatar || '',
+          language: currentUser.language || 'bn',
+        }),
+        authorApi.updateMyAuthorProfile({
+          bio: profile.bio.trim(),
+          facebookUrl: profile.facebook.trim(),
+          instagramUrl: profile.instagram.trim(),
+          websiteUrl: profile.website.trim(),
+        }),
+      ]);
+      if (userResponse?.data) syncCurrentUser(userResponse.data);
+      setProfileError('');
+      toast.success('Profile updated.');
+    } catch (error) {
+      setProfileError(error.message || 'Profile update failed.');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const savePassword = event => {
@@ -92,14 +162,21 @@ function MyProfile() {
       setPasswordError('New passwords do not match.');
       return;
     }
-    const result = changePassword(passwords.current, passwords.next);
-    if (!result.success) {
-      setPasswordError(result.message);
-      return;
-    }
-    setPasswords({ current: '', next: '', confirm: '' });
-    setPasswordError('');
-    toast.success('Password changed.');
+    setSavingPassword(true);
+    userApi
+      .changeMyPassword({
+        currentPassword: passwords.current,
+        newPassword: passwords.next,
+      })
+      .then(() => {
+        setPasswords({ current: '', next: '', confirm: '' });
+        setPasswordError('');
+        toast.success('Password changed.');
+      })
+      .catch(error => {
+        setPasswordError(error.message || 'Password update failed.');
+      })
+      .finally(() => setSavingPassword(false));
   };
 
   return (
@@ -141,6 +218,7 @@ function MyProfile() {
                     type="file"
                     accept="image/*"
                     onChange={handleAvatar}
+                    disabled={uploadingAvatar}
                     className="sr-only"
                   />
                 </label>
@@ -232,9 +310,10 @@ function MyProfile() {
             <div className="mt-8 flex justify-end border-t border-dark/10 pt-6">
               <button
                 type="submit"
+                disabled={savingProfile || uploadingAvatar}
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 font-semibold text-dark shadow-sm transition hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-dark focus-visible:ring-offset-2"
               >
-                <FiSave /> Save changes
+                <FiSave /> {savingProfile ? 'Saving...' : 'Save changes'}
               </button>
             </div>
           </div>
@@ -305,9 +384,10 @@ function MyProfile() {
 
           <button
             type="submit"
+            disabled={savingPassword}
             className="mt-7 w-full rounded-lg bg-dark px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-dark-gray focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
-            Update password
+            {savingPassword ? 'Updating...' : 'Update password'}
           </button>
         </form>
       </div>

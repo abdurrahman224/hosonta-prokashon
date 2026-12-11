@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FiFileText, FiUploadCloud, FiEdit3 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
-  getStoredManuscripts,
-  saveStoredManuscripts,
-} from '../../../utils/authorStorage';
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 
 const categories = [
   'Novel',
@@ -25,13 +26,36 @@ function ManuscriptSubmit() {
   const [form, setForm] = useState({ title: '', type: '', text: '' });
   const [mode, setMode] = useState('file'); // 'file' | 'text'
   const [file, setFile] = useState(null);
+  const [manuscripts, setManuscripts] = useState([]);
+  const [editingManuscript, setEditingManuscript] = useState(null);
+  const [feedbackDraft, setFeedbackDraft] = useState({});
+  const [sendingFeedbackId, setSendingFeedbackId] = useState(null);
+  const [loadingManuscripts, setLoadingManuscripts] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
-  const [manuscripts, setManuscripts] = useState(getStoredManuscripts);
   const myManuscripts = manuscripts.filter(
     manuscript => manuscript.authorId === currentUser.id,
   );
   const isPending = currentUser.status === 'pending';
   const wordCount = countWords(form.text);
+
+  useEffect(() => {
+    let active = true;
+    authorApi
+      .getMyManuscripts()
+      .then(response => {
+        if (active) setManuscripts(response.data);
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load manuscripts.');
+      })
+      .finally(() => {
+        if (active) setLoadingManuscripts(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const switchMode = nextMode => {
     if (nextMode === mode) return;
@@ -63,18 +87,6 @@ function ManuscriptSubmit() {
     setErrors(current => ({ ...current, file: '' }));
   };
 
-  const readFileAsDataUrl = selectedFile =>
-    new Promise(resolve => {
-      if (!selectedFile || selectedFile.size > 1.5 * 1024 * 1024) {
-        resolve(null);
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(selectedFile);
-    });
-
   const handleSubmit = async event => {
     event.preventDefault();
     if (isPending) return;
@@ -88,37 +100,70 @@ function ManuscriptSubmit() {
       setErrors(nextErrors);
       return;
     }
-    const trimmedText = mode === 'text' ? form.text.trim() : '';
-    const fileDataUrl = mode === 'file' ? await readFileAsDataUrl(file) : null;
-    const nextManuscripts = [
-      ...manuscripts,
-      {
-        id: `manuscript-${Date.now()}`,
-        authorId: currentUser.id,
-        authorName: currentUser.name,
-        authorEmail: currentUser.email,
+    setIsSubmitting(true);
+    try {
+      const trimmedText = mode === 'text' ? form.text.trim() : '';
+      const fileUrl =
+        mode === 'file'
+          ? getUploadedFileUrl(await uploadsApi.uploadManuscript(file))
+          : '';
+      const payload = {
         title: form.title.trim(),
-        type: form.type,
-        submitMode: mode,
-        text: trimmedText,
-        wordCount: trimmedText ? countWords(trimmedText) : 0,
-        summary: trimmedText.slice(0, 200),
-        comments: '',
-        fileName: mode === 'file' ? file.name : '',
-        fileSize: mode === 'file' ? file.size : 0,
-        fileType: mode === 'file' ? file.type : '',
-        fileDataUrl,
-        status: 'submitted',
-        feedback: '',
-        submittedAt: new Date().toISOString(),
-      },
-    ];
-    saveStoredManuscripts(nextManuscripts);
-    setManuscripts(nextManuscripts);
-    setForm({ title: '', type: '', text: '' });
-    setFile(null);
-    setErrors({});
-    toast.success('Manuscript submitted successfully.');
+        genre: form.type,
+        submitType: mode === 'file' ? 'FILE' : 'TEXT',
+        ...(fileUrl ? { fileUrl } : {}),
+        ...(trimmedText ? { textContent: trimmedText } : {}),
+      };
+
+      const response = editingManuscript
+        ? await authorApi.resubmitManuscript(editingManuscript.id, payload)
+        : await authorApi.submitManuscript(payload);
+      if (response?.data && editingManuscript) {
+        setManuscripts(previous =>
+          previous.map(manuscript =>
+            String(manuscript.id) === String(editingManuscript.id)
+              ? response.data
+              : manuscript,
+          ),
+        );
+      } else if (response?.data) {
+        setManuscripts(previous => [response.data, ...previous]);
+      } else {
+        const refreshed = await authorApi.getMyManuscripts();
+        setManuscripts(refreshed.data);
+      }
+      setForm({ title: '', type: '', text: '' });
+      setFile(null);
+      setEditingManuscript(null);
+      setErrors({});
+      toast.success(
+        editingManuscript
+          ? 'Manuscript revision submitted successfully.'
+          : 'Manuscript submitted successfully.',
+      );
+    } catch (error) {
+      toast.error(error.message || 'Manuscript submission failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleFeedbackSubmit = async (event, manuscriptId) => {
+    event.preventDefault();
+    const message = String(feedbackDraft[manuscriptId] || '').trim();
+    if (!message) return;
+    setSendingFeedbackId(manuscriptId);
+    try {
+      await authorApi.sendManuscriptFeedback(manuscriptId, message);
+      setFeedbackDraft(previous => ({ ...previous, [manuscriptId]: '' }));
+      const refreshed = await authorApi.getMyManuscripts();
+      setManuscripts(refreshed.data);
+      toast.success('Your message was sent to the moderator.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to send your message.');
+    } finally {
+      setSendingFeedbackId(null);
+    }
   };
 
   const tabClass = active =>
@@ -141,6 +186,22 @@ function ManuscriptSubmit() {
           className="rounded-xl border border-dark/10 bg-white p-6 shadow-sm"
         >
           <div className="space-y-5">
+            {editingManuscript && (
+              <div className="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <span>Resubmitting: {editingManuscript.title}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingManuscript(null);
+                    setForm({ title: '', type: '', text: '' });
+                    setFile(null);
+                  }}
+                  className="font-semibold underline"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
             <FormField
               label="Book Name"
               value={form.title}
@@ -222,10 +283,15 @@ function ManuscriptSubmit() {
           </div>
           <button
             type="submit"
-            disabled={isPending}
+            disabled={isPending || isSubmitting}
             className="mt-6 inline-flex items-center gap-2 rounded-md bg-primary px-6 py-3 font-semibold text-dark transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <FiUploadCloud /> Submit Manuscript
+            <FiUploadCloud />{' '}
+            {isSubmitting
+              ? 'Submitting...'
+              : editingManuscript
+                ? 'Resubmit Manuscript'
+                : 'Submit Manuscript'}
           </button>
         </form>
 
@@ -234,7 +300,11 @@ function ManuscriptSubmit() {
             My Manuscripts
           </h2>
           <div className="mt-4 space-y-4">
-            {myManuscripts.length > 0 ? (
+            {loadingManuscripts ? (
+              <div className="rounded-xl border border-dark/10 bg-white px-5 py-14 text-center text-dark-muted">
+                Loading manuscripts...
+              </div>
+            ) : myManuscripts.length > 0 ? (
               myManuscripts.map(manuscript => (
                 <article
                   key={manuscript.id}
@@ -272,6 +342,48 @@ function ManuscriptSubmit() {
                       <strong>Moderator feedback:</strong> {manuscript.feedback}
                     </div>
                   )}
+                  {manuscript.status === 'REVISION_REQUESTED' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingManuscript(manuscript);
+                        setForm({
+                          title: manuscript.title || '',
+                          type: manuscript.type || '',
+                          text: manuscript.text || '',
+                        });
+                        setMode(manuscript.submitMode === 'file' ? 'file' : 'text');
+                        setFile(null);
+                        setErrors({});
+                      }}
+                      className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-dark hover:bg-primary-hover"
+                    >
+                      Revise &amp; Resubmit
+                    </button>
+                  )}
+                  <form
+                    onSubmit={event => handleFeedbackSubmit(event, manuscript.id)}
+                    className="mt-4 flex flex-col gap-2 sm:flex-row"
+                  >
+                    <input
+                      value={feedbackDraft[manuscript.id] || ''}
+                      onChange={event =>
+                        setFeedbackDraft(previous => ({
+                          ...previous,
+                          [manuscript.id]: event.target.value,
+                        }))
+                      }
+                      placeholder="Send a message to the moderator"
+                      className="min-w-0 flex-1 rounded-md border border-dark/10 bg-cream px-3 py-2 text-sm text-dark outline-none focus:border-primary"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingFeedbackId === manuscript.id}
+                      className="rounded-md border border-dark/10 px-4 py-2 text-sm font-semibold text-dark hover:bg-cream disabled:opacity-50"
+                    >
+                      {sendingFeedbackId === manuscript.id ? 'Sending...' : 'Send message'}
+                    </button>
+                  </form>
                 </article>
               ))
             ) : (

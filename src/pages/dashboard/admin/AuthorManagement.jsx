@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiArrowLeft,
@@ -25,12 +25,8 @@ import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { useModerator } from '../../../features/dashboard/moderator/useModerator';
+import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
-import {
-  addDirectAuthorPayment,
-  getAllPaymentRequests,
-  updatePaymentRequestStatus,
-} from '../../../utils/paymentStorage';
 import { PERMISSIONS } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
 
@@ -255,7 +251,7 @@ export default function AuthorManagement() {
   // -------------------------------------------------------------
   // 3. DATA: Author Payouts & Royalties
   // -------------------------------------------------------------
-  const [payoutRequests, setPayoutRequests] = useState(getAllPaymentRequests);
+  const [payoutRequests, setPayoutRequests] = useState([]);
   const [payoutFilterTab, setPayoutFilterTab] = useState('all');
   const [selectedPayout, setSelectedPayout] = useState(null);
   const [invoicePayout, setInvoicePayout] = useState(null);
@@ -269,7 +265,11 @@ export default function AuthorManagement() {
     note: '',
   });
 
-  const reloadPayouts = () => setPayoutRequests(getAllPaymentRequests());
+  const reloadPayouts = useCallback(async () => {
+    const requests = await adminApi.getPayouts();
+    setPayoutRequests(requests);
+    return requests;
+  }, []);
 
   const [booksList, setBooksList] = useState(getStoredBooks);
   const reloadBooks = () => setBooksList(getStoredBooks());
@@ -434,17 +434,17 @@ export default function AuthorManagement() {
   );
 
   const pendingPayoutsCount = useMemo(
-    () => payoutRequests.filter(r => r.status === 'pending').length,
+    () => payoutRequests.filter(r => r.status?.toLowerCase() === 'pending').length,
     [payoutRequests],
   );
 
   const payoutStats = useMemo(() => {
     const pendingTotal = payoutRequests
-      .filter(r => r.status === 'pending')
+      .filter(r => r.status?.toLowerCase() === 'pending')
       .reduce((sum, r) => sum + r.amount, 0);
 
     const paidTotal = payoutRequests
-      .filter(r => r.status === 'completed')
+      .filter(r => ['paid', 'completed'].includes(r.status?.toLowerCase()))
       .reduce((sum, r) => sum + r.amount, 0);
 
     const totalRoyalties = authorCommissions.reduce(
@@ -487,40 +487,30 @@ export default function AuthorManagement() {
     ];
   }, [payoutRequests]);
 
-  const handlePayoutStatusChange = (requestId, newStatus, note = '') => {
+  const handlePayoutStatusChange = async (requestId, newStatus, note = '') => {
     const normalized = newStatus?.toLowerCase() === 'completed' ? 'Paid' : newStatus;
-    const updatedList = updatePaymentRequestStatus(requestId, normalized, note);
-    reloadPayouts();
-    setPayoutActionModal(null);
-    setPayoutAdminNote('');
-    toast.success(`Payment request marked as ${normalized}.`);
-    if (normalized?.toLowerCase() === 'paid') {
-      const targetReq = updatedList.find(r => r.id === requestId);
-      if (targetReq) setInvoicePayout(targetReq);
+    try {
+      await adminApi.updatePayout({
+        id: requestId,
+        status: normalized,
+        adminNote: note,
+      });
+      const updatedList = await reloadPayouts();
+      setPayoutActionModal(null);
+      setPayoutAdminNote('');
+      toast.success(`Payment request marked as ${normalized}.`);
+      if (normalized?.toLowerCase() === 'paid') {
+        const targetReq = updatedList.find(r => String(r.id) === String(requestId));
+        if (targetReq) setInvoicePayout(targetReq);
+      }
+    } catch (error) {
+      toast.error(error.message || 'Failed to update payout request.');
     }
   };
 
   const handleDirectAuthorPaySubmit = e => {
     e.preventDefault();
-    const numAmt = Number(directPayForm.amount);
-    if (!currentAuthor || !numAmt || numAmt <= 0) {
-      toast.error('Please enter a valid payment amount.');
-      return;
-    }
-    const created = addDirectAuthorPayment({
-      userId: currentAuthor.id,
-      authorName: currentAuthor.name,
-      authorEmail: currentAuthor.email || '',
-      amount: numAmt,
-      method: directPayForm.method,
-      account: directPayForm.account || 'Direct Payout',
-      note: directPayForm.note || 'Royalty payout by Admin',
-    });
-    reloadPayouts();
-    setDirectPayModalOpen(false);
-    setDirectPayForm({ amount: '', method: 'Cash', account: '', note: '' });
-    toast.success(`${formatCurrency(numAmt)} payment recorded for ${currentAuthor.name}.`);
-    setInvoicePayout(created);
+    toast.error('Direct payouts are not supported by the configured API.');
   };
 
   const getPayoutStatusSelectClass = val => {
@@ -550,6 +540,14 @@ export default function AuthorManagement() {
 
   // Check admin/finance permissions
   const canViewPayouts = can(PERMISSIONS.MANAGE_USERS) || currentUser?.role === 'admin';
+
+  useEffect(() => {
+    if (canViewPayouts) {
+      reloadPayouts().catch(error => {
+        toast.error(error.message || 'Failed to load payout requests.');
+      });
+    }
+  }, [canViewPayouts, reloadPayouts]);
 
   // Modal Dialog for Editing Book Royalty Rate
   const renderRoyaltyModal = () => {
@@ -1221,6 +1219,9 @@ export default function AuthorManagement() {
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 outline-none focus:border-primary"
                 />
               </div>
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Direct payout creation is not available in the configured API. Use the payout request workflow to record payments.
+              </p>
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
                 <button
                   type="button"
@@ -1231,9 +1232,10 @@ export default function AuthorManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 font-bold text-dark hover:bg-primary-hover"
+                  disabled
+                  className="rounded-lg bg-primary px-4 py-2 font-bold text-dark opacity-50"
                 >
-                  Pay & Print Invoice
+                  Direct payout unavailable
                 </button>
               </div>
             </form>

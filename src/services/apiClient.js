@@ -19,10 +19,19 @@ export const REFRESH_TOKEN_KEY = 'hosonta_refresh_token'
 const SESSION_EXPIRED_MESSAGE =
   'আপনার সেশনটি বৈধ নয় বা মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
 let sessionExpiryNotified = false
+let refreshRequest = null
 
 export function getAccessToken() {
   try {
     return localStorage.getItem(ACCESS_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function getRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY) || ''
   } catch {
     return ''
   }
@@ -36,6 +45,37 @@ export function saveAuthTokens({ accessToken, refreshToken }) {
   } catch {
     // ignore storage failures
   }
+}
+
+async function refreshAccessToken() {
+  if (refreshRequest) return refreshRequest
+
+  refreshRequest = (async () => {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) return ''
+
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+    const payload = response.status === 204 ? null : await response.json().catch(() => null)
+    if (!response.ok || payload?.success === false) return ''
+
+    const tokenData = payload?.data || payload
+    const accessToken = tokenData?.accessToken || ''
+    if (!accessToken) return ''
+
+    saveAuthTokens({
+      accessToken,
+      refreshToken: tokenData?.refreshToken || refreshToken,
+    })
+    return accessToken
+  })().finally(() => {
+    refreshRequest = null
+  })
+
+  return refreshRequest
 }
 
 export function clearAuthTokens() {
@@ -79,31 +119,79 @@ function extractErrorMessage(payload, status, authRequired) {
 export async function apiRequest(endpoint, options = {}) {
   const { headers = {}, body, auth = true, ...rest } = options
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
-  const token = auth ? getAccessToken() : ''
+  const requestBody =
+    body && !isFormData && typeof body !== 'string' ? JSON.stringify(body) : body
+  const send = async token =>
+    fetch(`${API_BASE_URL}${endpoint}`, {
+      ...rest,
+      headers: {
+        ...(body !== undefined && !isFormData
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: requestBody,
+    })
 
+  let token = auth ? getAccessToken() : ''
+  if (auth && !token) token = await refreshAccessToken()
   if (auth && !token) {
+    clearAuthTokens()
     notifySessionExpired()
     throw new Error(SESSION_EXPIRED_MESSAGE)
   }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...rest,
-    headers: {
-      ...(body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-    body: body && !isFormData && typeof body !== 'string' ? JSON.stringify(body) : body,
-  })
+  let response = await send(token)
+  if (
+    auth &&
+    response.status === 401 &&
+    endpoint !== '/auth/refresh'
+  ) {
+    token = await refreshAccessToken()
+    if (token) response = await send(token)
+  }
 
   if (response.status === 204) return null
 
   const payload = await response.json().catch(() => null)
 
   if (!response.ok || (payload && payload.success === false)) {
-    if (auth && response.status === 401) notifySessionExpired()
+    if (auth && response.status === 401) {
+      clearAuthTokens()
+      notifySessionExpired()
+    }
     throw new Error(extractErrorMessage(payload, response.status, auth))
   }
 
   return payload
+}
+
+export async function downloadApiFile(endpoint) {
+  let token = getAccessToken()
+  if (!token) token = await refreshAccessToken()
+  if (!token) {
+    clearAuthTokens()
+    notifySessionExpired()
+    throw new Error(SESSION_EXPIRED_MESSAGE)
+  }
+
+  const send = accessToken =>
+    fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  let response = await send(token)
+  if (response.status === 401) {
+    token = await refreshAccessToken()
+    if (token) response = await send(token)
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    if (response.status === 401) {
+      clearAuthTokens()
+      notifySessionExpired()
+    }
+    throw new Error(extractErrorMessage(payload, response.status, true))
+  }
+  return response.blob()
 }

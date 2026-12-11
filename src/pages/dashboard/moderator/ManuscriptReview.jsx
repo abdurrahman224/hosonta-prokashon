@@ -22,6 +22,7 @@ import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
+import { booksApi, flattenCategories } from '../../../features/dashboard/books/booksApi';
 import { PERMISSIONS } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
 
@@ -120,11 +121,20 @@ function StatusPill({ status }) {
 function ManuscriptModal({
   manuscript,
   canReview,
+  editors,
   onClose,
   onDecisionUpdated,
 }) {
   const [feedback, setFeedback] = useState(manuscript?.feedback || '');
   const [busy, setBusy] = useState(false);
+  const [editorId, setEditorId] = useState(
+    String(manuscript?.editorId || manuscript?.assignedEditor?.id || ''),
+  );
+  const [categories, setCategories] = useState([]);
+  const [publishers, setPublishers] = useState([]);
+  const [categoryId, setCategoryId] = useState('');
+  const [publisherId, setPublisherId] = useState('');
+  const [converting, setConverting] = useState(false);
 
   useEffect(() => {
     const onKeyDown = e => {
@@ -133,6 +143,28 @@ function ManuscriptModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
+
+  useEffect(() => {
+    if (String(manuscript?.status || '').toUpperCase() !== 'APPROVED') return;
+    let active = true;
+    Promise.all([
+      booksApi.getCategories(),
+      booksApi.getPublishers({ page: 1, limit: 100 }),
+    ])
+      .then(([categoryResponse, publisherResponse]) => {
+        if (!active) return;
+        setCategories(flattenCategories(categoryResponse.data));
+        setPublishers(publisherResponse.data);
+      })
+      .catch(error => {
+        if (active) {
+          toast.error(error.message || 'Failed to load book conversion options.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [manuscript?.status]);
 
   if (!manuscript) return null;
 
@@ -167,6 +199,40 @@ function ManuscriptModal({
       toast.error(err?.message || 'Failed to submit manuscript decision.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleAssignEditor = async () => {
+    setBusy(true);
+    try {
+      await moderatorApi.assignManuscript(manuscript.id, editorId || null);
+      toast.success(editorId ? 'Manuscript assigned.' : 'Manuscript unassigned.');
+      onDecisionUpdated();
+    } catch (error) {
+      toast.error(error.message || 'Failed to update manuscript assignment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConvertToBook = async () => {
+    if (!publisherId || !categoryId) {
+      toast.error('Select a publisher and category first.');
+      return;
+    }
+    setConverting(true);
+    try {
+      await moderatorApi.convertManuscriptToBook(manuscript.id, {
+        publisherId,
+        categoryId,
+      });
+      toast.success('Manuscript converted to a book.');
+      onDecisionUpdated();
+      onClose();
+    } catch (error) {
+      toast.error(error.message || 'Failed to convert manuscript to a book.');
+    } finally {
+      setConverting(false);
     }
   };
 
@@ -390,6 +456,74 @@ function ManuscriptModal({
 
               {canReview && (
                 <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+                  <div className="mb-4 border-b border-slate-100 pb-4">
+                    <label className="block">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Assign Editor
+                      </span>
+                      <select
+                        value={editorId}
+                        onChange={event => setEditorId(event.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
+                      >
+                        <option value="">Unassigned</option>
+                        {editors.map(editor => (
+                          <option key={editor.id} value={editor.id}>
+                            {editor.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleAssignEditor}
+                      className="mt-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Save assignment
+                    </button>
+                  </div>
+
+                  {String(manuscript.status).toUpperCase() === 'APPROVED' && (
+                    <div className="mb-4 space-y-2 border-b border-slate-100 pb-4">
+                      <p className="text-xs font-semibold text-slate-700">
+                        Convert to book
+                      </p>
+                      <select
+                        value={publisherId}
+                        onChange={event => setPublisherId(event.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
+                      >
+                        <option value="">Select publisher</option>
+                        {publishers.map(publisher => (
+                          <option key={publisher.id} value={publisher.id}>
+                            {publisher.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={categoryId}
+                        onChange={event => setCategoryId(event.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
+                      >
+                        <option value="">Select category</option>
+                        {categories.map(category => (
+                          <option key={category.id} value={category.id}>
+                            {category.nameBn || category.nameEn}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={converting || !categories.length || !publishers.length}
+                        onClick={handleConvertToBook}
+                        className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {converting ? 'Converting...' : 'Convert to book'}
+                      </button>
+                    </div>
+                  )}
+
                   <p className="text-[11px] font-bold tracking-wider text-slate-400">
                     Decision
                   </p>
@@ -477,8 +611,13 @@ function SortButton({ field, sort, onToggle, children }) {
 }
 
 function ManuscriptReview() {
-  const { can } = useAuth();
+  const { can, users = [] } = useAuth();
   const canReview = can(PERMISSIONS.MANUSCRIPTS_REVIEW);
+  const editors = users.filter(
+    user =>
+      user.role === 'employee' &&
+      String(user.status || 'active').toLowerCase() === 'active',
+  );
 
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState(null);
@@ -983,6 +1122,7 @@ function ManuscriptReview() {
           key={selectedManuscript.id}
           manuscript={selectedManuscript}
           canReview={canReview}
+          editors={editors}
           onClose={() => setSelectedManuscript(null)}
           onDecisionUpdated={() => loadManuscripts(page, limit)}
         />

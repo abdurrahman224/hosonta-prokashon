@@ -13,12 +13,13 @@ import {
 
 export function normalizeEmployeeProfile(raw) {
   if (!raw || typeof raw !== 'object') return null
+  const user = raw.user && typeof raw.user === 'object' ? raw.user : {}
   return {
     ...raw,
-    id: raw.id || '',
-    name: raw.name || '',
-    email: raw.email || '',
-    phone: raw.phone || '',
+    id: raw.id || user.id || raw.employeeId || '',
+    name: raw.name || user.name || '',
+    email: raw.email || user.email || '',
+    phone: raw.phone || user.phone || '',
     role: String(raw.role || 'WORKER').toUpperCase(),
     status: String(raw.status || 'ACTIVE').toUpperCase(),
     jobTitle: raw.jobTitle || raw.designation || '',
@@ -151,6 +152,66 @@ export const employeeApi = {
   getDashboardOverview(year = new Date().getFullYear()) {
     return apiRequest(`/dashboard?year=${encodeURIComponent(year)}`, {
       method: 'GET',
+    })
+  },
+
+  async getEmployees({ page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    const response = await apiRequest(`/employees?${params.toString()}`, {
+      method: 'GET',
+    })
+    const rows = Array.isArray(response?.data)
+      ? response.data
+      : Array.isArray(response?.data?.items)
+        ? response.data.items
+        : Array.isArray(response?.data?.employees)
+          ? response.data.employees
+          : []
+    return {
+      ...response,
+      data: rows.map(normalizeEmployeeProfile).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  async getEmployeeAttendance(employeeId, { page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    const response = await apiRequest(
+      `/employees/${encodeURIComponent(employeeId)}/attendance?${params.toString()}`,
+      { method: 'GET' },
+    )
+    const rows = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: rows.map(normalizeAttendanceRecord).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  async getEmployeeActivities(employeeId, { page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    const response = await apiRequest(
+      `/employees/${encodeURIComponent(employeeId)}/activities?${params.toString()}`,
+      { method: 'GET' },
+    )
+    const rows = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: rows.map(normalizeActivityRecord).filter(Boolean),
+      meta: response?.meta || null,
+    }
+  },
+
+  updateEmployeeProfile(employeeId, { jobTitle, department, shiftStart, shiftEnd, monthlySalary }) {
+    return apiRequest(`/employees/${encodeURIComponent(employeeId)}`, {
+      method: 'PATCH',
+      body: { jobTitle, department, shiftStart, shiftEnd, monthlySalary },
     })
   },
 

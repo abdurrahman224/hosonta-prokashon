@@ -4,7 +4,10 @@ import toast from 'react-hot-toast';
 import Skeleton from '../../../components/common/Skeleton';
 import { useAuth } from '../../../features/auth/useAuth';
 import { userApi } from '../../../features/dashboard/user/userApi';
-import { compressChatImage } from '../../../utils/liveChatStorage';
+import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 
 const inputCls =
   'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-dark outline-none transition focus:border-primary sm:text-sm';
@@ -72,12 +75,8 @@ function Profile() {
     if (!file) return;
     setUploading(true);
     try {
-      const result = await compressChatImage(file, {
-        maxWidth: 400,
-        maxHeight: 400,
-        quality: 0.82,
-      });
-      setForm(prev => ({ ...prev, avatarUrl: result.url }));
+      const response = await uploadsApi.uploadImage(file);
+      setForm(prev => ({ ...prev, avatarUrl: getUploadedFileUrl(response) }));
     } catch (err) {
       toast.error(err?.message || 'Failed to upload photo.');
     } finally {

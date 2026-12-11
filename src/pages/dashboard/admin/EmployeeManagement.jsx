@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiActivity,
   FiArrowLeft,
@@ -21,6 +21,9 @@ import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
+import {
+  employeeApi,
+} from '../../../features/dashboard/employee/employeeApi';
 import { addEmployeeExpense, getEmployeeExpenses } from '../../../utils/costStorage';
 import { getKpiTone } from '../../../utils/statCardTones';
 import {
@@ -1087,6 +1090,23 @@ function EmployeeManagement() {
   const [employeeModal, setEmployeeModal] = useState(null); // null | { mode: 'add' | 'edit', employee }
   const [payModalEmployee, setPayModalEmployee] = useState(null);
   const [attendanceModalEmployee, setAttendanceModalEmployee] = useState(null);
+  const [remoteEmployees, setRemoteEmployees] = useState([]);
+  const [remoteHistory, setRemoteHistory] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    employeeApi
+      .getEmployees({ page: 1, limit: 100 })
+      .then(response => {
+        if (active) setRemoteEmployees(response.data);
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load employees.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const employeesData = useMemo(() => {
     void refreshTick;
@@ -1095,11 +1115,25 @@ function EmployeeManagement() {
     const allActivities = getAllEmployeeActivities();
     const allExpenses = getEmployeeExpenses();
     const todayStr = getTodayDateStr();
+    const employeeUsers = new Map(
+      users
+        .filter(user => user.role === 'employee')
+        .map(user => [String(user.id), user]),
+    );
+    remoteEmployees.forEach(employee => {
+      const id = String(employee.id);
+      employeeUsers.set(id, {
+        ...(employeeUsers.get(id) || {}),
+        ...employee,
+        id,
+        role: 'employee',
+        status: String(employee.status || 'ACTIVE').toLowerCase(),
+      });
+    });
 
-    return users
-      .filter((u) => u.role === 'employee')
+    return Array.from(employeeUsers.values())
       .map((user) => {
-        const profile = profiles[user.id] || {};
+        const profile = { ...(profiles[user.id] || {}), ...user };
         const attendanceLogs = allAttendance.filter((a) => a.employeeId === user.id);
         const todayAttendance =
           attendanceLogs.find((a) => a.date === todayStr) || null;
@@ -1123,7 +1157,7 @@ function EmployeeManagement() {
         return {
           ...user,
           phone: profile.phone || user.phone || '',
-          designation: profile.designation || 'Staff Member',
+          designation: profile.designation || profile.jobTitle || 'Staff Member',
           department: profile.department || 'Operations',
           joinedDate,
           tenure: calculateTenure(joinedDate),
@@ -1137,7 +1171,6 @@ function EmployeeManagement() {
             todayAttendance?.websiteVisitAt ||
             activities[0]?.timestamp ||
             null,
-          attendanceLogs,
           todayAttendance,
           todayStatus,
           activities,
@@ -1146,7 +1179,7 @@ function EmployeeManagement() {
           totalPaid,
         };
       });
-  }, [users, refreshTick]);
+  }, [users, remoteEmployees, refreshTick]);
 
   const nonEmployeeUsers = useMemo(
     () => users.filter((u) => u.role !== 'employee' && u.role !== 'admin'),
@@ -1175,6 +1208,42 @@ function EmployeeManagement() {
       }) || null
     );
   }, [routeEmployeeName, employeesData]);
+
+  useEffect(() => {
+    if (!selectedEmployee?.id) {
+      return undefined;
+    }
+    let active = true;
+    Promise.all([
+      employeeApi.getEmployeeAttendance(selectedEmployee.id, {
+        page: 1,
+        limit: 100,
+      }),
+      employeeApi.getEmployeeActivities(selectedEmployee.id, {
+        page: 1,
+        limit: 100,
+      }),
+    ])
+      .then(([attendanceResponse, activityResponse]) => {
+        if (!active) return;
+        setRemoteHistory({
+          employeeId: String(selectedEmployee.id),
+          attendance: attendanceResponse.data,
+          activities: activityResponse.data,
+        });
+      })
+      .catch(error => {
+        if (active) toast.error(error.message || 'Failed to load employee history.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedEmployee?.id]);
+
+  const selectedRemoteHistory =
+    remoteHistory?.employeeId === String(selectedEmployee?.id)
+      ? remoteHistory
+      : null;
 
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1216,8 +1285,34 @@ function EmployeeManagement() {
     };
   }, [employeesData]);
 
-  const handleSaveEmployee = ({ mode, assignType, selectedUserId, form }) => {
+  const handleSaveEmployee = async ({ mode, assignType, selectedUserId, form }) => {
     if (mode === 'edit' && employeeModal?.employee) {
+      try {
+        await employeeApi.updateEmployeeProfile(employeeModal.employee.id, {
+          jobTitle: form.designation,
+          department: form.department,
+          shiftStart: form.shiftStart,
+          shiftEnd: form.shiftEnd,
+          monthlySalary: Number(form.monthlySalary || 0),
+        });
+      } catch (error) {
+        toast.error(error.message || 'Failed to update employee profile.');
+        return;
+      }
+      setRemoteEmployees(previous =>
+        previous.map(employee =>
+          String(employee.id) === String(employeeModal.employee.id)
+            ? {
+                ...employee,
+                jobTitle: form.designation,
+                department: form.department,
+                shiftStart: form.shiftStart,
+                shiftEnd: form.shiftEnd,
+                monthlySalary: Number(form.monthlySalary || 0),
+              }
+            : employee,
+        ),
+      );
       upsertEmployeeProfile(employeeModal.employee.id, {
         designation: form.designation,
         department: form.department,
@@ -1334,7 +1429,26 @@ function EmployeeManagement() {
 
       {selectedEmployee ? (
         <EmployeeSummaryView
-          employee={selectedEmployee}
+          employee={{
+            ...selectedEmployee,
+            attendanceLogs: selectedRemoteHistory?.attendance.length
+              ? selectedRemoteHistory.attendance
+              : selectedEmployee.attendanceLogs,
+            activities: selectedRemoteHistory?.activities.length
+              ? selectedRemoteHistory.activities
+              : selectedEmployee.activities,
+            todayAttendance:
+              selectedRemoteHistory?.attendance.find(
+                record => record.date === getTodayDateStr(),
+              ) || selectedEmployee.todayAttendance,
+            todayStatus: selectedRemoteHistory?.attendance.length
+              ? selectedRemoteHistory.attendance.some(record => record.inAt && !record.outAt)
+                ? 'On Duty'
+                : selectedRemoteHistory.attendance.some(record => record.inAt && record.outAt)
+                  ? 'Checked Out'
+                  : 'Not Checked In'
+              : selectedEmployee.todayStatus,
+          }}
           onBack={() => navigate('/dashboard/all-users/employees')}
           onEdit={() =>
             setEmployeeModal({ mode: 'edit', employee: selectedEmployee })

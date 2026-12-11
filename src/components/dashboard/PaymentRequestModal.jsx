@@ -4,8 +4,8 @@ import { FiSend, FiX } from 'react-icons/fi';
 import {
   MIN_WITHDRAWAL,
   PAYMENT_METHODS,
-  addPaymentRequest,
 } from '../../utils/paymentStorage';
+import { authorApi } from '../../features/dashboard/author/authorApi';
 
 const formatMoney = value => `৳${Number(value).toLocaleString('en-US')}`;
 
@@ -16,7 +16,6 @@ function PaymentRequestModal({
   open,
   onClose,
   availableBalance,
-  userId,
   onSubmitted,
 }) {
   if (!open) return null;
@@ -24,20 +23,19 @@ function PaymentRequestModal({
     <ModalContent
       onClose={onClose}
       availableBalance={availableBalance}
-      userId={userId}
       onSubmitted={onSubmitted}
     />
   );
 }
 
-function ModalContent({ onClose, availableBalance, userId, onSubmitted }) {
+function ModalContent({ onClose, availableBalance, onSubmitted }) {
   const [form, setForm] = useState({
     amount: '',
     method: PAYMENT_METHODS[0],
     account: '',
-    note: '',
   });
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const amountRef = useRef(null);
 
   useEffect(() => {
@@ -54,7 +52,7 @@ function ModalContent({ onClose, availableBalance, userId, onSubmitted }) {
     };
   }, [onClose]);
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault();
     const amount = Number(form.amount);
     if (!amount || amount < MIN_WITHDRAWAL) {
@@ -71,16 +69,21 @@ function ModalContent({ onClose, availableBalance, userId, onSubmitted }) {
       setError('Enter the account or mobile number to receive payment.');
       return;
     }
-    const request = addPaymentRequest({
-      userId,
-      amount,
-      method: form.method,
-      account: form.account.trim(),
-      note: form.note.trim(),
-    });
-    toast.success('Payment request submitted.');
-    onSubmitted?.(request);
-    onClose();
+    setSaving(true);
+    try {
+      const request = await authorApi.createPayoutRequest({
+        amount,
+        method: form.method.toUpperCase(),
+        accountNo: form.account.trim(),
+      });
+      toast.success('Payment request submitted.');
+      onSubmitted?.(request);
+      onClose();
+    } catch (requestError) {
+      setError(requestError.message || 'Payment request could not be submitted.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -213,20 +216,6 @@ function ModalContent({ onClose, availableBalance, userId, onSubmitted }) {
               />
             </label>
 
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-dark">
-                Note (optional)
-              </span>
-              <input
-                type="text"
-                value={form.note}
-                onChange={event =>
-                  setForm({ ...form, note: event.target.value })
-                }
-                placeholder="Anything we should know"
-                className={inputClasses}
-              />
-            </label>
           </div>
 
           {/* Footer: always visible */}
@@ -240,9 +229,10 @@ function ModalContent({ onClose, availableBalance, userId, onSubmitted }) {
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 font-semibold text-dark shadow-sm transition hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-dark focus-visible:ring-offset-2"
             >
-              <FiSend /> Request payment
+              <FiSend /> {saving ? 'Submitting...' : 'Request payment'}
             </button>
           </div>
         </form>

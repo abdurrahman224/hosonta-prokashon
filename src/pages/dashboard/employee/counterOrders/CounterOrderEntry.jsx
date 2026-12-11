@@ -6,13 +6,11 @@ import {
   FiCalendar,
   FiCheck,
   FiChevronUp,
-  FiDownload,
   FiMail,
   FiMapPin,
   FiMinus,
   FiPhone,
   FiPlus,
-  FiPrinter,
   FiRotateCcw,
   FiSave,
   FiSearch,
@@ -32,7 +30,6 @@ import { PRESET_COMMISSIONS } from './dummyData';
 import {
   PAYMENT_METHODS,
   PUBLISHER,
-  buildInvoiceHtml,
   paymentLabel,
 } from './invoiceUtils';
 
@@ -563,91 +560,6 @@ export default function CounterOrderEntry() {
   };
 
   /* ----- invoice ----- */
-  const invoiceData = () => ({
-    orderNumber,
-    shopName: shopName.trim() || '—',
-    phone,
-    address,
-    email,
-    representative: representative.trim(),
-    orderDate,
-    notes,
-    totalCopies: totals.copies,
-    subtotal: totals.gross,
-    disTotal: totals.afterItems,
-    commissionAmount: totals.commissionAmount,
-    itemDiscount: totals.itemDiscount,
-    orderDiscount: totals.orderDiscount,
-    netPayable: netBill,
-    previousDue,
-    paidAmount,
-    totalDue,
-    paymentLabel: usedMethods || paymentLabel(payments[0]?.method),
-    items: lines.map(l => ({
-      title: l.title,
-      price: l.price,
-      commission: l.pct,
-      netPrice: l.netPrice,
-      quantity: l.qty,
-      lineTotal: l.lineTotal,
-      discount: l.discount,
-    })),
-  });
-
-  const ensureReady = () => {
-    if (!shopName.trim()) {
-      toast.error('Select or enter a shop name');
-      return false;
-    }
-    if (lines.length === 0) {
-      toast.error('Add at least one book to the invoice');
-      return false;
-    }
-    return true;
-  };
-
-  const downloadInvoice = () => {
-    if (!ensureReady()) return;
-    const blob = new Blob([buildInvoiceHtml(invoiceData())], {
-      type: 'text/html;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `invoice-${(shopName || 'counter').trim().replace(/\s+/g, '-')}-${orderDate}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const printInvoice = () => {
-    if (!ensureReady()) return;
-    setCompletedOrder({
-      orderNumber: 'PREVIEW',
-      shopName: shopName.trim() || '—',
-      phone,
-      address,
-      repName: representative.trim(),
-      createdAt: orderDate,
-      subtotal: totals.gross,
-      commissionRate: defaultCommission,
-      commissionAmount: totals.commissionAmount,
-      totalAmount: netBill,
-      paidAmount,
-      dueAmount,
-      paymentMethod:
-        payments[0]?.method === 'due'
-          ? 'CASH'
-          : String(payments[0]?.method || 'CASH').toUpperCase(),
-      servedBy: currentUser?.name || 'Counter Staff',
-      items: lines.map(l => ({
-        title: l.title,
-        price: l.price,
-        quantity: l.qty,
-        lineTotal: l.lineTotal,
-      })),
-    });
-  };
-
   /* ----- draft ----- */
   const saveDraft = () => {
     try {
@@ -754,7 +666,7 @@ export default function CounterOrderEntry() {
     return null;
   };
 
-  const handleConfirm = async (mode = 'confirm') => {
+  const handleConfirm = async () => {
     if (submittingRef.current) return; // block double clicks
     const problem = validate();
     if (problem) return toast.error(problem);
@@ -829,13 +741,10 @@ export default function CounterOrderEntry() {
         : snapshotMemo;
 
       toast.success('Counter order created successfully!');
-      if (mode === 'confirm' || mode === 'print') {
-        setCompletedOrder(memoOrder);
-      }
+      setCompletedOrder(memoOrder);
       discardDraft();
       resetForm();
       setMobileOpen(false);
-      if (mode === 'new') phoneInputRef.current?.focus();
 
       // Refresh book stock after sale
       booksApi
@@ -868,7 +777,7 @@ export default function CounterOrderEntry() {
         paidInputRef.current?.focus();
       } else if (e.key === 'F8') {
         e.preventDefault();
-        handleConfirm('confirm');
+        handleConfirm();
       } else if (e.key === 'Escape') {
         setSuggestOpen(null);
         setBookOpen(false);
@@ -1900,22 +1809,6 @@ export default function CounterOrderEntry() {
               <div className="mt-5 grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={downloadInvoice}
-                  disabled={!lines.length}
-                  className={btnOutline}
-                >
-                  <FiDownload size={15} /> Download
-                </button>
-                <button
-                  type="button"
-                  onClick={printInvoice}
-                  disabled={!lines.length}
-                  className={btnOutline}
-                >
-                  <FiPrinter size={15} /> Print / PDF
-                </button>
-                <button
-                  type="button"
                   onClick={saveDraft}
                   className={btnOutline}
                 >
@@ -1930,10 +1823,10 @@ export default function CounterOrderEntry() {
                 </button>
               </div>
 
-              <div className="mt-3 space-y-2">
+              <div className="mt-3">
                 <button
                   type="button"
-                  onClick={() => handleConfirm('confirm')}
+                  onClick={handleConfirm}
                   disabled={!lines.length || submitting}
                   className={`${btnPrimary} w-full`}
                 >
@@ -1941,24 +1834,6 @@ export default function CounterOrderEntry() {
                   {submitting ? 'Creating Order...' : 'Confirm Order'}{' '}
                   <Kbd>F8</Kbd>
                 </button>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleConfirm('print')}
-                    disabled={!lines.length || submitting}
-                    className={btnOutline}
-                  >
-                    Confirm &amp; Print
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleConfirm('new')}
-                    disabled={!lines.length || submitting}
-                    className={btnOutline}
-                  >
-                    Confirm &amp; New
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -1991,7 +1866,7 @@ export default function CounterOrderEntry() {
           </button>
           <button
             type="button"
-            onClick={() => handleConfirm('confirm')}
+            onClick={handleConfirm}
             disabled={!lines.length || submitting}
             className={btnPrimary}
           >

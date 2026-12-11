@@ -185,6 +185,13 @@ export const storefrontApi = {
     }
   },
 
+  getPublicAuthorById(id) {
+    return apiRequest(`/public/authors/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      auth: false,
+    })
+  },
+
   async getBookReviews(bookId, { page = 1, limit = 20 } = {}) {
     const params = new URLSearchParams()
     params.set('page', String(page))

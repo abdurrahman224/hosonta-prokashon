@@ -11,6 +11,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
 import { storefrontApi } from '../../../features/storefront/storefrontApi';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
+import toast from 'react-hot-toast';
 
 /*
   প্রতিটি আইটেমে একটি টাইটেল থাকবে, আর তার নিচে এক বা একাধিক ছবি।
@@ -76,28 +78,49 @@ function PublishingTerms() {
   const navigate = useNavigate();
   const [hasAgreed, setHasAgreed] = useState(false);
   const [termsSections, setTermsSections] = useState({});
+  const [savingAgreement, setSavingAgreement] = useState(false);
   const isPending = currentUser?.status === 'pending';
 
   useEffect(() => {
     let active = true;
-    storefrontApi
-      .getPublicSettings()
-      .then(res => {
-        if (!active) return;
-        const sections = res?.data?.publishing_terms?.sections;
+    Promise.allSettled([
+      storefrontApi.getPublicSettings(),
+      authorApi.getPublishingTermsStatus(),
+    ]).then(([settingsResult, statusResult]) => {
+      if (!active) return;
+      if (settingsResult.status === 'fulfilled') {
+        const sections =
+          settingsResult.value?.data?.publishing_terms?.sections;
         if (sections && typeof sections === 'object') {
           setTermsSections(sections);
         }
-      })
-      .catch(() => {});
+      } else {
+        toast.error(settingsResult.reason?.message || 'Failed to load publishing terms.');
+      }
+      if (statusResult.status === 'fulfilled') {
+        const data = statusResult.value?.data || {};
+        setHasAgreed(
+          Boolean(data.agreed ?? data.hasAgreed ?? data.agreedToTerms),
+        );
+      } else {
+        toast.error(statusResult.reason?.message || 'Failed to load agreement status.');
+      }
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  const handleProceed = () => {
-    if (hasAgreed && !isPending) {
+  const handleProceed = async () => {
+    if (!hasAgreed || isPending || savingAgreement) return;
+    setSavingAgreement(true);
+    try {
+      await authorApi.agreeToPublishingTerms();
       navigate('/dashboard/books/new');
+    } catch (error) {
+      toast.error(error.message || 'Could not save your agreement.');
+    } finally {
+      setSavingAgreement(false);
     }
   };
 
@@ -183,7 +206,7 @@ function PublishingTerms() {
         <button
           type="button"
           onClick={handleProceed}
-          disabled={!hasAgreed || isPending}
+          disabled={!hasAgreed || isPending || savingAgreement}
           className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-bold text-dark transition hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-dark disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {isPending ? (
@@ -192,7 +215,7 @@ function PublishingTerms() {
             </>
           ) : (
             <>
-              Agree & Add New Book <FiArrowRight />
+              {savingAgreement ? 'Saving...' : 'Agree & Add New Book'} <FiArrowRight />
             </>
           )}
         </button>

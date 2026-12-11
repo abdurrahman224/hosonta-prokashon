@@ -10,7 +10,7 @@ const AuthorManagement = lazy(() => import('../../pages/dashboard/admin/AuthorMa
 const TotalCost = lazy(() => import('../../pages/dashboard/admin/TotalCost'))
 const MagazineManagement = lazy(() => import('../../pages/dashboard/admin/MagazineManagement'))
 const Reports = lazy(() => import('../../pages/dashboard/admin/Reports'))
-const DashboardSection = lazy(() => import('../../pages/dashboard/common/DashboardSection'))
+const Settings = lazy(() => import('../../pages/dashboard/admin/Settings'))
 const ExpenseProfiles = lazy(() => import('../../pages/dashboard/common/ExpenseProfiles'))
 
 export const adminRoutes = (
@@ -203,7 +203,7 @@ export const adminRoutes = (
       path="/dashboard/settings"
       element={
         <ProtectedRoute allowedRoles={['admin']}>
-          <DashboardSection title="Settings" />
+          <Settings />
         </ProtectedRoute>
       }
     />

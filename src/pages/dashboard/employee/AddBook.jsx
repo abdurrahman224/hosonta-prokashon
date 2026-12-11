@@ -21,6 +21,7 @@ import 'react-quill-new/dist/quill.snow.css';
 import 'react-datepicker/dist/react-datepicker.css';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
   booksApi,
   flattenCategories,
@@ -584,9 +585,25 @@ export default function AddBook() {
         ...(trimmedPdf ? { samplePdfUrl: trimmedPdf } : {}),
         salePrice: parseFloat(sellingPrice) || 0,
       };
+      const authorSubmissionBody = {
+        title: baseBody.title,
+        categoryId: baseBody.categoryId,
+        publisherId: baseBody.publisherId,
+        authorName: baseBody.authorName,
+        coverType: baseBody.coverType,
+        price: baseBody.price,
+        discountPercent: baseBody.discountPercent,
+      };
 
       if (isEditMode) {
-        await booksApi.updateBook(editBookId, baseBody);
+        if (isAuthor) {
+          await authorApi.updateBookSubmission(
+            editBookId,
+            authorSubmissionBody,
+          );
+        } else {
+          await booksApi.updateBook(editBookId, baseBody);
+        }
 
         const prevStatus = String(existingBook?.status || '').toUpperCase();
         const nextScheduledIso =
@@ -596,8 +613,11 @@ export default function AddBook() {
           : null;
 
         if (
+          !isAuthor &&
           finalStatus !== prevStatus ||
-          (finalStatus === 'SCHEDULED' && nextScheduledIso !== prevScheduledIso)
+          (!isAuthor &&
+            finalStatus === 'SCHEDULED' &&
+            nextScheduledIso !== prevScheduledIso)
         ) {
           await booksApi.updateBookStatus(editBookId, {
             status: finalStatus,
@@ -620,7 +640,11 @@ export default function AddBook() {
             : {}),
         };
 
-        await booksApi.createBook(createPayload);
+        if (isAuthor) {
+          await authorApi.createBookSubmission(authorSubmissionBody);
+        } else {
+          await booksApi.createBook(createPayload);
+        }
 
         if (finalStatus === 'PENDING') {
           toast.success('Book submitted for editorial review!');
