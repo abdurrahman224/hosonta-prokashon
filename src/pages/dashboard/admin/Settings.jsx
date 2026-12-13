@@ -33,7 +33,13 @@ function Settings() {
     if (!key.trim()) return
     setSaving(true)
     try {
-      await adminApi.updateSetting(key.trim(), value)
+      let parsedValue = value
+      try {
+        parsedValue = JSON.parse(value)
+      } catch {
+        // Plain-text settings remain valid API values.
+      }
+      await adminApi.updateSetting(key.trim(), parsedValue)
       toast.success('Setting saved.')
     } catch (error) {
       toast.error(error.message || 'Failed to save setting.')

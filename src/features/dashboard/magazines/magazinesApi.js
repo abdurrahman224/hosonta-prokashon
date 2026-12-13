@@ -72,8 +72,12 @@ export const magazinesApi = {
 
   async reviewMagazine(id, { status, note = '' } = {}) {
     const trimmedNote = String(note ?? '').trim()
+    const normalizedStatus = String(status || '').toUpperCase()
+    if (!['PUBLISHED', 'REJECTED'].includes(normalizedStatus)) {
+      throw new Error('Magazine review status must be PUBLISHED or REJECTED.')
+    }
     const body = {
-      status: String(status || '').toUpperCase(),
+      status: normalizedStatus,
       ...(trimmedNote ? { note: trimmedNote } : {}),
     }
 

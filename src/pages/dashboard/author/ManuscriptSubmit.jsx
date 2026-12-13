@@ -33,10 +33,8 @@ function ManuscriptSubmit() {
   const [loadingManuscripts, setLoadingManuscripts] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
-  const myManuscripts = manuscripts.filter(
-    manuscript => manuscript.authorId === currentUser.id,
-  );
-  const isPending = currentUser.status === 'pending';
+  const myManuscripts = manuscripts;
+  const isPending = currentUser?.status === 'pending';
   const wordCount = countWords(form.text);
 
   useEffect(() => {

@@ -114,11 +114,15 @@ export async function getCostsSummary() {
 }
 
 export function createBookCost({ bookId, productionType, amount, date, note }) {
+  const normalizedType = String(productionType || '').toUpperCase()
+  if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(normalizedType)) {
+    throw new Error('Book production cost type is not supported by the API.')
+  }
   return apiRequest('/costs/book', {
     method: 'POST',
     body: {
       bookId,
-      productionType,
+      productionType: normalizedType,
       amount,
       date: toApiDate(date),
       note,
@@ -142,6 +146,12 @@ export function createMarketingCost({ title, amount, date, note }) {
 
 export function updateCost(id, updates) {
   const body = { ...updates }
+  if (body.productionType) {
+    body.productionType = String(body.productionType).toUpperCase()
+    if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(body.productionType)) {
+      throw new Error('Book production cost type is not supported by the API.')
+    }
+  }
   if (body.date) body.date = toApiDate(body.date)
   return apiRequest(`/costs/${encodeURIComponent(id)}`, {
     method: 'PATCH',

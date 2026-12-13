@@ -139,16 +139,21 @@ export const adminApi = {
     getPayoutRows(
       await apiRequest(`/payouts?page=${page}&limit=${limit}`, { method: 'GET' }),
     ),
-  updatePayout: ({ id, status, adminNote = '' }) =>
-    apiRequest(`/payouts/${encodeURIComponent(id)}`, {
+  updatePayout: ({ id, status, adminNote = '' }) => {
+    const normalizedStatus = String(status || '').toUpperCase()
+    if (!['PAID', 'REJECTED'].includes(normalizedStatus)) {
+      throw new Error('Payout status must be PAID or REJECTED.')
+    }
+    return apiRequest(`/payouts/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: {
-        status: String(status || '').toUpperCase(),
+        status: normalizedStatus,
         ...(String(adminNote || '').trim()
           ? { adminNote: String(adminNote).trim() }
           : {}),
       },
-    }),
+    })
+  },
 
   // Settings
   getSetting: (key) =>

@@ -279,11 +279,15 @@ export function normalizeMyReview(raw) {
 export const userApi = {
   // Orders
   async createOrder({ paymentMethod = 'COD', addressId, items = [], note = '' }) {
+    const normalizedPaymentMethod = String(paymentMethod || 'COD').toUpperCase()
+    if (!['COD', 'BKASH', 'NAGAD'].includes(normalizedPaymentMethod)) {
+      throw new Error('Order payment method is not supported by the API.')
+    }
     const trimmedNote = String(note || '').trim()
     const response = await apiRequest('/orders', {
       method: 'POST',
       body: {
-        paymentMethod: String(paymentMethod || 'COD').toUpperCase(),
+        paymentMethod: normalizedPaymentMethod,
         addressId: String(addressId),
         items: items.map((item) => ({
           bookId: String(item.bookId),

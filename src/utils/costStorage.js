@@ -8,9 +8,8 @@ const MARKETING_COSTS_KEY = 'hosonta_marketing_costs';
 
 export const COST_TYPES = [
   'Binding',
-  'Cover & Design',
-  'Manuscript',
-  'Transport',
+  'Design',
+  'Editing',
   'Printing',
   'Paper',
   'Other',

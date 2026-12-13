@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import {
   FiAlertTriangle,
@@ -27,11 +28,7 @@ import { counterSalesApi } from '../../../../features/dashboard/counterSales/cou
 import { formatCurrency } from '../../../../utils/format';
 import CashMemoModal from './CashMemoModal';
 import { PRESET_COMMISSIONS } from './dummyData';
-import {
-  PAYMENT_METHODS,
-  PUBLISHER,
-  paymentLabel,
-} from './invoiceUtils';
+import { PAYMENT_METHODS, PUBLISHER, paymentLabel } from './invoiceUtils';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -40,6 +37,11 @@ const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 const normalizeDigits = str =>
   String(str || '').replace(/[০-৯]/g, d => String(BN_DIGITS.indexOf(d)));
 const normalizePhone = str => normalizeDigits(str).replace(/\D/g, '');
+// Phone key: digits only, without a leading 88 country code (8801711... -> 01711...)
+const phoneKey = str => {
+  const n = normalizePhone(str);
+  return n.length > 11 && n.startsWith('88') ? n.slice(2) : n;
+};
 const todayLocal = () => new Date().toLocaleDateString('en-CA');
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const clampPct = n => Math.max(0, Math.min(100, Number.isFinite(n) ? n : 0));
@@ -60,23 +62,23 @@ const newPayment = (method = 'cash') => ({
 /* Small UI pieces (outside the page so inputs never remount)          */
 /* ------------------------------------------------------------------ */
 const inputCls =
-  'h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm leading-[1.65] text-gray-800 shadow-xs placeholder:text-gray-400 focus:border-[#465fff] focus:outline-none focus-visible:outline-none';
-const iconInputCls = `${inputCls} pl-11`;
+  'h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#465fff] focus:outline-none focus-visible:outline-none';
+const iconInputCls = `${inputCls} pl-9`;
 const cellInputCls =
-  'h-9 w-full rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-800 focus:border-[#465fff] focus:outline-none focus-visible:outline-none';
-const labelCls = 'mb-1.5 block text-sm font-medium text-gray-700';
-const cardCls = 'rounded-2xl border border-gray-200 bg-white';
+  'h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-800 focus:border-[#465fff] focus:outline-none focus-visible:outline-none';
+const labelCls = 'mb-1 block text-xs font-medium text-gray-600';
+const cardCls = 'rounded-xl border border-gray-200 bg-white';
 const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-[#465fff] px-5 py-3 text-sm font-medium text-white shadow-xs transition hover:bg-[#3641f5] disabled:cursor-not-allowed disabled:bg-[#465fff]/40';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#465fff] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#3641f5] disabled:cursor-not-allowed disabled:bg-[#465fff]/40';
 const btnOutline =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-xs transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 function IconField({ icon: Icon, children }) {
   return (
     <div className="relative">
       <Icon
-        className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-        size={16}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+        size={14}
       />
       {children}
     </div>
@@ -85,10 +87,10 @@ function IconField({ icon: Icon, children }) {
 
 function CardHeader({ title, desc, right }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5">
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
       <div>
-        <h3 className="text-base font-medium text-gray-800">{title}</h3>
-        {desc && <p className="mt-0.5 text-sm text-gray-500">{desc}</p>}
+        <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
+        {desc && <p className="text-xs text-gray-500">{desc}</p>}
       </div>
       {right}
     </div>
@@ -97,7 +99,7 @@ function CardHeader({ title, desc, right }) {
 
 function Kbd({ children }) {
   return (
-    <kbd className="rounded border border-gray-300 bg-gray-50 px-1.5 py-0.5 text-[10px] font-semibold text-gray-500">
+    <kbd className="rounded border border-gray-300 bg-gray-50 px-1 py-px text-[10px] font-semibold text-gray-500">
       {children}
     </kbd>
   );
@@ -112,12 +114,12 @@ function SumRow({ label, value, tone, strong }) {
         : 'text-gray-600';
   return (
     <div
-      className={`flex items-center justify-between gap-3 py-1.5 text-sm ${
+      className={`flex items-center justify-between gap-3 py-0.5 text-xs ${
         strong ? 'font-semibold text-gray-900' : toneCls
       }`}
     >
       <span>{label}</span>
-      <span className={strong ? 'text-base' : 'font-medium'}>{value}</span>
+      <span className={strong ? 'text-sm' : 'font-medium'}>{value}</span>
     </div>
   );
 }
@@ -130,6 +132,7 @@ export default function CounterOrderEntry() {
 
   // Remote options & catalog
   const [shopOptions, setShopOptions] = useState([]);
+  const [shopExtra, setShopExtra] = useState({}); // id -> { phone, address, email } loaded in background
   const [apiBooks, setApiBooks] = useState([]);
   const [loadingInit, setLoadingInit] = useState(true);
 
@@ -207,6 +210,41 @@ export default function CounterOrderEntry() {
     };
   }, []);
 
+  /* ----- phone suggestions: the shop options list may not include phone
+     numbers, so load missing details quietly in the background (frontend only) ----- */
+  useEffect(() => {
+    const missing = shopOptions.filter(s => s?.id && !s.phone);
+    if (missing.length === 0) return undefined;
+    let active = true;
+    (async () => {
+      const BATCH = 8;
+      for (let i = 0; i < missing.length; i += BATCH) {
+        const chunk = missing.slice(i, i + BATCH);
+        const results = await Promise.allSettled(
+          chunk.map(s => counterSalesApi.getShopById(s.id)),
+        );
+        if (!active) return;
+        const patch = {};
+        results.forEach((r, idx) => {
+          if (r.status !== 'fulfilled') return;
+          const d = r.value?.data;
+          if (!d) return;
+          patch[chunk[idx].id] = {
+            phone: d.phone || '',
+            address: d.address || '',
+            email: d.email || '',
+          };
+        });
+        if (Object.keys(patch).length > 0) {
+          setShopExtra(prev => ({ ...prev, ...patch }));
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [shopOptions]);
+
   /* ----- Bengali IME-safe inputs ----- */
   const onCompStart = () => {
     composingRef.current = true;
@@ -234,35 +272,46 @@ export default function CounterOrderEntry() {
   /* ----- shop options & details ----- */
   const directory = useMemo(
     () =>
-      shopOptions.map(s => ({
-        id: s.id,
-        shopName: s.name || '',
-        name: s.name || '',
-        ownerName: s.ownerName || '',
-        representative: s.ownerName || '',
-        phone: s.phone || '',
-        address: s.address || '',
-        email: s.email || '',
-        commissionRate: s.commissionRate,
-        commission: s.commissionRate,
-      })),
-    [shopOptions],
+      shopOptions.map(s => {
+        const extra = shopExtra[s.id] || {};
+        return {
+          id: s.id,
+          shopName: s.name || '',
+          name: s.name || '',
+          ownerName: s.ownerName || '',
+          representative: s.ownerName || '',
+          phone: s.phone || extra.phone || '',
+          address: s.address || extra.address || '',
+          email: s.email || extra.email || '',
+          commissionRate: s.commissionRate,
+          commission: s.commissionRate,
+        };
+      }),
+    [shopOptions, shopExtra],
   );
 
   const customerSuggestions = useMemo(() => {
-    const q =
-      suggestOpen === 'phone'
-        ? normalizePhone(phone)
-        : shopName.trim().toLowerCase();
+    if (suggestOpen === 'phone') {
+      const q = phoneKey(phone);
+      if (!q) return directory.slice(0, 8);
+      const text = phone.trim().toLowerCase();
+      return directory
+        .filter(
+          c =>
+            phoneKey(c.phone).includes(q) ||
+            normalizePhone(c.phone).includes(q) ||
+            c.shopName.toLowerCase().includes(text),
+        )
+        .slice(0, 8);
+    }
+    const q = shopName.trim().toLowerCase();
     if (!q) return directory.slice(0, 8);
     return directory
-      .filter(c =>
-        suggestOpen === 'phone'
-          ? normalizePhone(c.phone).includes(q) ||
-            c.shopName.toLowerCase().includes(phone.trim().toLowerCase())
-          : c.shopName.toLowerCase().includes(q) ||
-            c.ownerName.toLowerCase().includes(q) ||
-            normalizePhone(c.phone).includes(normalizePhone(q)),
+      .filter(
+        c =>
+          c.shopName.toLowerCase().includes(q) ||
+          c.ownerName.toLowerCase().includes(q) ||
+          normalizePhone(c.phone).includes(normalizePhone(q)),
       )
       .slice(0, 8);
   }, [directory, phone, shopName, suggestOpen]);
@@ -292,7 +341,9 @@ export default function CounterOrderEntry() {
       setShopName(s.name || option.name || '');
       if (s.ownerName) setRepresentative(s.ownerName);
       if (s.phone) setPhone(s.phone);
-      const fullAddr = [s.address, s.area, s.district].filter(Boolean).join(', ');
+      const fullAddr = [s.address, s.area, s.district]
+        .filter(Boolean)
+        .join(', ');
       if (fullAddr) setAddress(fullAddr);
       if (s.email) setEmail(s.email);
       if (s.commissionRate != null && s.commissionRate !== '') {
@@ -310,9 +361,9 @@ export default function CounterOrderEntry() {
 
   const handlePhoneChange = value => {
     setPhone(value);
-    const n = normalizePhone(value);
+    const n = phoneKey(value);
     if (n.length >= 11) {
-      const hit = directory.find(c => normalizePhone(c.phone) === n);
+      const hit = directory.find(c => phoneKey(c.phone) === n);
       if (hit) {
         selectShopOption(hit);
         toast.success(`Shop found: "${hit.shopName}"`);
@@ -322,8 +373,8 @@ export default function CounterOrderEntry() {
 
   const isNewRetailer =
     !selectedShopId &&
-    normalizePhone(phone).length >= 11 &&
-    !directory.some(c => normalizePhone(c.phone) === normalizePhone(phone));
+    phoneKey(phone).length >= 11 &&
+    !directory.some(c => phoneKey(c.phone) === phoneKey(phone));
 
   /* ----- commission priority: book override > retailer default > global ----- */
   const globalCommission = useMemo(
@@ -559,7 +610,6 @@ export default function CounterOrderEntry() {
     setSelectedRowId(null);
   };
 
-  /* ----- invoice ----- */
   /* ----- draft ----- */
   const saveDraft = () => {
     try {
@@ -653,10 +703,21 @@ export default function CounterOrderEntry() {
       return 'A quantity is higher than the available stock';
     if (overCredit)
       return `Credit limit exceeded (limit ${formatCurrency(creditLimit)})`;
+    if (
+      payments.some(
+        p =>
+          !['cash', 'bkash', 'nagad', 'bank', 'due'].includes(
+            String(p.method).toLowerCase(),
+          ),
+      )
+    )
+      return 'Select a payment method supported by the counter-order API';
+    if (payments.some(p => p.method === 'due' && toNum(p.amount) > 0))
+      return 'Due is not a payment method; enter 0 for the due row';
     const needsTxn = payments.find(p => {
       const m = String(p.method).toLowerCase();
       return (
-        ['bkash', 'nagad', 'rocket', 'bank'].some(k => m.includes(k)) &&
+        ['bkash', 'nagad', 'bank'].some(k => m.includes(k)) &&
         toNum(p.amount) > 0 &&
         !p.txnId.trim()
       );
@@ -674,7 +735,12 @@ export default function CounterOrderEntry() {
     submittingRef.current = true;
     setSubmitting(true);
 
-    const firstPositivePayment = payments.find(p => toNum(p.amount) > 0);
+    const paymentEntries = paymentsTouched
+      ? payments.filter(p => p.method !== 'due' && toNum(p.amount) > 0)
+      : netBill > 0
+        ? [{ method: 'cash', amount: netBill, txnId: '' }]
+        : [];
+    const firstPositivePayment = paymentEntries[0];
     const rawMethod =
       firstPositivePayment?.method || payments[0]?.method || 'cash';
     const paymentMethod =
@@ -693,7 +759,7 @@ export default function CounterOrderEntry() {
         quantity: l.qty,
       })),
       commissionRate: defaultCommission,
-      paidAmount: Number(paidAmount) || 0,
+      paidAmount: 0,
       paymentMethod,
       ...(notes.trim() ? { note: notes.trim() } : {}),
     };
@@ -723,24 +789,60 @@ export default function CounterOrderEntry() {
     try {
       const res = await counterSalesApi.createCounterOrder(payload);
       const created = res?.data;
-      const memoOrder = created
-        ? {
-            ...snapshotMemo,
-            ...created,
-            shop: created.shop || {
-              name: snapshotMemo.shopName,
-              phone: snapshotMemo.phone,
-              address: snapshotMemo.address,
-              ownerName: snapshotMemo.repName,
-            },
-            items:
-              Array.isArray(created.items) && created.items.length > 0
-                ? created.items
-                : snapshotMemo.items,
-          }
-        : snapshotMemo;
+      if (!created?.id) {
+        throw new Error(
+          'The order was submitted but no order ID was returned. Refresh the orders list before retrying.',
+        );
+      }
 
-      toast.success('Counter order created successfully!');
+      let recordedPaidAmount = 0;
+      let paymentError = null;
+      for (const paymentEntry of paymentEntries) {
+        try {
+          await counterSalesApi.addCounterOrderPayment(created.id, {
+            amount: toNum(paymentEntry.amount),
+            method: paymentEntry.method,
+            transactionId: paymentEntry.txnId,
+          });
+          recordedPaidAmount = round2(
+            recordedPaidAmount + toNum(paymentEntry.amount),
+          );
+        } catch (error) {
+          paymentError = error;
+          break;
+        }
+      }
+
+      const memoOrder = {
+        ...snapshotMemo,
+        ...created,
+        paidAmount: recordedPaidAmount,
+        dueAmount: round2(Math.max(0, netBill - recordedPaidAmount)),
+        paymentStatus:
+          recordedPaidAmount >= netBill
+            ? 'paid'
+            : recordedPaidAmount > 0
+              ? 'partial'
+              : 'due',
+        shop: created.shop || {
+          name: snapshotMemo.shopName,
+          phone: snapshotMemo.phone,
+          address: snapshotMemo.address,
+          ownerName: snapshotMemo.repName,
+        },
+        items:
+          Array.isArray(created.items) && created.items.length > 0
+            ? created.items
+            : snapshotMemo.items,
+      };
+
+      if (paymentError) {
+        toast.error(
+          `Order ${created.id} was created, but a payment could not be recorded: ${paymentError.message || 'Unknown error'}`,
+        );
+      } else {
+        toast.success('Counter order created successfully!');
+      }
       setCompletedOrder(memoOrder);
       discardDraft();
       resetForm();
@@ -796,24 +898,26 @@ export default function CounterOrderEntry() {
   /* ----- render helpers ----- */
   const renderSuggest = () =>
     suggestOpen && customerSuggestions.length > 0 ? (
-      <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+      <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
         {customerSuggestions.map((c, i) => (
           <button
-            key={`${c.phone}-${c.shopName}-${i}`}
+            key={`${c.id}-${i}`}
             type="button"
             onMouseDown={e => e.preventDefault()}
             onClick={() => applyRetailer(c)}
-            className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-gray-100"
+            className="flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-gray-100"
           >
             <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-gray-800">
+              <span className="block truncate text-xs font-medium text-gray-800">
                 {c.shopName || '—'}
               </span>
-              <span className="block truncate text-xs text-gray-500">
+              <span className="block truncate text-[11px] text-gray-500">
                 {c.address || 'No address'}
               </span>
             </span>
-            <span className="shrink-0 text-xs text-gray-500">{c.phone}</span>
+            <span className="shrink-0 text-[11px] text-gray-500">
+              {c.phone}
+            </span>
           </button>
         ))}
       </div>
@@ -821,7 +925,7 @@ export default function CounterOrderEntry() {
 
   const breakdown = (
     <div className="divide-y divide-gray-100">
-      <div className="pb-2">
+      <div className="pb-1.5">
         <SumRow
           label={`Gross (MRP × ${totals.copies} copies)`}
           value={formatCurrency(totals.gross)}
@@ -847,7 +951,7 @@ export default function CounterOrderEntry() {
         )}
         <SumRow label="Net Bill" value={formatCurrency(netBill)} strong />
       </div>
-      <div className="py-2">
+      <div className="py-1.5">
         <SumRow
           label="Previous due"
           value={`+ ${formatCurrency(previousDue)}`}
@@ -859,14 +963,14 @@ export default function CounterOrderEntry() {
           strong
         />
       </div>
-      <div className="pt-2">
+      <div className="pt-1.5">
         <SumRow
           label={`Paid${usedMethods ? ` (${usedMethods})` : ''}`}
           value={`− ${formatCurrency(paidAmount)}`}
           tone="minus"
         />
         <div
-          className={`mt-1 flex items-center justify-between rounded-lg px-3 py-2.5 text-base font-semibold ${
+          className={`mt-1 flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm font-semibold ${
             totalDue > 0
               ? 'bg-[#fef3f2] text-[#d92d20]'
               : 'bg-[#ecfdf3] text-[#039855]'
@@ -880,18 +984,19 @@ export default function CounterOrderEntry() {
   );
 
   return (
-    <div className="space-y-6 pb-28 lg:pb-0">
-      {/* Page header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <div className="space-y-3 pb-24 lg:pb-0">
+      {/* Page header: title / memo / breadcrumb menu are commented out,
+          the "New Shop" button takes their place */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           <Link
             to="/dashboard/counter-orders"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 shadow-xs transition hover:bg-gray-50"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 transition hover:bg-gray-50"
             title="Back to list"
           >
-            <FiArrowLeft size={16} />
+            <FiArrowLeft size={15} />
           </Link>
-          <div>
+          {/* <div>
             <h2 className="text-xl font-semibold text-gray-800">
               New Counter Order
             </h2>
@@ -900,9 +1005,25 @@ export default function CounterOrderEntry() {
               <Kbd>Ctrl K</Kbd> books <Kbd>F4</Kbd> payment <Kbd>F8</Kbd>{' '}
               confirm
             </p>
-          </div>
+          </div> */}
+          <button
+            type="button"
+            onClick={() => setIsAddShopOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#465fff] px-3 text-xs font-semibold text-white transition hover:bg-[#3641f5]"
+          >
+            <FiPlus size={14} /> New Shop
+          </button>
+          {retailer ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf3] px-2 py-0.5 text-xs font-medium text-[#039855]">
+              <FiUserCheck size={12} /> Saved shop
+            </span>
+          ) : isNewRetailer ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#eff4ff] px-2 py-0.5 text-xs font-medium text-[#465fff]">
+              <FiPlus size={12} /> New shop
+            </span>
+          ) : null}
         </div>
-        <nav className="flex items-center gap-1.5 text-sm text-gray-500">
+        {/* <nav className="flex items-center gap-1.5 text-sm text-gray-500">
           <Link to="/dashboard" className="hover:text-gray-800">
             Dashboard
           </Link>
@@ -912,13 +1033,13 @@ export default function CounterOrderEntry() {
           </Link>
           <span>/</span>
           <span className="text-gray-800">New Order</span>
-        </nav>
+        </nav> */}
       </div>
 
       {hasDraft && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fedf89] bg-[#fffaeb] px-4 py-3 text-sm text-[#b54708]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#b54708]">
           <span>A saved draft is available on this device.</span>
-          <span className="flex gap-2">
+          <span className="flex gap-3">
             <button
               type="button"
               onClick={restoreDraft}
@@ -937,37 +1058,13 @@ export default function CounterOrderEntry() {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         {/* ============ LEFT COLUMN ============ */}
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-3">
           {/* 1. Shop information */}
           <div className={cardCls}>
-            <CardHeader
-              title="Shop Information"
-              desc="Pick a registered wholesale shop or add a new shop"
-              right={
-                <div className="flex items-center gap-2">
-                  {retailer ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf3] px-2.5 py-0.5 text-sm font-medium text-[#039855]">
-                      <FiUserCheck size={13} /> Saved shop
-                    </span>
-                  ) : isNewRetailer ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#eff4ff] px-2.5 py-0.5 text-sm font-medium text-[#465fff]">
-                      <FiPlus size={13} /> New shop
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => setIsAddShopOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
-                  >
-                    <FiPlus size={13} /> New Shop
-                  </button>
-                </div>
-              }
-            />
-            <div className="border-t border-gray-100 p-5 sm:p-6">
-              <div ref={customerBoxRef} className="grid gap-5 sm:grid-cols-2">
+            <div className="p-4">
+              <div ref={customerBoxRef} className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className={labelCls}>
                     Registered Shop <span className="text-[#f04438]">*</span>
@@ -1011,7 +1108,7 @@ export default function CounterOrderEntry() {
                       ref={phoneInputRef}
                       type="tel"
                       inputMode="tel"
-                      autoComplete="tel"
+                      autoComplete="off"
                       dir="auto"
                       value={phone}
                       onFocus={() => setSuggestOpen('phone')}
@@ -1035,7 +1132,7 @@ export default function CounterOrderEntry() {
                       type="text"
                       lang="bn"
                       dir="auto"
-                      autoComplete="organization"
+                      autoComplete="off"
                       spellCheck="false"
                       value={shopName}
                       onFocus={() => setSuggestOpen('shop')}
@@ -1122,7 +1219,7 @@ export default function CounterOrderEntry() {
                   </IconField>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className={labelCls}>Date</label>
                     <input
@@ -1151,28 +1248,30 @@ export default function CounterOrderEntry() {
 
               {/* Retailer account snapshot */}
               {(retailer || previousDue > 0) && (
-                <div className="mt-5 grid gap-3 rounded-xl bg-gray-50 p-4 sm:grid-cols-3">
+                <div className="mt-3 grid gap-2 rounded-lg bg-gray-50 px-3 py-2 sm:grid-cols-3">
                   <div>
-                    <p className="text-xs text-gray-500">Previous due</p>
+                    <p className="text-[11px] text-gray-500">Previous due</p>
                     <p
-                      className={`text-sm font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}
+                      className={`text-xs font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}
                     >
                       {formatCurrency(previousDue)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">Default commission</p>
-                    <p className="text-sm font-semibold text-gray-800">
+                    <p className="text-[11px] text-gray-500">
+                      Default commission
+                    </p>
+                    <p className="text-xs font-semibold text-gray-800">
                       {retailerRate != null && retailerRate !== ''
                         ? `${retailerRate}%`
                         : `${globalCommission}% (general)`}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-[11px] text-gray-500">
                       Credit limit / available
                     </p>
-                    <p className="text-sm font-semibold text-gray-800">
+                    <p className="text-xs font-semibold text-gray-800">
                       {creditLimit
                         ? `${formatCurrency(creditLimit)} / ${formatCurrency(availableCredit)}`
                         : 'Not set'}
@@ -1181,70 +1280,15 @@ export default function CounterOrderEntry() {
                 </div>
               )}
               {isNewRetailer && (
-                <p className="mt-3 text-xs text-gray-500">
-                  No matching registered shop found. Click &ldquo;+ New Shop&rdquo;
-                  above to register this shop first.
+                <p className="mt-2 text-[11px] text-gray-500">
+                  No matching registered shop found. Click &ldquo;New
+                  Shop&rdquo; above to register this shop first.
                 </p>
               )}
             </div>
           </div>
 
-          {/* 2. Commission */}
-          <div className={cardCls}>
-            <CardHeader
-              title="General Commission & Order Discount"
-              desc="Priority: book commission → retailer default → general commission"
-            />
-            <div className="flex flex-wrap items-end gap-5 border-t border-gray-100 p-5 sm:p-6">
-              <div>
-                <label className={labelCls}>General commission</label>
-                <div className="relative w-36">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    value={commissionInput}
-                    onChange={e => setCommissionInput(e.target.value)}
-                    className={`${inputCls} pr-10 text-right text-base font-semibold`}
-                    aria-label="General commission percentage"
-                  />
-                  <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-gray-500">
-                    %
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 pb-0.5">
-                {PRESET_COMMISSIONS.map(pct => (
-                  <button
-                    key={pct}
-                    type="button"
-                    onClick={() => setCommissionInput(String(pct))}
-                    className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                      globalCommission === pct
-                        ? 'bg-[#465fff]/10 text-[#465fff]'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                    }`}
-                  >
-                    {pct}%
-                  </button>
-                ))}
-              </div>
-              <div className="ml-auto">
-                <label className={labelCls}>Extra order discount (৳)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={orderDiscountInput}
-                  onChange={e => setOrderDiscountInput(e.target.value)}
-                  placeholder="0"
-                  className={`${inputCls} w-40 text-right font-medium`}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Books */}
+          {/* 2. Books (commission + order discount now sit in one slim row here) */}
           <div className={cardCls}>
             <CardHeader
               title="Add Books"
@@ -1254,14 +1298,70 @@ export default function CounterOrderEntry() {
                   <button
                     type="button"
                     onClick={() => setCartItems([])}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[#d92d20] transition hover:bg-[#fef3f2]"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#d92d20] transition hover:bg-[#fef3f2]"
                   >
-                    <FiTrash2 size={14} /> Clear All
+                    <FiTrash2 size={13} /> Clear All
                   </button>
                 )
               }
             />
-            <div className="space-y-5 border-t border-gray-100 p-5 sm:p-6">
+            <div className="space-y-3 border-t border-gray-100 p-4">
+              {/* Commission & order discount: book → retailer → general priority */}
+              <div
+                className="flex flex-wrap items-center gap-x-4 gap-y-2"
+                title="Priority: book commission → retailer default → general commission"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-gray-600">
+                    Commission
+                  </span>
+                  <div className="relative w-20">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={commissionInput}
+                      onChange={e => setCommissionInput(e.target.value)}
+                      className={`${cellInputCls} h-9 pr-6 text-right text-sm font-semibold`}
+                      aria-label="General commission percentage"
+                    />
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">
+                      %
+                    </span>
+                  </div>
+                  <div className="flex gap-1">
+                    {PRESET_COMMISSIONS.map(pct => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setCommissionInput(String(pct))}
+                        className={`rounded-md px-2 py-1 text-xs font-medium transition ${
+                          globalCommission === pct
+                            ? 'bg-[#465fff]/10 text-[#465fff]'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  <span className="text-xs font-medium text-gray-600">
+                    Extra discount (৳)
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={orderDiscountInput}
+                    onChange={e => setOrderDiscountInput(e.target.value)}
+                    placeholder="0"
+                    className={`${cellInputCls} h-9 w-24 text-right text-sm font-medium`}
+                  />
+                </div>
+              </div>
+
               <div ref={bookBoxRef} className="relative">
                 <IconField icon={FiSearch}>
                   <input
@@ -1279,9 +1379,9 @@ export default function CounterOrderEntry() {
                   />
                 </IconField>
                 {bookOpen && (
-                  <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
                     {bookResults.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-sm text-gray-400">
+                      <p className="px-3 py-4 text-center text-xs text-gray-400">
                         No books found
                       </p>
                     ) : (
@@ -1297,24 +1397,24 @@ export default function CounterOrderEntry() {
                             disabled={out}
                             onMouseDown={e => e.preventDefault()}
                             onClick={() => addBook(book)}
-                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {cover ? (
                               <img
                                 src={cover}
                                 alt=""
-                                className="h-12 w-9 shrink-0 rounded object-cover"
+                                className="h-10 w-7 shrink-0 rounded object-cover"
                               />
                             ) : (
-                              <span className="flex h-12 w-9 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-300">
-                                <FiShoppingBag size={14} />
+                              <span className="flex h-10 w-7 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-300">
+                                <FiShoppingBag size={12} />
                               </span>
                             )}
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-gray-800">
+                              <span className="block truncate text-xs font-medium text-gray-800">
                                 {book.title}
                               </span>
-                              <span className="block truncate text-xs text-gray-500">
+                              <span className="block truncate text-[11px] text-gray-500">
                                 {[
                                   book.author,
                                   book.category,
@@ -1325,16 +1425,16 @@ export default function CounterOrderEntry() {
                               </span>
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="block text-sm font-medium text-gray-800">
+                              <span className="block text-xs font-medium text-gray-800">
                                 ৳{book.price || book.offerPrice}
                               </span>
                               {out ? (
-                                <span className="text-xs text-[#d92d20]">
+                                <span className="text-[11px] text-[#d92d20]">
                                   Out of stock
                                 </span>
                               ) : (
                                 <span
-                                  className={`text-xs ${stock <= 5 ? 'text-[#b54708]' : 'text-gray-500'}`}
+                                  className={`text-[11px] ${stock <= 5 ? 'text-[#b54708]' : 'text-gray-500'}`}
                                 >
                                   Stock: {stock}
                                 </span>
@@ -1349,35 +1449,35 @@ export default function CounterOrderEntry() {
               </div>
 
               {lines.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-gray-300 py-12 text-center">
-                  <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400">
-                    <FiShoppingBag size={20} />
+                <div className="rounded-lg border border-dashed border-gray-300 py-6 text-center">
+                  <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-400">
+                    <FiShoppingBag size={16} />
                   </span>
-                  <p className="text-sm font-medium text-gray-700">
+                  <p className="text-xs font-medium text-gray-700">
                     No books have been added
                   </p>
-                  <p className="mt-0.5 text-sm text-gray-500">
+                  <p className="mt-0.5 text-[11px] text-gray-500">
                     Search above or scan a barcode. Press <Kbd>Ctrl K</Kbd> to
                     jump here.
                   </p>
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-xl border border-gray-200">
+                <div className="overflow-hidden rounded-lg border border-gray-200">
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[900px] text-left">
+                    <table className="w-full min-w-[780px] text-left">
                       <thead className="border-b border-gray-200 bg-gray-50">
-                        <tr className="text-xs font-medium text-gray-500">
-                          <th className="px-4 py-3">Book</th>
-                          <th className="px-3 py-3 text-right">MRP</th>
-                          <th className="px-3 py-3 text-center">Qty</th>
-                          <th className="px-3 py-3 text-center">Comm. %</th>
-                          <th className="px-3 py-3 text-right">Comm. ৳</th>
-                          <th className="px-3 py-3 text-right">Discount ৳</th>
-                          <th className="px-3 py-3 text-right">
+                        <tr className="text-[11px] font-medium text-gray-500">
+                          <th className="px-3 py-2">Book</th>
+                          <th className="px-2 py-2 text-right">MRP</th>
+                          <th className="px-2 py-2 text-center">Qty</th>
+                          <th className="px-2 py-2 text-center">Comm. %</th>
+                          <th className="px-2 py-2 text-right">Comm. ৳</th>
+                          <th className="px-2 py-2 text-right">Discount ৳</th>
+                          <th className="px-2 py-2 text-right">
                             Payable / copy
                           </th>
-                          <th className="px-4 py-3 text-right">Subtotal</th>
-                          <th className="w-10 py-3 pr-3" />
+                          <th className="px-3 py-2 text-right">Subtotal</th>
+                          <th className="w-8 py-2 pr-2" />
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
@@ -1391,33 +1491,33 @@ export default function CounterOrderEntry() {
                                 : ''
                             }
                           >
-                            <td className="px-4 py-3">
-                              <span className="block text-sm font-medium text-gray-800">
+                            <td className="px-3 py-2">
+                              <span className="block text-xs font-medium text-gray-800">
                                 {l.title}
                               </span>
-                              <span className="block text-xs text-gray-500">
+                              <span className="block text-[11px] text-gray-500">
                                 {[l.author, l.sku].filter(Boolean).join(' • ')}
                                 {(l.author || l.sku) && ' • '}Stock: {l.stock}
                               </span>
                               {l.qty >= l.stock && (
-                                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#b54708]">
-                                  <FiAlertTriangle size={11} /> Max stock
+                                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#b54708]">
+                                  <FiAlertTriangle size={10} /> Max stock
                                   reached
                                 </span>
                               )}
                             </td>
-                            <td className="px-3 py-3 text-right text-sm text-gray-600">
+                            <td className="px-2 py-2 text-right text-xs text-gray-600">
                               ৳{l.price}
                             </td>
-                            <td className="px-3 py-3">
-                              <div className="mx-auto flex w-28 items-center gap-1">
+                            <td className="px-2 py-2">
+                              <div className="mx-auto flex w-24 items-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => stepQuantity(l, -1)}
-                                  className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50"
+                                  className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50"
                                   aria-label="Decrease quantity"
                                 >
-                                  <FiMinus size={13} />
+                                  <FiMinus size={12} />
                                 </button>
                                 <input
                                   type="number"
@@ -1430,15 +1530,15 @@ export default function CounterOrderEntry() {
                                 <button
                                   type="button"
                                   onClick={() => stepQuantity(l, 1)}
-                                  className="flex h-9 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50"
+                                  className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50"
                                   aria-label="Increase quantity"
                                 >
-                                  <FiPlus size={13} />
+                                  <FiPlus size={12} />
                                 </button>
                               </div>
                             </td>
-                            <td className="px-3 py-3">
-                              <div className="relative mx-auto w-24">
+                            <td className="px-2 py-2">
+                              <div className="relative mx-auto w-20">
                                 <input
                                   type="number"
                                   min="0"
@@ -1449,24 +1549,24 @@ export default function CounterOrderEntry() {
                                   onChange={e =>
                                     setItemCommission(l, e.target.value)
                                   }
-                                  className={`${cellInputCls} pr-7 text-right ${
+                                  className={`${cellInputCls} pr-6 text-right ${
                                     l.custom
                                       ? 'border-[#f79009] bg-[#fffaeb] font-semibold text-[#b54708]'
                                       : 'placeholder:text-gray-500'
                                   }`}
                                   title="Leave blank to use the retailer / general commission"
                                 />
-                                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                                <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">
                                   %
                                 </span>
                               </div>
                             </td>
-                            <td className="px-3 py-3 text-right text-sm text-[#d92d20]">
+                            <td className="px-2 py-2 text-right text-xs text-[#d92d20]">
                               {l.commissionAmt > 0
                                 ? `− ${l.commissionAmt}`
                                 : '0'}
                             </td>
-                            <td className="px-3 py-3">
+                            <td className="px-2 py-2">
                               <input
                                 type="number"
                                 min="0"
@@ -1475,12 +1575,12 @@ export default function CounterOrderEntry() {
                                 onChange={e =>
                                   setItemDiscount(l, e.target.value)
                                 }
-                                className={`${cellInputCls} ml-auto w-24 text-right`}
+                                className={`${cellInputCls} ml-auto w-20 text-right`}
                               />
                             </td>
-                            <td className="px-3 py-3">
-                              <div className="relative ml-auto w-28">
-                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                            <td className="px-2 py-2">
+                              <div className="relative ml-auto w-24">
+                                <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">
                                   ৳
                                 </span>
                                 <input
@@ -1491,21 +1591,21 @@ export default function CounterOrderEntry() {
                                   onChange={e =>
                                     setDiscountPrice(l, e.target.value)
                                   }
-                                  className={`${cellInputCls} pl-6 text-right font-medium`}
+                                  className={`${cellInputCls} pl-5 text-right font-medium`}
                                 />
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-right text-sm font-medium text-gray-800">
+                            <td className="px-3 py-2 text-right text-xs font-medium text-gray-800">
                               {formatCurrency(l.lineTotal)}
                             </td>
-                            <td className="py-3 pr-3 text-right">
+                            <td className="py-2 pr-2 text-right">
                               <button
                                 type="button"
                                 onClick={() => removeItem(l.bookId)}
-                                className="rounded-lg p-2 text-gray-400 transition hover:bg-[#fef3f2] hover:text-[#d92d20]"
+                                className="rounded-md p-1.5 text-gray-400 transition hover:bg-[#fef3f2] hover:text-[#d92d20]"
                                 aria-label="Remove book"
                               >
-                                <FiTrash2 size={15} />
+                                <FiTrash2 size={14} />
                               </button>
                             </td>
                           </tr>
@@ -1517,7 +1617,7 @@ export default function CounterOrderEntry() {
               )}
 
               {lines.length > 0 && (
-                <p className="text-sm text-gray-500">
+                <p className="text-[11px] text-gray-500">
                   Editing the commission or payable price changes only that
                   book. Click a row and press <Kbd>Delete</Kbd> to remove it.
                 </p>
@@ -1525,11 +1625,11 @@ export default function CounterOrderEntry() {
             </div>
           </div>
 
-          {/* 4. Payment */}
+          {/* 3. Payment */}
           <div className={cardCls}>
             <CardHeader
               title="Payment"
-              desc="Leave the amount blank for full payment of this bill. Add rows for split payments."
+              desc="Leave the amount blank for full payment. Add rows for split payments."
               right={
                 <button
                   type="button"
@@ -1538,15 +1638,15 @@ export default function CounterOrderEntry() {
                   }
                   className={btnOutline}
                 >
-                  <FiPlus size={14} /> Add payment
+                  <FiPlus size={13} /> Add payment
                 </button>
               }
             />
-            <div className="space-y-4 border-t border-gray-100 p-5 sm:p-6">
+            <div className="space-y-3 border-t border-gray-100 p-4">
               {payments.map((p, idx) => (
                 <div
                   key={p.id}
-                  className="grid gap-3 rounded-xl border border-gray-200 p-3 sm:grid-cols-[1.2fr_1fr_1fr_auto]"
+                  className="grid gap-2 rounded-lg border border-gray-200 p-2.5 sm:grid-cols-[1.2fr_1fr_1fr_auto]"
                 >
                   <div>
                     <label className={labelCls}>Method</label>
@@ -1604,16 +1704,16 @@ export default function CounterOrderEntry() {
                       type="button"
                       disabled={payments.length === 1}
                       onClick={() => removePayment(p.id)}
-                      className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition hover:bg-[#fef3f2] hover:text-[#d92d20] disabled:opacity-30"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition hover:bg-[#fef3f2] hover:text-[#d92d20] disabled:opacity-30"
                       aria-label="Remove payment"
                     >
-                      <FiTrash2 size={15} />
+                      <FiTrash2 size={14} />
                     </button>
                   </div>
                 </div>
               ))}
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className={labelCls}>Previous due</label>
                   <input
@@ -1628,7 +1728,7 @@ export default function CounterOrderEntry() {
                     placeholder="0"
                     className={`${inputCls} font-medium ${previousDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
                   />
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-0.5 text-[11px] text-gray-500">
                     {previousDueAuto > 0
                       ? 'Taken from earlier orders; can be changed'
                       : 'Enter the previous due, if any'}
@@ -1657,10 +1757,10 @@ export default function CounterOrderEntry() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Received by</label>
-                  <div className="flex h-11 items-center rounded-lg bg-gray-50 px-4 text-sm text-gray-700">
+                  <div className="flex h-9 items-center rounded-lg bg-gray-50 px-3 text-sm text-gray-700">
                     {currentUser?.name || 'Counter Staff'}
                   </div>
                 </div>
@@ -1677,8 +1777,8 @@ export default function CounterOrderEntry() {
               </div>
 
               {overCredit && (
-                <p className="flex items-center gap-2 rounded-lg bg-[#fef3f2] px-3 py-2 text-sm text-[#d92d20]">
-                  <FiAlertTriangle size={14} /> Total due is above the retailer
+                <p className="flex items-center gap-2 rounded-lg bg-[#fef3f2] px-3 py-1.5 text-xs text-[#d92d20]">
+                  <FiAlertTriangle size={13} /> Total due is above the retailer
                   credit limit of {formatCurrency(creditLimit)}.
                 </p>
               )}
@@ -1686,15 +1786,14 @@ export default function CounterOrderEntry() {
           </div>
         </div>
 
-        {/* ============ RIGHT COLUMN: sticky bill + invoice ============ */}
+        {/* ============ RIGHT COLUMN: sticky live invoice (same layout as the confirmed memo) ============ */}
         <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
           <div className={cardCls}>
             <CardHeader
               title="Bill Summary"
-              desc="Live invoice preview"
               right={
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     paymentStatus === 'paid'
                       ? 'bg-[#ecfdf3] text-[#039855]'
                       : paymentStatus === 'partial'
@@ -1710,28 +1809,26 @@ export default function CounterOrderEntry() {
                 </span>
               }
             />
-            <div className="border-t border-gray-100 p-5">
+            <div className="border-t border-gray-100 p-4">
               {/* Invoice preview */}
-              <div className="border-b-2 border-gray-800 pb-3 text-center">
+              <div className="border-b-2 border-gray-800 pb-2 text-center">
                 {PUBLISHER.logo && (
                   <img
                     src={PUBLISHER.logo}
                     alt=""
-                    className="mx-auto mb-2 h-10 object-contain"
+                    className="mx-auto mb-1.5 h-8 object-contain"
                   />
                 )}
-                <h3 className="text-lg font-semibold text-gray-900">
+                <h3 className="text-sm font-semibold text-gray-900">
                   {PUBLISHER.name}
                 </h3>
-                <p className="mt-0.5 text-xs text-gray-500">
-                  {PUBLISHER.address}
-                </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-[11px] text-gray-500">{PUBLISHER.address}</p>
+                <p className="text-[11px] text-gray-500">
                   Mobile: {PUBLISHER.phone}
                 </p>
               </div>
 
-              <dl className="space-y-1 py-3 text-xs">
+              <dl className="space-y-0.5 py-2 text-[11px]">
                 {[
                   ['Memo', orderNumber],
                   ['Date', orderDate],
@@ -1740,7 +1837,7 @@ export default function CounterOrderEntry() {
                   ['Address', address],
                 ].map(([k, v]) => (
                   <div key={k} className="flex gap-2">
-                    <dt className="w-14 shrink-0 text-gray-500">{k}</dt>
+                    <dt className="w-12 shrink-0 text-gray-500">{k}</dt>
                     <dd className="min-w-0 break-words font-medium text-gray-800">
                       {v || '—'}
                     </dd>
@@ -1749,15 +1846,15 @@ export default function CounterOrderEntry() {
               </dl>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[320px] text-left text-xs">
+                <table className="w-full min-w-[300px] text-left text-[11px]">
                   <thead className="border-y border-gray-300 bg-gray-50">
                     <tr className="font-semibold text-gray-700">
-                      <th className="px-2 py-2">Sl</th>
-                      <th className="px-2 py-2">Book</th>
-                      <th className="px-2 py-2 text-right">Qty</th>
-                      <th className="px-2 py-2 text-right">MRP</th>
-                      <th className="px-2 py-2 text-right">Dis.</th>
-                      <th className="px-2 py-2 text-right">Total</th>
+                      <th className="px-1.5 py-1.5">Sl</th>
+                      <th className="px-1.5 py-1.5">Book</th>
+                      <th className="px-1.5 py-1.5 text-right">Qty</th>
+                      <th className="px-1.5 py-1.5 text-right">MRP</th>
+                      <th className="px-1.5 py-1.5 text-right">Dis.</th>
+                      <th className="px-1.5 py-1.5 text-right">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -1765,7 +1862,7 @@ export default function CounterOrderEntry() {
                       <tr>
                         <td
                           colSpan={6}
-                          className="px-2 py-6 text-center text-gray-400"
+                          className="px-2 py-4 text-center text-gray-400"
                         >
                           No books added
                         </td>
@@ -1773,14 +1870,20 @@ export default function CounterOrderEntry() {
                     ) : (
                       lines.map((l, i) => (
                         <tr key={l.bookId}>
-                          <td className="px-2 py-2 text-gray-500">{i + 1}</td>
-                          <td className="px-2 py-2 font-medium text-gray-800">
+                          <td className="px-1.5 py-1.5 text-gray-500">
+                            {i + 1}
+                          </td>
+                          <td className="px-1.5 py-1.5 font-medium text-gray-800">
                             {l.title}
                           </td>
-                          <td className="px-2 py-2 text-right">{l.qty}</td>
-                          <td className="px-2 py-2 text-right">{l.price}</td>
-                          <td className="px-2 py-2 text-right">{l.netPrice}</td>
-                          <td className="px-2 py-2 text-right font-medium">
+                          <td className="px-1.5 py-1.5 text-right">{l.qty}</td>
+                          <td className="px-1.5 py-1.5 text-right">
+                            {l.price}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right">
+                            {l.netPrice}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right font-medium">
                             {l.lineTotal}
                           </td>
                         </tr>
@@ -1790,9 +1893,9 @@ export default function CounterOrderEntry() {
                 </table>
               </div>
 
-              <div className="mt-4">{breakdown}</div>
+              <div className="mt-3">{breakdown}</div>
 
-              <div className="mt-5 grid grid-cols-2 gap-8 pt-6 text-center text-[11px] text-gray-500">
+              <div className="mt-4 grid grid-cols-2 gap-6 pt-4 text-center text-[10px] text-gray-500">
                 <div className="border-t border-gray-400 pt-1">
                   Customer acknowledgment
                 </div>
@@ -1800,37 +1903,37 @@ export default function CounterOrderEntry() {
                   Authorized signature
                 </div>
               </div>
-              <p className="mt-3 text-[11px] leading-4 text-gray-400">
+              <p className="mt-2 text-[10px] leading-4 text-gray-400">
                 Terms: Sold books are not returnable without a valid memo. Dues
                 must be cleared within the agreed period.
               </p>
 
               {/* Actions */}
-              <div className="mt-5 grid grid-cols-2 gap-2">
+              <div className="mt-4 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={saveDraft}
                   className={btnOutline}
                 >
-                  <FiSave size={15} /> Save Draft
+                  <FiSave size={14} /> Save Draft
                 </button>
                 <button
                   type="button"
                   onClick={resetForm}
                   className={btnOutline}
                 >
-                  <FiRotateCcw size={15} /> Clear Form
+                  <FiRotateCcw size={14} /> Clear Form
                 </button>
               </div>
 
-              <div className="mt-3">
+              <div className="mt-2">
                 <button
                   type="button"
                   onClick={handleConfirm}
                   disabled={!lines.length || submitting}
                   className={`${btnPrimary} w-full`}
                 >
-                  <FiCheck size={16} />{' '}
+                  <FiCheck size={15} />{' '}
                   {submitting ? 'Creating Order...' : 'Confirm Order'}{' '}
                   <Kbd>F8</Kbd>
                 </button>
@@ -1847,20 +1950,20 @@ export default function CounterOrderEntry() {
             {breakdown}
           </div>
         )}
-        <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(o => !o)}
             className="min-w-0 flex-1 text-left"
           >
-            <span className="flex items-center gap-1 text-xs text-gray-500">
+            <span className="flex items-center gap-1 text-[11px] text-gray-500">
               Net bill · Due {formatCurrency(totalDue)}
               <FiChevronUp
                 size={12}
                 className={mobileOpen ? 'rotate-180' : ''}
               />
             </span>
-            <span className="block truncate text-lg font-semibold text-gray-900">
+            <span className="block truncate text-base font-semibold text-gray-900">
               {formatCurrency(netBill)}
             </span>
           </button>
@@ -1870,17 +1973,44 @@ export default function CounterOrderEntry() {
             disabled={!lines.length || submitting}
             className={btnPrimary}
           >
-            <FiCheck size={16} /> {submitting ? 'Saving...' : 'Confirm'}
+            <FiCheck size={15} /> {submitting ? 'Saving...' : 'Confirm'}
           </button>
         </div>
       </div>
 
-      {completedOrder && (
-        <CashMemoModal
-          order={completedOrder}
-          onClose={() => setCompletedOrder(null)}
-        />
-      )}
+      {/* After confirming, the memo opens and goes straight to print */}
+      {completedOrder &&
+        createPortal(
+          <div id="print-memo-root">
+            {/* Print: hide the whole app, show only the memo/invoice */}
+            <style>{`
+              @page { size: A4; margin: 8mm; }
+              @media print {
+                body > *:not(#print-memo-root) { display: none !important; }
+                html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+                #print-memo-root, #print-memo-root * {
+                  max-height: none !important;
+                  overflow: visible !important;
+                }
+                #print-memo-root [class*="fixed"],
+                #print-memo-root [class*="absolute"] {
+                  position: static !important;
+                  inset: auto !important;
+                  background: transparent !important;
+                  box-shadow: none !important;
+                  backdrop-filter: none !important;
+                }
+                #print-memo-root button { display: none !important; }
+              }
+            `}</style>
+            <CashMemoModal
+              order={completedOrder}
+              autoPrint
+              onClose={() => setCompletedOrder(null)}
+            />
+          </div>,
+          document.body,
+        )}
 
       <AddShopModal
         isOpen={isAddShopOpen}

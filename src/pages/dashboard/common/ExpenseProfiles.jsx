@@ -419,6 +419,9 @@ export default function ExpenseProfiles() {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentUser } = useAuth();
+  const canLoadStaff = ['ADMIN', 'SUPER_ADMIN'].includes(
+    String(currentUser?.rawRole || currentUser?.role || '').toUpperCase(),
+  );
 
   const basePath = location.pathname.startsWith(
     '/dashboard/all-users/expense-profiles',
@@ -466,7 +469,7 @@ export default function ExpenseProfiles() {
         getAllCosts(),
         getCostBooks(),
         getCostsSummary(),
-        ordersApi.getStaffUsers(),
+        canLoadStaff ? ordersApi.getStaffUsers() : Promise.resolve([]),
       ]);
 
       if (costsRes.status === 'fulfilled') {
@@ -491,7 +494,11 @@ export default function ExpenseProfiles() {
 
       if (staffRes.status === 'fulfilled' && Array.isArray(staffRes.value) && staffRes.value.length > 0) {
         setStaffList(staffRes.value);
-      } else if (currentUser?.id) {
+      } else {
+        if (staffRes.status === 'rejected' && canLoadStaff) {
+          setLoadError(staffRes.reason?.message || 'Unable to load staff users.');
+        }
+        if (!currentUser?.id) return;
         setStaffList([
           {
             id: currentUser.id,
@@ -504,7 +511,7 @@ export default function ExpenseProfiles() {
     } finally {
       setLoading(false);
     }
-  }, [currentUser]);
+  }, [canLoadStaff, currentUser]);
 
   useEffect(() => {
     loadExpenseData();

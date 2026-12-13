@@ -83,6 +83,8 @@ function BookDetails() {
   });
   const [reviewsLoadedSlug, setReviewsLoadedSlug] = useState('');
   const [editingReview, setEditingReview] = useState(null);
+  const [authorBooks, setAuthorBooks] = useState([]);
+  const [authorBooksError, setAuthorBooksError] = useState('');
   const [selectedRating, setSelectedRating] = useState(0);
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
   const [isPdfOpen, setIsPdfOpen] = useState(
@@ -162,6 +164,35 @@ function BookDetails() {
   const isReviewLoading = Boolean(slug) && reviewsLoadedSlug !== slug;
   const book = apiState.loadedSlug === slug ? apiState.book : null;
 
+  useEffect(() => {
+    if (!book?.authorId) {
+      setAuthorBooks([]);
+      setAuthorBooksError('');
+      return undefined;
+    }
+    let active = true;
+    setAuthorBooksError('');
+    storefrontApi
+      .getStoreBooks({ page: 1, limit: 100, sort: 'newest' })
+      .then(response => {
+        if (!active) return;
+        const books = Array.isArray(response?.data) ? response.data : [];
+        setAuthorBooks(
+          books.filter(
+            item => String(item.authorId) === String(book.authorId) && String(item.id) !== String(book.id),
+          ),
+        );
+      })
+      .catch(error => {
+        if (!active) return;
+        setAuthorBooks([]);
+        setAuthorBooksError(error.message || 'লেখকের বই লোড করা যায়নি।');
+      });
+    return () => {
+      active = false;
+    };
+  }, [book?.authorId, book?.id]);
+
   if (isLoading) {
     return <BookDetailsSkeleton />;
   }
@@ -197,7 +228,6 @@ function BookDetails() {
 
   const stockedBook = book;
   const outOfStock = Number(stockedBook.stock ?? 0) <= 0;
-  const authorBooks = [];
   const bookCategories = getBookCategories(stockedBook);
   const { originalPrice, sellingPrice, discountPercent, hasDiscount } =
     getBookPricing(stockedBook);
@@ -514,6 +544,11 @@ function BookDetails() {
           </div>
         </section>
 
+        {authorBooksError && (
+          <p role="alert" className="pt-6 text-sm text-red-600">
+            {authorBooksError}
+          </p>
+        )}
         {authorBooks.length > 0 && (
           <section className="border-t border-dark/10 pt-5">
             <div className="flex items-center gap-3">

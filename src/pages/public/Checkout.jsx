@@ -14,7 +14,6 @@ const paymentOptions = [
   { value: 'cod', label: 'ক্যাশ অন ডেলিভারি' },
   { value: 'bkash', label: 'bKash' },
   { value: 'nagad', label: 'Nagad' },
-  { value: 'rocket', label: 'Rocket' },
 ]
 
 const emptyAddress = {
@@ -50,11 +49,10 @@ function Checkout() {
   const [orderNote, setOrderNote] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [payment, setPayment] = useState({ number: '', transactionId: '' })
-  const [coupon, setCoupon] = useState('')
-  const [appliedCoupon, setAppliedCoupon] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [deliveryCharges, setDeliveryCharges] = useState({ insideDhaka: 60, outsideDhaka: 120 })
+  const [deliveryCharges, setDeliveryCharges] = useState(null)
+  const [settingsError, setSettingsError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -62,15 +60,30 @@ function Checkout() {
       .getPublicSettings()
       .then((res) => {
         if (!active) return
-        const charges = res?.data?.delivery_charges
-        if (charges) {
-          setDeliveryCharges({
-            insideDhaka: Number(charges.insideDhaka ?? 60),
-            outsideDhaka: Number(charges.outsideDhaka ?? 120),
-          })
+        const settings = res?.data?.settings || res?.data || {}
+        let charges = settings.delivery_charges
+        if (typeof charges === 'string') {
+          charges = JSON.parse(charges)
+        }
+        const insideDhaka = Number(charges?.insideDhaka)
+        const outsideDhaka = Number(charges?.outsideDhaka)
+        if (
+          !Number.isFinite(insideDhaka) ||
+          insideDhaka < 0 ||
+          !Number.isFinite(outsideDhaka) ||
+          outsideDhaka < 0
+        ) {
+          throw new Error('Delivery charges are not configured correctly.')
+        }
+        setDeliveryCharges({ insideDhaka, outsideDhaka })
+      })
+      .catch((settingsLoadError) => {
+        if (active) {
+          setSettingsError(
+            settingsLoadError?.message || 'Failed to load delivery charges.',
+          )
         }
       })
-      .catch(() => {})
 
     if (currentUser && getAccessToken()) {
       userApi
@@ -100,9 +113,12 @@ function Checkout() {
   const isInsideDhaka =
     shippingAddress.district?.trim().toLowerCase().includes('ঢাকা') ||
     shippingAddress.district?.trim().toLowerCase() === 'dhaka'
-  const delivery = isInsideDhaka ? deliveryCharges.insideDhaka : deliveryCharges.outsideDhaka
-  const discount = appliedCoupon ? Math.round(cartTotal * 0.1) : 0
-  const total = cartTotal - discount + delivery
+  const delivery = deliveryCharges
+    ? isInsideDhaka
+      ? deliveryCharges.insideDhaka
+      : deliveryCharges.outsideDhaka
+    : null
+  const total = delivery === null ? null : cartTotal + delivery
 
   const validateAddress = () => {
     const fullName = shippingAddress.fullName || shippingAddress.name || ''
@@ -165,6 +181,12 @@ function Checkout() {
   }
 
   const submitOrder = async () => {
+    if (!deliveryCharges) {
+      setError(
+        settingsError || 'Delivery charges are unavailable. Please try again later.',
+      )
+      return
+    }
     if (!selectedAddressId) {
       setError('একটি ডেলিভারি ঠিকানা নির্বাচন করুন।')
       setStep(1)
@@ -180,8 +202,6 @@ function Checkout() {
           `Payment: ${paymentMethod.toUpperCase()} (${payment.number.trim()}, TrxID: ${payment.transactionId.trim()})`,
         )
       }
-      if (appliedCoupon) noteParts.push('Coupon: HASANTA10')
-
       const res = await userApi.createOrder({
         paymentMethod: paymentMethod.toUpperCase(),
         addressId: selectedAddressId,
@@ -214,6 +234,11 @@ function Checkout() {
     <main className="bg-cream px-5 py-10 md:px-8 md:py-14">
       <div className="mx-auto max-w-7xl">
         <PageHeader title="চেকআউট" description="আপনার অর্ডারের তথ্য নিশ্চিত করুন।" />
+        {settingsError && (
+          <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            {settingsError}
+          </p>
+        )}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,0.7fr)]">
           <section className="rounded-xl bg-white p-5 md:p-7">
             <div className="mb-8 grid grid-cols-3 gap-2">
@@ -273,20 +298,9 @@ function Checkout() {
             )}
           </section>
           <OrderSummary
-            items={items}
             subtotal={cartTotal}
             delivery={delivery}
-            discount={discount}
             total={total}
-            coupon={coupon}
-            setCoupon={setCoupon}
-            applied={appliedCoupon}
-            onCoupon={() => {
-              if (coupon.trim().toUpperCase() === 'HASANTA10') {
-                setAppliedCoupon(true)
-                toast.success('১০% ছাড় প্রয়োগ হয়েছে।')
-              } else toast.error('কুপন কোডটি সঠিক নয়।')
-            }}
           />
         </div>
       </div>
@@ -526,7 +540,7 @@ function ReviewStep({ address, method, note, items, error, onBack, onSubmit, isS
   )
 }
 
-function OrderSummary({ subtotal, delivery, discount, total, coupon, setCoupon, applied, onCoupon }) {
+function OrderSummary({ subtotal, delivery, total }) {
   return (
     <aside className="h-fit rounded-xl bg-white p-5 shadow-sm lg:sticky lg:top-24 md:p-7">
       <h2 className="font-heading text-2xl font-bold">অর্ডার সারাংশ</h2>
@@ -537,34 +551,12 @@ function OrderSummary({ subtotal, delivery, discount, total, coupon, setCoupon, 
         </div>
         <div className="flex justify-between">
           <span>ডেলিভারি</span>
-          <span>৳{delivery}</span>
+          <span>{delivery === null ? '—' : `৳${delivery}`}</span>
         </div>
-        {discount > 0 && (
-          <div className="flex justify-between text-emerald-600">
-            <span>ছাড়</span>
-            <span>−৳{discount}</span>
-          </div>
-        )}
-      </div>
-      <div className="mt-5 flex gap-2">
-        <input
-          value={coupon}
-          onChange={(event) => setCoupon(event.target.value)}
-          placeholder="HASANTA10"
-          className="min-w-0 flex-1 rounded-md border border-dark/10 bg-cream px-3 py-2.5 text-sm"
-        />
-        <button
-          type="button"
-          disabled={applied}
-          onClick={onCoupon}
-          className="rounded-md border px-3 py-2.5 text-sm font-semibold disabled:opacity-50"
-        >
-          প্রয়োগ
-        </button>
       </div>
       <div className="mt-6 flex justify-between border-t border-dark/10 pt-5 text-lg font-bold">
         <span>মোট</span>
-        <span>৳{total}</span>
+        <span>{total === null ? '—' : `৳${total}`}</span>
       </div>
     </aside>
   )

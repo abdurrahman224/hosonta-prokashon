@@ -99,7 +99,7 @@ function ReviewModal({ item, kind = 'book', onClose, onDecision }) {
           {error && <p className="mt-2 flex items-center gap-2 text-sm text-red-600"><FiAlertCircle /> {error}</p>}
           <div className="mt-6 flex flex-wrap justify-end gap-3">
             <button type="button" onClick={() => decide('reject')} className="inline-flex items-center gap-2 rounded-md border border-red-200 px-4 py-2.5 font-semibold text-red-600 hover:bg-red-50"><FiX /> প্রত্যাখ্যান</button>
-            <button type="button" onClick={() => decide('revision')} className="rounded-md border border-amber-200 px-4 py-2.5 font-semibold text-amber-700 hover:bg-amber-50">সংশোধন চান</button>
+            {!isMagazine && <button type="button" onClick={() => decide('revision')} className="rounded-md border border-amber-200 px-4 py-2.5 font-semibold text-amber-700 hover:bg-amber-50">সংশোধন চান</button>}
             <button type="button" onClick={() => decide('approve')} className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700"><FiCheckCircle /> অনুমোদন</button>
           </div>
         </div>

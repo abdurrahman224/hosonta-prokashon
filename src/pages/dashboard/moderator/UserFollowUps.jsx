@@ -12,14 +12,7 @@ import {
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
-import {
-  getFollowUpSettings,
-  getTodayFollowUpStats,
-  getUserCartItems,
-  getUserWishlistIds,
-} from '../../../utils/followUpStorage';
 import { UserDetailsView } from '../admin/UsersManagement';
 
 const formatCurrency = (value) =>
@@ -47,7 +40,8 @@ function formatFollowUpStatus(status) {
   const upper = String(status || '').toUpperCase();
   const labels = {
     PENDING: 'Pending',
-    INTERESTED: 'Interested - Hot Lead',
+    INTERESTED: 'Interested',
+    HOT_LEAD: 'Hot Lead',
     CALLBACK_REQUESTED: 'Callback Requested',
     ORDERED: 'Placed Order',
     PLACED_ORDER: 'Placed Order',
@@ -57,11 +51,13 @@ function formatFollowUpStatus(status) {
 
 export default function UserFollowUps() {
   const { currentUser, users: authUsers = [] } = useAuth();
-  const { orders = [], books = [] } = useData();
   const isModerator = currentUser?.role === 'moderator';
 
   const [refreshTick, setRefreshTick] = useState(0);
-  const triggerRefresh = () => setRefreshTick((t) => t + 1);
+  const triggerRefresh = () => {
+    setApiLoading(true);
+    setRefreshTick(t => t + 1);
+  };
 
   const [activeTab, setActiveTab] = useState('queue'); // 'queue' | 'history'
   const [search, setSearch] = useState('');
@@ -76,7 +72,6 @@ export default function UserFollowUps() {
 
   useEffect(() => {
     let active = true;
-    setApiLoading(true);
     Promise.all([
       moderatorApi.getFollowUps({ page: 1, limit: 100 }),
       moderatorApi.getFollowUpCustomers({ page: 1, limit: 100 }),
@@ -118,8 +113,7 @@ export default function UserFollowUps() {
     [authUsers]
   );
 
-  const { settings, logs, processedUsers, todayStats } = useMemo(() => {
-    const cfg = getFollowUpSettings();
+  const { logs, processedUsers, todayStats } = useMemo(() => {
     const mapLog = record => {
       const customer = record.customer || record.user || {};
       return {
@@ -130,6 +124,8 @@ export default function UserFollowUps() {
         userPhone: record.customerPhone || record.userPhone || customer.phone || '',
         followedByName:
           record.assignee?.name || record.followedBy?.name || record.followedByName || '',
+        followedById:
+          record.assignee?.id || record.followedBy?.id || record.followedById || '',
         followedByRole:
           record.followedBy?.role || record.followedByRole || '',
         outcome: record.status || record.outcome || '',
@@ -153,25 +149,34 @@ export default function UserFollowUps() {
         const user = record.customer || record.user || record;
         const userId = user.id || record.customerId || record.userId;
         if (!userId) return null;
-        const userOrders = orders.filter(
-          (o) =>
-            (o.userId && String(o.userId) === String(userId)) ||
-            (o.phone && user.phone && o.phone === user.phone) ||
-            (o.customerName && user.name && o.customerName === user.name)
+        const userOrders = Array.isArray(record.orders)
+          ? record.orders
+          : Array.isArray(user.orders)
+            ? user.orders
+            : [];
+        const userBooks = Array.isArray(record.books)
+          ? record.books
+          : Array.isArray(user.books)
+            ? user.books
+            : [];
+        const orderCount = Number(record.orderCount ?? user.orderCount ?? 0);
+        const totalSpent = Number(record.totalSpent ?? user.totalSpent ?? 0);
+        const deliveredCount = Number(
+          record.deliveredCount ?? user.deliveredCount ?? 0,
         );
-        const orderCount = userOrders.length;
-        const totalSpent = userOrders.reduce((s, o) => s + Number(o.total || 0), 0);
-        const deliveredCount = userOrders.filter((o) => o.status === 'delivered').length;
-        const deliveryRate =
-          orderCount > 0
-            ? Math.round((deliveredCount / orderCount) * 100)
-            : user.deliveryRate ?? 100;
+        const deliveryRate = Number(
+          record.deliveryRate ?? user.deliveryRate ?? 0,
+        );
         const wishlistIds = Array.isArray(record.wishlistIds)
           ? record.wishlistIds
-          : getUserWishlistIds(user);
+          : Array.isArray(user.wishlistIds)
+            ? user.wishlistIds
+            : [];
         const cartItems = Array.isArray(record.cartItems)
           ? record.cartItems
-          : getUserCartItems(user);
+          : Array.isArray(user.cartItems)
+            ? user.cartItems
+            : [];
         const cartCount = cartItems.reduce((s, item) => s + Number(item.quantity || 1), 0);
         const followUpAssignment =
           assignments.get(String(userId)) ||
@@ -199,9 +204,11 @@ export default function UserFollowUps() {
         return {
           ...user,
           id: userId,
+          orders: userOrders,
+          books: userBooks,
           phone: toEnDigits(user.phone || ''),
-          orderCount: Number(record.orderCount ?? orderCount),
-          totalSpent: Number(record.totalSpent ?? totalSpent),
+          orderCount,
+          totalSpent,
           deliveredCount,
           deliveryRate,
           wishlistIds,
@@ -215,17 +222,27 @@ export default function UserFollowUps() {
       })
       .filter(Boolean);
 
-    const stats = getTodayFollowUpStats(
-      isModerator ? currentUser?.id : cfg.assignedModeratorId
+    const today = new Date().toISOString().slice(0, 10);
+    const todayLogs = allLogs.filter(
+      log => String(log.createdAt || '').slice(0, 10) === today,
     );
+    const relevantTodayLogs = isModerator
+      ? todayLogs.filter(
+          log => String(log.followedById || '') === String(currentUser?.id || ''),
+        )
+      : todayLogs;
+    const stats = {
+      uniqueUsersToday: new Set(
+        relevantTodayLogs.filter(log => log.userId).map(log => String(log.userId)),
+      ).size,
+    };
 
     return {
-      settings: cfg,
       logs: allLogs,
       processedUsers: mapped,
       todayStats: stats,
     };
-  }, [apiCustomers, apiFollowUps, apiLoaded, orders, isModerator, currentUser?.id]);
+  }, [apiCustomers, apiFollowUps, apiLoaded, isModerator, currentUser?.id]);
 
   const activeProfileUser = useMemo(() => {
     if (!selectedUserId) return null;
@@ -250,7 +267,7 @@ export default function UserFollowUps() {
         if (statusFilter === 'pending' && curStatus !== 'Pending') return false;
         if (
           statusFilter === 'interested' &&
-          !['Interested - Hot Lead', 'Will Order Soon', 'Callback Requested'].includes(curStatus)
+          !['Interested', 'Hot Lead', 'Will Order Soon', 'Callback Requested'].includes(curStatus)
         ) {
           return false;
         }
@@ -295,10 +312,13 @@ export default function UserFollowUps() {
         new Set(
           [
             ...(quickFollowUpUser.cartItems || []).map(
-              (c) => books.find((b) => String(b.id) === String(c.bookId))?.title
+              c => c.title || c.book?.title || c.bookTitle,
             ),
             ...(quickFollowUpUser.wishlistIds || []).map(
-              (id) => books.find((b) => String(b.id) === String(id))?.title
+              item =>
+                typeof item === 'object'
+                  ? item.title || item.book?.title || item.bookTitle
+                  : '',
             ),
           ].filter(Boolean)
         )
@@ -312,8 +332,8 @@ export default function UserFollowUps() {
       <UserDetailsView
         user={activeProfileUser}
         onBack={() => setSelectedUserId(null)}
-        allOrders={orders}
-        allBooks={books}
+        allOrders={activeProfileUser.orders}
+        allBooks={activeProfileUser.books}
         staffUsers={staffUsers}
         currentUser={currentUser}
         onRefresh={triggerRefresh}
@@ -331,11 +351,10 @@ export default function UserFollowUps() {
         title="User Follow-Ups"
         action={
           <div className="text-xs text-slate-500">
-            Daily Target:{' '}
+            Unique customers followed up today:{' '}
             <strong className="text-slate-900">
-              {todayStats.uniqueUsersToday} / {settings.dailyTarget}
-            </strong>{' '}
-            · Assigned: <strong className="text-slate-900">{settings.assignedModeratorName}</strong>
+              {todayStats.uniqueUsersToday}
+            </strong>
           </div>
         }
       />

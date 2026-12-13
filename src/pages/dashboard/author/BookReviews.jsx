@@ -12,9 +12,9 @@ import toast from 'react-hot-toast';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StarRating from '../../../components/reviews/StarRating';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
 import { normalizeModerationReview } from '../../../features/dashboard/moderator/moderatorApi';
+import { userApi } from '../../../features/dashboard/user/userApi';
 import { PERMISSIONS } from '../../../utils/roles';
 
 const formatDate = dateStr =>
@@ -27,8 +27,7 @@ const formatDate = dateStr =>
     : null;
 
 function BookReviews() {
-  const { currentUser, can } = useAuth();
-  const { reportReview } = useData();
+  const { can } = useAuth();
   const [books, setBooks] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -63,11 +62,7 @@ function BookReviews() {
     };
   }, []);
 
-  const ownBooks = useMemo(
-    () =>
-      books.filter(book => String(book.authorId) === String(currentUser.id)),
-    [books, currentUser.id],
-  );
+  const ownBooks = books;
 
   const ownBookMap = useMemo(
     () => new Map(ownBooks.map(book => [String(book.id), book])),
@@ -121,21 +116,16 @@ function BookReviews() {
     return { total, average, positiveRate, breakdown };
   }, [allOwnReviews]);
 
-  const handleReport = review => {
+  const handleReport = async review => {
     if (!can(PERMISSIONS.REVIEW_REPORT)) {
       return toast.error('You do not have permission to report reviews.');
     }
-    const result = reportReview(
-      review.id,
-      currentUser.id,
-      'Author report',
-      currentUser,
-    );
-    toast[result.success ? 'success' : 'error'](
-      result.success
-        ? 'Review has been flagged for moderator review.'
-        : result.message,
-    );
+    try {
+      await userApi.reportReview(review.id, 'Author report');
+      toast.success('Review has been flagged for moderator review.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to report review.');
+    }
   };
 
   const resetFilters = () => {

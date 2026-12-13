@@ -193,21 +193,30 @@ export const moderatorApi = {
     }
   },
 
-  async reviewManuscript(id, { status, reviewNote = '' } = {}) {
-    const trimmed = String(reviewNote || '').trim()
+  async getEmployees({ page = 1, limit = 100 } = {}) {
     const response = await apiRequest(
-      `/manuscripts/${encodeURIComponent(id)}/review`,
-      {
-        method: 'PATCH',
-        body: {
-          status: String(status || '').toUpperCase(),
-          ...(trimmed ? { reviewNote: trimmed, note: trimmed } : {}),
-        },
-      },
+      `/employees?page=${page}&limit=${limit}`,
+      { method: 'GET' },
     )
+    const rows = Array.isArray(response?.data) ? response.data : []
     return {
       ...response,
-      data: response?.data ? normalizeApiManuscript(response.data) : null,
+      data: rows
+        .map((employee) => {
+          const user =
+            employee?.user && typeof employee.user === 'object'
+              ? employee.user
+              : employee
+          const id = user?.id || employee?.userId || employee?.id
+          if (!id) return null
+          return {
+            id,
+            name: user?.name || employee?.name || user?.email || 'Employee',
+            role: user?.role || employee?.role || 'WORKER',
+            status: user?.status || employee?.status || 'ACTIVE',
+          }
+        })
+        .filter(Boolean),
     }
   },
 
@@ -218,14 +227,33 @@ export const moderatorApi = {
     })
   },
 
-  updateManuscriptStatus(id, { status, priority } = {}) {
-    return apiRequest(`/manuscripts/${encodeURIComponent(id)}/status`, {
+  async updateManuscriptStatus(id, { status, priority } = {}) {
+    const normalizedStatus = String(status || '').toUpperCase()
+    const normalizedPriority = priority ? String(priority).toUpperCase() : ''
+    if (
+      !['SUBMITTED', 'IN_REVIEW', 'REVISION_REQUESTED', 'APPROVED', 'REJECTED'].includes(
+        normalizedStatus,
+      )
+    ) {
+      throw new Error('Manuscript status is not supported by the API.')
+    }
+    if (
+      normalizedPriority &&
+      !['LOW', 'NORMAL', 'HIGH'].includes(normalizedPriority)
+    ) {
+      throw new Error('Manuscript priority is not supported by the API.')
+    }
+    const response = await apiRequest(`/manuscripts/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: {
-        status: String(status || '').toUpperCase(),
-        ...(priority ? { priority: String(priority).toUpperCase() } : {}),
+        status: normalizedStatus,
+        ...(normalizedPriority ? { priority: normalizedPriority } : {}),
       },
     })
+    return {
+      ...response,
+      data: response?.data ? normalizeApiManuscript(response.data) : null,
+    }
   },
 
   sendManuscriptFeedback(id, message) {
@@ -320,13 +348,21 @@ export const moderatorApi = {
   },
 
   createFollowUpLog(customerId, { note, status, nextFollowUpAt } = {}) {
+    const normalizedStatus = String(status || '').toUpperCase()
+    if (
+      !['PENDING', 'CALLBACK_REQUESTED', 'INTERESTED', 'HOT_LEAD', 'PLACED_ORDER'].includes(
+        normalizedStatus,
+      )
+    ) {
+      throw new Error('Follow-up status is not supported by the API.')
+    }
     return apiRequest(
       `/follow-ups/${encodeURIComponent(customerId)}/logs`,
       {
         method: 'POST',
         body: {
           note: String(note || '').trim(),
-          status: String(status || '').toUpperCase(),
+          status: normalizedStatus,
           ...(nextFollowUpAt ? { nextFollowUpAt } : {}),
         },
       },

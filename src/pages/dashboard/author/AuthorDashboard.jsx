@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FiArrowRight,
   FiBookOpen,
@@ -19,106 +19,144 @@ import {
 } from 'recharts';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useData } from '../../../features/data/useData';
-import {
-  getStoredBooks,
-  getStoredManuscripts,
-} from '../../../utils/authorStorage';
-import {
-  getCommittedAmount,
-  getPaymentRequests,
-} from '../../../utils/paymentStorage';
+import { adminApi } from '../../../features/dashboard/admin/adminApi';
+import { authorApi } from '../../../features/dashboard/author/authorApi';
 
 const formatTaka = value => `৳${Number(value || 0).toLocaleString('en-US')}`;
 
-const monthlyTrend = [
-  { month: 'Jan', copies: 84 },
-  { month: 'Feb', copies: 112 },
-  { month: 'Mar', copies: 96 },
-  { month: 'Apr', copies: 148 },
-  { month: 'May', copies: 135 },
-  { month: 'Jun', copies: 174 },
-];
+function getRows(response) {
+  const data = response?.data;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.items)) return data.items;
+  if (Array.isArray(data?.rows)) return data.rows;
+  return [];
+}
+
+function getMonthlyRows(response) {
+  const data = response?.data;
+  const rows = Array.isArray(data)
+    ? data
+    : data?.months || data?.items || data?.trend || data?.series || [];
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map(item => ({
+      month: item.monthName || item.month || item.label || item.name || '',
+      copies: Number(
+        item.copiesSold ?? item.totalCopiesSold ?? item.soldCopies ?? item.copies,
+      ),
+    }))
+    .filter(item => item.month && Number.isFinite(item.copies));
+}
 
 export default function AuthorDashboard() {
   const { currentUser } = useAuth();
-  const { reviews = [] } = useData();
+  const [dashboard, setDashboard] = useState(null);
+  const [myBooks, setMyBooks] = useState([]);
+  const [myManuscripts, setMyManuscripts] = useState([]);
+  const [myPayouts, setMyPayouts] = useState([]);
+  const [myReviews, setMyReviews] = useState([]);
+  const [monthlyTrend, setMonthlyTrend] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  const {
-    myBooks,
-    publishedCount,
-    totalSold,
-    totalEarned,
-    availableBalance,
-    myManuscripts,
-    activeManuscriptsCount,
-    myReviewsCount,
-  } = useMemo(() => {
-    const allBooks = getStoredBooks();
-    const owned = allBooks.filter(
-      b => String(b.authorId) === String(currentUser?.id),
-    );
-    const effectiveBooks = owned.length > 0 ? owned : allBooks.slice(0, 4);
-    const bookIdSet = new Set(effectiveBooks.map(b => String(b.id)));
-
-    const published = effectiveBooks.filter(
-      b => b.status === 'published' || !b.status,
-    ).length;
-
-    const sold = effectiveBooks.reduce(
-      (sum, b) => sum + Number(b.soldCopies || 0),
-      0,
-    );
-    const earned = effectiveBooks.reduce(
-      (sum, b) =>
-        sum + Number(b.soldCopies || 0) * Number(b.royaltyPerCopy || 45),
-      0,
-    );
-
-    const requests = getPaymentRequests(currentUser?.id);
-    const committed = getCommittedAmount(requests);
-    const balance = Math.max(0, earned - committed);
-
-    const allManuscripts = getStoredManuscripts();
-    const ownedManuscripts = allManuscripts.filter(
-      m =>
-        String(m.authorId) === String(currentUser?.id) ||
-        m.authorName === currentUser?.name,
-    );
-    const activeMs = ownedManuscripts.filter(m =>
-      ['submitted', 'screening', 'in_review', 'resubmitted'].includes(m.status),
-    ).length;
-
-    const bookReviews = reviews.filter(r => bookIdSet.has(String(r.bookId)));
-
-    return {
-      myBooks: effectiveBooks,
-      publishedCount: published,
-      totalSold: sold,
-      totalEarned: earned,
-      availableBalance: balance,
-      myManuscripts: ownedManuscripts,
-      activeManuscriptsCount: activeMs,
-      myReviewsCount: bookReviews.length,
+  useEffect(() => {
+    let active = true;
+    const year = new Date().getFullYear();
+    Promise.allSettled([
+      adminApi.getDashboardOverview(year),
+      authorApi.getMyBooks({ page: 1, limit: 100 }),
+      authorApi.getMyManuscripts({ page: 1, limit: 100 }),
+      authorApi.getMyPayouts({ page: 1, limit: 100 }),
+      authorApi.getAuthorReviews({ page: 1, limit: 100 }),
+      authorApi.getMonthlyAnalytics(year),
+    ])
+      .then(results => {
+        if (!active) return;
+        const errors = results
+          .filter(result => result.status === 'rejected')
+          .map(result => result.reason?.message || 'A dashboard request failed.');
+        if (results.every(result => result.status === 'rejected')) {
+          setLoadError(errors.join(' '));
+          return;
+        }
+        setLoadError(errors.join(' '));
+        if (results[0].status === 'fulfilled') {
+          setDashboard(results[0].value?.data || null);
+        }
+        if (results[1].status === 'fulfilled') {
+          setMyBooks(getRows(results[1].value));
+        }
+        if (results[2].status === 'fulfilled') {
+          setMyManuscripts(getRows(results[2].value));
+        }
+        if (results[3].status === 'fulfilled') {
+          setMyPayouts(getRows(results[3].value));
+        }
+        if (results[4].status === 'fulfilled') {
+          setMyReviews(getRows(results[4].value));
+        }
+        if (results[5].status === 'fulfilled') {
+          setMonthlyTrend(getMonthlyRows(results[5].value));
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
     };
-  }, [currentUser?.id, currentUser?.name, reviews]);
+  }, []);
+
+  const dashboardStats = dashboard?.stats || dashboard || {};
+  const publishedCount = myBooks.filter(
+    book => String(book.status || '').toUpperCase() === 'PUBLISHED',
+  ).length;
+  const totalSold = myBooks.reduce(
+    (sum, book) => sum + Number(book.soldCopies ?? book.sales?.copiesSold ?? 0),
+    0,
+  );
+  const totalEarned = myBooks.reduce((sum, book) => {
+    const sold = Number(book.soldCopies ?? book.sales?.copiesSold ?? 0);
+    const perCopy =
+      book.royaltyPerCopy !== undefined && book.royaltyPerCopy !== null
+        ? Number(book.royaltyPerCopy)
+        : (Number(book.price || 0) * Number(book.royaltyRate || 0)) / 100;
+    return sum + sold * perCopy;
+  }, 0);
+  const committedPayouts = myPayouts
+    .filter(payout =>
+      ['PENDING', 'PROCESSING', 'APPROVED'].includes(
+        String(payout.status || '').toUpperCase(),
+      ),
+    )
+    .reduce((sum, payout) => sum + Number(payout.amount || 0), 0);
+  const availableBalance = Math.max(
+    0,
+    Number(dashboardStats.availableBalance ?? totalEarned - committedPayouts),
+  );
+  const activeManuscriptsCount = myManuscripts.filter(manuscript =>
+    ['SUBMITTED', 'IN_REVIEW', 'REVISION_REQUESTED'].includes(
+      String(manuscript.status || '').toUpperCase(),
+    ),
+  ).length;
+  const myReviewsCount = myReviews.length;
 
   const stats = [
     {
       label: 'Published Books',
-      value: publishedCount,
+      value: Number(dashboardStats.publishedBooks ?? publishedCount),
       to: '/dashboard/my-books',
       color: 'bg-amber-700 border-amber-800',
     },
     {
       label: 'Total Copies Sold',
-      value: totalSold.toLocaleString('en-US'),
+      value: Number(dashboardStats.totalSold ?? totalSold).toLocaleString('en-US'),
       to: '/dashboard/sales',
       color: 'bg-sky-700 border-sky-800',
     },
     {
       label: 'Total Royalty Earned',
-      value: formatTaka(totalEarned),
+      value: formatTaka(dashboardStats.totalEarned ?? totalEarned),
       to: '/dashboard/sales',
       color: 'bg-emerald-700 border-emerald-800',
     },
@@ -181,6 +219,20 @@ export default function AuthorDashboard() {
         </div>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {loadError}
+        </div>
+      )}
+      {isLoading && (
+        <p role="status" className="text-sm text-dark-muted">
+          Loading your dashboard...
+        </p>
+      )}
+
       {/* Stat Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {stats.map(item => (
@@ -208,7 +260,7 @@ export default function AuthorDashboard() {
                 Monthly Book Sales Trend
               </h3>
               <p className="text-xs text-dark-muted">
-                Estimated copies sold over recent months
+                Copies sold over recent months
               </p>
             </div>
             <Link
@@ -218,12 +270,13 @@ export default function AuthorDashboard() {
               Full Analytics <FiArrowRight size={13} />
             </Link>
           </div>
-          <div className="h-64 w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={monthlyTrend}
-                margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
-              >
+          {monthlyTrend.length > 0 ? (
+            <div className="h-64 w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={monthlyTrend}
+                  margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+                >
                 <CartesianGrid
                   stroke="#E5E7EB"
                   strokeDasharray="3 3"
@@ -259,9 +312,14 @@ export default function AuthorDashboard() {
                   dot={false}
                   activeDot={{ r: 4, fill: '#334155', stroke: '#fff' }}
                 />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="py-16 text-center text-xs text-slate-500">
+              {isLoading ? 'Loading sales data...' : 'No monthly sales data yet.'}
+            </p>
+          )}
         </section>
 
         <section className="rounded-xl border border-dark/10 bg-white p-4 lg:col-span-2">
@@ -287,9 +345,17 @@ export default function AuthorDashboard() {
               </p>
             ) : (
               topBooks.map(book => {
-                const earned =
-                  Number(book.soldCopies || 0) *
-                  Number(book.royaltyPerCopy || 45);
+                const sold = Number(
+                  book.soldCopies ?? book.sales?.copiesSold ?? 0,
+                );
+                const perCopy =
+                  book.royaltyPerCopy !== undefined &&
+                  book.royaltyPerCopy !== null
+                    ? Number(book.royaltyPerCopy)
+                    : (Number(book.price || 0) *
+                        Number(book.royaltyRate || 0)) /
+                      100;
+                const earned = sold * perCopy;
                 return (
                   <div
                     key={book.id}

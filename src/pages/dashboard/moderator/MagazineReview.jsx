@@ -180,12 +180,7 @@ function MagazineReview() {
   }
 
   const handleModalDecision = (magazine, decision, comment, internalNote) => {
-    const nextStatus =
-      decision === 'approve'
-        ? 'PUBLISHED'
-        : decision === 'revision'
-          ? 'PENDING'
-          : 'REJECTED'
+    const nextStatus = decision === 'approve' ? 'PUBLISHED' : 'REJECTED'
     const note = (comment || internalNote || '').trim()
     submitReview(magazine, nextStatus, note)
   }

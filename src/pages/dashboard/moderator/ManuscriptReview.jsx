@@ -32,16 +32,6 @@ const STATUS_META = {
     tone: 'bg-sky-50 text-sky-700 ring-sky-200',
     dot: 'bg-sky-500',
   },
-  SCREENING: {
-    label: 'Submitted',
-    tone: 'bg-sky-50 text-sky-700 ring-sky-200',
-    dot: 'bg-sky-500',
-  },
-  RESUBMITTED: {
-    label: 'Submitted',
-    tone: 'bg-sky-50 text-sky-700 ring-sky-200',
-    dot: 'bg-sky-500',
-  },
   IN_REVIEW: {
     label: 'In Review',
     tone: 'bg-amber-50 text-amber-700 ring-amber-200',
@@ -57,17 +47,7 @@ const STATUS_META = {
     tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
     dot: 'bg-emerald-500',
   },
-  PUBLISHED: {
-    label: 'Published',
-    tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    dot: 'bg-emerald-500',
-  },
   REJECTED: {
-    label: 'Rejected',
-    tone: 'bg-rose-50 text-rose-700 ring-rose-200',
-    dot: 'bg-rose-500',
-  },
-  WITHDRAWN: {
     label: 'Rejected',
     tone: 'bg-rose-50 text-rose-700 ring-rose-200',
     dot: 'bg-rose-500',
@@ -107,7 +87,11 @@ const formatFileSize = bytes => {
 
 function StatusPill({ status }) {
   const key = String(status || 'SUBMITTED').toUpperCase();
-  const meta = STATUS_META[key] ?? STATUS_META.SUBMITTED;
+  const meta = STATUS_META[key] ?? {
+    label: key.replace(/_/g, ' '),
+    tone: 'bg-slate-50 text-slate-700 ring-slate-200',
+    dot: 'bg-slate-500',
+  };
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${meta.tone}`}
@@ -122,6 +106,8 @@ function ManuscriptModal({
   manuscript,
   canReview,
   editors,
+  editorsLoading,
+  editorsError,
   onClose,
   onDecisionUpdated,
 }) {
@@ -181,11 +167,21 @@ function ManuscriptModal({
       return;
     }
     setBusy(true);
+    let statusUpdated = false;
     try {
-      const res = await moderatorApi.reviewManuscript(manuscript.id, {
+      const priority = ['LOW', 'NORMAL', 'HIGH'].includes(
+        String(manuscript.priority || '').toUpperCase(),
+      )
+        ? String(manuscript.priority).toUpperCase()
+        : 'NORMAL';
+      const res = await moderatorApi.updateManuscriptStatus(manuscript.id, {
         status: nextStatus,
-        reviewNote: feedback,
+        priority,
       });
+      statusUpdated = true;
+      if (feedback.trim()) {
+        await moderatorApi.sendManuscriptFeedback(manuscript.id, feedback);
+      }
       toast.success(
         nextStatus === 'APPROVED'
           ? 'Manuscript approved.'
@@ -196,7 +192,14 @@ function ManuscriptModal({
       onDecisionUpdated(res?.data || { ...manuscript, status: nextStatus, feedback });
       onClose();
     } catch (err) {
-      toast.error(err?.message || 'Failed to submit manuscript decision.');
+      if (statusUpdated) {
+        onDecisionUpdated({ ...manuscript, status: nextStatus, feedback });
+        toast.error(
+          `Decision saved, but feedback failed: ${err?.message || 'Unknown error.'}`,
+        );
+      } else {
+        toast.error(err?.message || 'Failed to submit manuscript decision.');
+      }
     } finally {
       setBusy(false);
     }
@@ -474,6 +477,14 @@ function ManuscriptModal({
                         ))}
                       </select>
                     </label>
+                    {editorsLoading && (
+                      <p className="mt-1 text-xs text-slate-500">Loading editors…</p>
+                    )}
+                    {editorsError && (
+                      <p role="alert" className="mt-1 text-xs text-rose-600">
+                        {editorsError}
+                      </p>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -611,14 +622,12 @@ function SortButton({ field, sort, onToggle, children }) {
 }
 
 function ManuscriptReview() {
-  const { can, users = [] } = useAuth();
+  const { can } = useAuth();
   const canReview = can(PERMISSIONS.MANUSCRIPTS_REVIEW);
-  const editors = users.filter(
-    user =>
-      user.role === 'employee' &&
-      String(user.status || 'active').toLowerCase() === 'active',
-  );
 
+  const [editors, setEditors] = useState([]);
+  const [editorsLoading, setEditorsLoading] = useState(canReview);
+  const [editorsError, setEditorsError] = useState('');
   const [items, setItems] = useState([]);
   const [meta, setMeta] = useState(null);
   const [stats, setStats] = useState(null);
@@ -632,6 +641,33 @@ function ManuscriptReview() {
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sort, setSort] = useState({ key: 'submittedAt', dir: 'desc' });
+
+  useEffect(() => {
+    if (!canReview) return undefined;
+    let active = true;
+    moderatorApi
+      .getEmployees({ page: 1, limit: 100 })
+      .then(response => {
+        if (active) {
+          setEditors(
+            response.data.filter(
+              editor => String(editor.status || 'ACTIVE').toUpperCase() === 'ACTIVE',
+            ),
+          );
+        }
+      })
+      .catch(error => {
+        if (active) {
+          setEditorsError(error.message || 'Failed to load editors.');
+        }
+      })
+      .finally(() => {
+        if (active) setEditorsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canReview]);
 
   const loadManuscripts = useCallback(
     async (targetPage = page, targetLimit = limit) => {
@@ -691,15 +727,15 @@ function ManuscriptReview() {
       all: meta?.total ?? items.length,
       pending: items.filter(
         m =>
-          !['APPROVED', 'PUBLISHED', 'REJECTED', 'WITHDRAWN'].includes(
+        !['APPROVED', 'REJECTED'].includes(
             String(m.status || '').toUpperCase(),
           ),
       ).length,
       approved: items.filter(m =>
-        ['APPROVED', 'PUBLISHED'].includes(String(m.status || '').toUpperCase()),
+      String(m.status || '').toUpperCase() === 'APPROVED',
       ).length,
       rejected: items.filter(m =>
-        ['REJECTED', 'WITHDRAWN'].includes(String(m.status || '').toUpperCase()),
+      String(m.status || '').toUpperCase() === 'REJECTED',
       ).length,
     };
   }, [items, meta?.total, stats]);
@@ -723,13 +759,13 @@ function ManuscriptReview() {
       .filter(m => {
         const upper = String(m.status || '').toUpperCase();
         if (statusFilter === 'pending') {
-          return !['APPROVED', 'PUBLISHED', 'REJECTED', 'WITHDRAWN'].includes(upper);
+          return !['APPROVED', 'REJECTED'].includes(upper);
         }
         if (statusFilter === 'approved') {
-          return upper === 'APPROVED' || upper === 'PUBLISHED';
+          return upper === 'APPROVED';
         }
         if (statusFilter === 'rejected') {
-          return upper === 'REJECTED' || upper === 'WITHDRAWN';
+          return upper === 'REJECTED';
         }
         return true;
       })
@@ -1123,8 +1159,13 @@ function ManuscriptReview() {
           manuscript={selectedManuscript}
           canReview={canReview}
           editors={editors}
+          editorsLoading={editorsLoading}
+          editorsError={editorsError}
           onClose={() => setSelectedManuscript(null)}
-          onDecisionUpdated={() => loadManuscripts(page, limit)}
+          onDecisionUpdated={updated => {
+            if (updated) setSelectedManuscript(updated);
+            return loadManuscripts(page, limit);
+          }}
         />
       )}
     </div>

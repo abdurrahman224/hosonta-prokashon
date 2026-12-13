@@ -16,6 +16,10 @@ import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { userApi } from '../../../features/dashboard/user/userApi';
 import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
+import {
   MAGAZINE_CATEGORIES,
   getLocalizedValue,
   getMagazineCategoryLabel,
@@ -79,6 +83,7 @@ function MagazineSubmit() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [coverImageFile, setCoverImageFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [processingImage, setProcessingImage] = useState(false);
   const fileInputRef = useRef(null);
@@ -108,12 +113,14 @@ function MagazineSubmit() {
   const openCreateForm = () => {
     setEditingId(null);
     setForm(emptyForm);
+    setCoverImageFile(null);
     setErrors({});
     setView('form');
   };
 
   const openEditForm = magazine => {
     setEditingId(magazine.id);
+    setCoverImageFile(null);
     const contentText = Array.isArray(magazine.content)
       ? magazine.content.join('\n')
       : String(magazine.content || '');
@@ -133,6 +140,7 @@ function MagazineSubmit() {
     setView('list');
     setEditingId(null);
     setForm(emptyForm);
+    setCoverImageFile(null);
     setErrors({});
   };
 
@@ -151,6 +159,7 @@ function MagazineSubmit() {
     setProcessingImage(true);
     try {
       const dataUrl = await compressImage(file);
+      setCoverImageFile(file);
       update('coverUrl', dataUrl);
     } catch {
       toast.error('Failed to read image. Please try JPG or PNG.');
@@ -188,6 +197,11 @@ function MagazineSubmit() {
 
     setSubmitting(true);
     try {
+      if (coverImageFile) {
+        payload.coverUrl = getUploadedFileUrl(
+          await uploadsApi.uploadImage(coverImageFile),
+        );
+      }
       if (editingId) {
         await userApi.updateMagazine(editingId, payload);
         toast.success('Magazine updated.');
@@ -198,6 +212,7 @@ function MagazineSubmit() {
       setView('list');
       setEditingId(null);
       setForm(emptyForm);
+      setCoverImageFile(null);
       await loadMagazines();
     } catch (err) {
       toast.error(err?.message || 'ম্যাগাজিন সংরক্ষণ করা যায়নি।');
@@ -314,7 +329,10 @@ function MagazineSubmit() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => update('coverUrl', '')}
+                    onClick={() => {
+                      setCoverImageFile(null);
+                      update('coverUrl', '');
+                    }}
                     className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
                   >
                     <FiTrash2 size={12} /> Remove
@@ -336,7 +354,10 @@ function MagazineSubmit() {
             <input
               type="url"
               value={form.coverUrl}
-              onChange={e => update('coverUrl', e.target.value)}
+              onChange={e => {
+                setCoverImageFile(null);
+                update('coverUrl', e.target.value);
+              }}
               placeholder="Or paste cover image URL (https://...)"
               className={inputClass(false)}
             />

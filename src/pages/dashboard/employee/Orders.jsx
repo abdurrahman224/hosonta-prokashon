@@ -78,26 +78,25 @@ const PAYMENT_STATUSES = [
   { value: 'paid', label: 'Paid', tone: 'emerald' },
   { value: 'partial', label: 'Partially Paid', tone: 'amber' },
   { value: 'refunded', label: 'Refunded', tone: 'violet' },
-  { value: 'partially_refunded', label: 'Partially Refunded', tone: 'orange' },
 ];
 
 const ORDER_STATUSES = [
   { value: 'new', label: 'New', tone: 'indigo', apiValue: 'NEW' },
-  { value: 'approved', label: 'Approved', tone: 'blue', apiValue: 'APPROVED' },
-  { value: 'shipping', label: 'Shipping', tone: 'amber', apiValue: 'SHIPPING' },
-  { value: 'delivered', label: 'Delivered', tone: 'emerald', apiValue: 'DELIVERED' },
+  { value: 'pending', label: 'Pending', tone: 'blue', apiValue: 'PENDING' },
+  { value: 'processing', label: 'Processing', tone: 'amber', apiValue: 'PROCESSING' },
+  { value: 'completed', label: 'Completed', tone: 'emerald', apiValue: 'COMPLETED' },
   { value: 'cancelled', label: 'Cancelled', tone: 'slate', apiValue: 'CANCELLED' },
+  { value: 'returned', label: 'Returned', tone: 'violet', apiValue: 'RETURNED' },
 ];
 
 const DELIVERY_STATUSES = [
   { value: 'not_dispatched', label: 'Not Dispatched', tone: 'slate', apiValue: 'NOT_DISPATCHED' },
   { value: 'ready_to_ship', label: 'Ready to Ship', tone: 'indigo', apiValue: 'READY_TO_SHIP' },
-  { value: 'shipped', label: 'Shipped', tone: 'blue', apiValue: 'SHIPPED' },
   { value: 'in_transit', label: 'In Transit', tone: 'blue', apiValue: 'IN_TRANSIT' },
-  { value: 'out_for_delivery', label: 'Out for Delivery', tone: 'amber', apiValue: 'OUT_FOR_DELIVERY' },
   { value: 'delivered', label: 'Delivered', tone: 'emerald', apiValue: 'DELIVERED' },
-  { value: 'delivery_failed', label: 'Delivery Failed', tone: 'rose', apiValue: 'DELIVERY_FAILED' },
+  { value: 'failed', label: 'Failed', tone: 'rose', apiValue: 'FAILED' },
   { value: 'returned', label: 'Returned', tone: 'violet', apiValue: 'RETURNED' },
+  { value: 'counter_handover', label: 'Counter Handover', tone: 'amber', apiValue: 'COUNTER_HANDOVER' },
 ];
 
 const ISSUE_STATUSES = [
@@ -108,30 +107,31 @@ const ISSUE_STATUSES = [
 ];
 
 const ORDER_FLOW = {
-  new: ['approved', 'cancelled'],
-  approved: ['shipping', 'cancelled'],
-  shipping: ['delivered', 'cancelled'],
-  delivered: [],
+  new: ['pending', 'cancelled'],
+  pending: ['processing', 'cancelled'],
+  processing: ['completed', 'returned', 'cancelled'],
+  completed: ['returned'],
   cancelled: [],
+  returned: [],
 };
 
 const ORDER_TO_API = {
   new: 'NEW',
-  approved: 'APPROVED',
-  shipping: 'SHIPPING',
-  delivered: 'DELIVERED',
+  pending: 'PENDING',
+  processing: 'PROCESSING',
+  completed: 'COMPLETED',
   cancelled: 'CANCELLED',
+  returned: 'RETURNED',
 };
 
 const DELIVERY_TO_API = {
   not_dispatched: 'NOT_DISPATCHED',
   ready_to_ship: 'READY_TO_SHIP',
-  shipped: 'SHIPPED',
   in_transit: 'IN_TRANSIT',
-  out_for_delivery: 'OUT_FOR_DELIVERY',
   delivered: 'DELIVERED',
-  delivery_failed: 'DELIVERY_FAILED',
+  failed: 'FAILED',
   returned: 'RETURNED',
+  counter_handover: 'COUNTER_HANDOVER',
 };
 
 const COLUMNS = [
@@ -220,22 +220,24 @@ function saveIdSet(key, set) {
 
 function normalizeOrderStatus(raw) {
   const s = String(raw || 'NEW').toLowerCase();
-  if (['confirmed', 'processing', 'approved', 'packing'].includes(s)) return 'approved';
-  if (['shipping', 'shipped', 'dispatched', 'in_transit', 'out_for_delivery'].includes(s)) {
-    return 'shipping';
-  }
-  if (['completed', 'delivered'].includes(s)) return 'delivered';
+  if (['new', 'placed'].includes(s)) return 'new';
+  if (['pending', 'approved', 'confirmed'].includes(s)) return 'pending';
+  if (['processing', 'packing', 'shipping', 'shipped', 'dispatched', 'in_transit'].includes(s)) return 'processing';
+  if (['completed', 'delivered'].includes(s)) return 'completed';
   if (['cancelled', 'canceled'].includes(s)) return 'cancelled';
-  if (['new', 'pending', 'placed'].includes(s)) return 'new';
+  if (s === 'returned') return 'returned';
   return 'new';
 }
 
 function normalizeDeliveryStatus(raw, orderStatus) {
   const s = String(raw || '').toLowerCase();
   if (DELIVERY_STATUSES.some((d) => d.value === s)) return s;
-  if (orderStatus === 'delivered') return 'delivered';
-  if (orderStatus === 'shipping') return 'in_transit';
-  if (orderStatus === 'approved') return 'ready_to_ship';
+  if (['shipped', 'out_for_delivery'].includes(s)) return 'in_transit';
+  if (s === 'delivery_failed') return 'failed';
+  if (orderStatus === 'completed') return 'delivered';
+  if (orderStatus === 'returned') return 'returned';
+  if (orderStatus === 'processing') return 'in_transit';
+  if (orderStatus === 'pending') return 'ready_to_ship';
   return 'not_dispatched';
 }
 
@@ -243,8 +245,7 @@ function normalizePaymentStatus(raw, paid, payable) {
   const s = String(raw || '').toLowerCase();
   if (s === 'verified' || s === 'paid') return 'paid';
   if (s === 'partial' || s === 'partially_paid') return 'partial';
-  if (s === 'refunded') return 'refunded';
-  if (s === 'partially_refunded') return 'partially_refunded';
+  if (s === 'refunded' || s === 'partially_refunded') return 'refunded';
   if (paid >= payable && payable > 0) return 'paid';
   if (paid > 0 && paid < payable) return 'partial';
   return 'unpaid';
@@ -334,7 +335,7 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
   const paymentMethod = String(rawOrder.paymentMethod || 'COD').toLowerCase();
   const paymentStatus = normalizePaymentStatus(rawOrder.paymentStatus, paid, payable);
   const effectivePaid =
-    ['paid', 'refunded', 'partially_refunded'].includes(paymentStatus) && paid === 0
+    ['paid', 'refunded'].includes(paymentStatus) && paid === 0
       ? payable
       : paid;
   const outstanding = ['unpaid', 'partial'].includes(paymentStatus)
@@ -861,7 +862,7 @@ function OrderDetailsModal({
     (s) => s !== 'cancelled',
   );
   const cancelReason = canOrderMove(activeRow, 'cancelled');
-  const stageSteps = ['new', 'approved', 'shipping', 'delivered'];
+  const stageSteps = ['new', 'pending', 'processing', 'completed'];
   const stageIdx = stageSteps.indexOf(activeRow.orderStatus);
 
   const askCancel = () =>
@@ -1240,6 +1241,11 @@ function OrderDetailsModal({
                       Cancelled
                     </span>
                   )}
+                  {activeRow.orderStatus === 'returned' && (
+                    <span className="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
+                      Returned
+                    </span>
+                  )}
                 </div>
 
                 {/* Delivery Status Selector */}
@@ -1495,6 +1501,9 @@ const EMPTY_FILTERS = {
 
 function Orders() {
   const { currentUser } = useAuth();
+  const canLoadStaff = ['ADMIN', 'SUPER_ADMIN'].includes(
+    String(currentUser?.rawRole || currentUser?.role || '').toUpperCase(),
+  );
 
   const [mainSection, setMainSection] = useState('orders'); // 'orders' | 'issues' | 'couriers'
   const [loading, setLoading] = useState(true);
@@ -1548,7 +1557,7 @@ function Orders() {
           ordersApi.getCouriers(),
           ordersApi.getOrderIssues({ page: 1, limit: 50 }),
           booksApi.getBooks({ page: 1, limit: 100 }),
-          ordersApi.getStaffUsers(),
+          canLoadStaff ? ordersApi.getStaffUsers() : Promise.resolve([]),
         ]);
 
       if (ordersRes.status === 'fulfilled') {
@@ -1576,11 +1585,13 @@ function Orders() {
 
       if (usersRes.status === 'fulfilled') {
         setStaffList(Array.isArray(usersRes.value) ? usersRes.value : []);
+      } else if (canLoadStaff) {
+        toast.error(usersRes.reason?.message || 'Failed to load staff users');
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canLoadStaff]);
 
   useEffect(() => {
     loadAll();
@@ -1657,9 +1668,10 @@ function Orders() {
           return null;
         }
         const deliveryMap = {
-          approved: 'READY_TO_SHIP',
-          shipping: 'SHIPPED',
-          delivered: 'DELIVERED',
+          pending: 'READY_TO_SHIP',
+          processing: 'IN_TRANSIT',
+          completed: 'DELIVERED',
+          returned: 'RETURNED',
         };
         try {
           const res = await ordersApi.updateOrderStatus(row.id, {
@@ -1798,20 +1810,21 @@ function Orders() {
   const QUICK = {
     all: () => true,
     new: (r) => r.orderStatus === 'new',
-    pending: (r) => r.orderStatus === 'approved',
-    processing: (r) => r.orderStatus === 'approved',
+    pending: (r) => r.orderStatus === 'pending',
+    processing: (r) => r.orderStatus === 'processing',
     ready: (r) => r.deliveryStatus === 'ready_to_ship',
     transit: (r) =>
-      r.orderStatus === 'shipping' ||
-      ['shipped', 'in_transit', 'out_for_delivery'].includes(r.deliveryStatus),
+      r.orderStatus === 'processing' ||
+      r.deliveryStatus === 'in_transit',
     deliveredToday: (r) =>
-      r.orderStatus === 'delivered' && r.deliveredDay === today,
+      r.orderStatus === 'completed' && r.deliveredDay === today,
     cancelled: (r) => r.orderStatus === 'cancelled',
-    failed: (r) => r.deliveryStatus === 'delivery_failed',
-    returned: (r) => r.deliveryStatus === 'returned',
+    failed: (r) => r.deliveryStatus === 'failed',
+    returned: (r) => r.orderStatus === 'returned' || r.deliveryStatus === 'returned',
     cod: (r) =>
       r.cod > 0 &&
       r.orderStatus !== 'cancelled' &&
+      r.orderStatus !== 'returned' &&
       r.deliveryStatus !== 'returned',
   };
 
@@ -2012,12 +2025,12 @@ function Orders() {
   const BULK = [
     {
       id: 'approve',
-      label: 'Approve orders',
-      check: (r) => canOrderMove(r, 'approved'),
+      label: 'Mark orders pending',
+      check: (r) => canOrderMove(r, 'pending'),
       apply: async (r) => {
         try {
           await ordersApi.updateOrderStatus(r.id, {
-            status: 'APPROVED',
+            status: 'PENDING',
             deliveryStatus: 'READY_TO_SHIP',
           });
           return { ok: true };
@@ -2029,12 +2042,12 @@ function Orders() {
     {
       id: 'shipping',
       label: 'Move to Shipping',
-      check: (r) => canOrderMove(r, 'shipping'),
+      check: (r) => canOrderMove(r, 'processing'),
       apply: async (r) => {
         try {
           await ordersApi.updateOrderStatus(r.id, {
-            status: 'SHIPPING',
-            deliveryStatus: 'SHIPPED',
+            status: 'PROCESSING',
+            deliveryStatus: 'IN_TRANSIT',
             note: 'Handed over to courier',
           });
           return { ok: true };
@@ -2046,11 +2059,11 @@ function Orders() {
     {
       id: 'delivered',
       label: 'Mark Delivered',
-      check: (r) => canOrderMove(r, 'delivered'),
+      check: (r) => canOrderMove(r, 'completed'),
       apply: async (r) => {
         try {
           await ordersApi.updateOrderStatus(r.id, {
-            status: 'DELIVERED',
+            status: 'COMPLETED',
             deliveryStatus: 'DELIVERED',
           });
           return { ok: true };

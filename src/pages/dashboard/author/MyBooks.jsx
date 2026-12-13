@@ -1,25 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FiPlus,
   FiBook,
   FiAlertTriangle,
   FiSearch,
   FiEdit2,
-  FiTrash2,
   FiSend,
   FiDownload,
-  FiRefreshCw,
   FiLayers,
   FiX,
 } from 'react-icons/fi';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
-import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
 
 const LOW_STOCK = 10;
 
@@ -62,48 +58,62 @@ const discountPercent = b => {
 function MyBooks() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
-  const [books, setBooks] = useState(getStoredBooks);
+  const [books, setBooks] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [bookToDelete, setBookToDelete] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sortBy, setSortBy] = useState('newest');
 
-  const isPending = currentUser.status === 'pending';
+  const isPending = currentUser?.status === 'pending';
+
+  const reloadBooks = useCallback(async () => {
+    const [booksResponse, submissionsResponse] = await Promise.all([
+      authorApi.getMyBooks(),
+      authorApi.getMyBookSubmissions(),
+    ]);
+    const booksById = new Map(
+      booksResponse.data.map(book => [
+        String(book.id),
+        { ...book, status: String(book.status || '').toLowerCase() },
+      ]),
+    );
+    submissionsResponse.data.forEach(submission => {
+      const bookId = submission.bookId || submission.book?.id || '';
+      const id = String(bookId || submission.id);
+      if (!id || !submission.id) return;
+      const existingBook = booksById.get(id);
+      booksById.set(id, {
+        ...(existingBook || {}),
+        ...submission,
+        id,
+        bookId: bookId || '',
+        submissionId: String(submission.id),
+        author: submission.authorName || existingBook?.author || '',
+        coverImage: submission.cover || existingBook?.coverImage || '',
+        pages: Number(submission.totalPages ?? existingBook?.pages ?? 0),
+        discountPrice: Number(
+          submission.salePrice ?? submission.price ?? existingBook?.discountPrice ?? 0,
+        ),
+        soldCopies: Number(existingBook?.soldCopies || 0),
+        royaltyPerCopy: Number(existingBook?.royaltyPerCopy || 0),
+        status:
+          existingBook?.status === 'published'
+            ? existingBook.status
+            : String(submission.status || existingBook?.status || 'PENDING').toLowerCase(),
+      });
+    });
+    setBooks(Array.from(booksById.values()));
+  }, []);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      authorApi.getMyBooks(),
-      authorApi.getMyBookSubmissions(),
-    ])
-      .then(([booksResponse, submissionsResponse]) => {
-        if (!active) return;
-        const booksById = new Map(
-          booksResponse.data.map(book => [String(book.id), book]),
-        );
-        submissionsResponse.data.forEach(submission => {
-          const id = submission.bookId || submission.id;
-          if (!id || booksById.has(String(id))) return;
-          booksById.set(String(id), {
-            ...submission,
-            id,
-            submissionId: submission.id,
-            authorId: currentUser.id,
-            author: submission.authorName,
-            coverImage: submission.cover,
-            pages: Number(submission.totalPages || 0),
-            discountPrice: Number(submission.salePrice ?? submission.price ?? 0),
-            soldCopies: Number(submission.soldCopies || 0),
-            royaltyPerCopy: Number(submission.royaltyPerCopy || 0),
-            status: String(submission.status || 'PENDING').toLowerCase(),
-          });
-        });
-        setBooks(Array.from(booksById.values()));
-      })
+    setIsLoading(true);
+    setLoadError('');
+    reloadBooks()
       .catch(error => {
-        if (active) toast.error(error.message || 'Failed to load your books.');
+        if (active) setLoadError(error.message || 'Failed to load your books.');
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -111,12 +121,9 @@ function MyBooks() {
     return () => {
       active = false;
     };
-  }, [currentUser.id]);
+  }, [reloadBooks]);
 
-  const myBooks = useMemo(
-    () => books.filter(b => b.authorId === currentUser.id),
-    [books, currentUser.id],
-  );
+  const myBooks = books;
 
   /* ---------- Summary Metrics ---------- */
   const stats = useMemo(() => {
@@ -160,53 +167,31 @@ function MyBooks() {
   }, [myBooks, search, statusFilter, categoryFilter, sortBy]);
 
   /* ---------- Actions ---------- */
-  const updateBooks = next => {
-    setBooks(next);
-    saveStoredBooks(next);
+  const submitForReview = async book => {
+    if (!book.submissionId || !['draft', 'rejected'].includes(book.status)) return;
+    try {
+      await authorApi.updateBookSubmission(book.submissionId, {
+        title: book.title,
+        categoryId: book.categoryId,
+        publisherId: book.publisherId,
+        coverType: book.coverType,
+        price: Number(book.price || 0),
+        discountPercent: Number(book.discountPercent || 0),
+      });
+      await reloadBooks();
+      toast.success('Book submission updated.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to submit the book for review.');
+    }
   };
 
-  const submitForReview = book => {
-    if (
-      book.authorId !== currentUser.id ||
-      !['draft', 'rejected'].includes(book.status)
-    )
-      return;
-    updateBooks(
-      books.map(i => (i.id === book.id ? { ...i, status: 'pending' } : i)),
-    );
-    toast.success('Book submitted for editorial review.');
-  };
-
-  const handleEdit = book =>
-    navigate(
-      book.status === 'draft'
-        ? `/dashboard/my-books/${book.id}/edit`
-        : `/dashboard/my-books/${book.id}/edit?mode=request`,
-    );
-
-  const requestReprint = book => {
-    updateBooks(
-      books.map(i =>
-        i.id === book.id
-          ? { ...i, reprintRequestedAt: new Date().toISOString() }
-          : i,
-      ),
-    );
-    toast.success('Reprint request sent to the administrator.');
-  };
-
-  const confirmDelete = () => {
-    if (
-      !bookToDelete ||
-      bookToDelete.authorId !== currentUser.id ||
-      bookToDelete.status !== 'draft'
-    ) {
-      setBookToDelete(null);
+  const handleEdit = book => {
+    if (!book.submissionId) {
+      toast.error('This book has no editable submission in the API.');
       return;
     }
-    updateBooks(books.filter(b => b.id !== bookToDelete.id));
-    setBookToDelete(null);
-    toast.success('Draft book deleted permanently.');
+    const mode = book.status === 'published' ? '?mode=request' : '';
+    navigate(`/dashboard/my-books/${encodeURIComponent(book.submissionId)}/edit${mode}`);
   };
 
   const resetFilters = () => {
@@ -267,10 +252,7 @@ function MyBooks() {
 
   const actions = {
     handleEdit,
-    setBookToDelete,
     submitForReview,
-    requestReprint,
-    currentUser,
   };
 
   const hasActiveFilters = search || statusFilter || categoryFilter;
@@ -301,6 +283,11 @@ function MyBooks() {
       />
 
       {isPending && <PendingBanner />}
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
 
       {/* ---------- KPI Summary Cards (solid dark, label + number only) ---------- */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
@@ -595,14 +582,6 @@ function MyBooks() {
         )}
       </div>
 
-      <ConfirmModal
-        isOpen={Boolean(bookToDelete)}
-        title="Delete Draft Book?"
-        message="This action cannot be undone. The draft and its metadata will be permanently removed."
-        onCancel={() => setBookToDelete(null)}
-        onConfirm={confirmDelete}
-        confirmLabel="Delete Permanently"
-      />
     </div>
   );
 }
@@ -677,28 +656,13 @@ function CoverThumb({ src, alt, large }) {
   );
 }
 
-function StockCell({ book, actions }) {
+function StockCell({ book }) {
   const n = Number(book.stock || 0);
-  const needsReprint = book.status === 'published' && n <= LOW_STOCK;
-
   return (
     <div>
       <span className="font-medium text-slate-900">
         {n === 0 ? 'Out of stock' : formatNum(n)}
       </span>
-
-      {needsReprint &&
-        (book.reprintRequestedAt ? (
-          <p className="mt-0.5 text-[11px] text-slate-500">Reprint requested</p>
-        ) : (
-          <button
-            type="button"
-            onClick={() => actions.requestReprint(book)}
-            className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 underline-offset-2 transition hover:text-slate-900 hover:underline"
-          >
-            <FiRefreshCw className="text-[10px]" /> Request reprint
-          </button>
-        ))}
     </div>
   );
 }
@@ -711,9 +675,9 @@ function StatusNotes({ book }) {
           Edit request awaiting admin review
         </p>
       )}
-      {book.reviewComment && (
+      {(book.reviewNote || book.reviewComment) && (
         <p className="text-[11px] leading-snug text-slate-500">
-          Admin note: {book.reviewComment}
+          Admin note: {book.reviewNote || book.reviewComment}
         </p>
       )}
     </div>
@@ -744,30 +708,27 @@ function IconButton({ onClick, label, children }) {
 }
 
 function RowActions({ book, actions }) {
-  const { handleEdit, setBookToDelete, submitForReview, currentUser } = actions;
+  const { handleEdit, submitForReview } = actions;
+  const hasSubmission = Boolean(book.submissionId);
   const canSubmit =
-    book.authorId === currentUser.id &&
-    ['draft', 'rejected'].includes(book.status);
+    hasSubmission && ['draft', 'rejected'].includes(book.status);
 
   return (
     <div className="flex justify-end gap-0.5">
-      <IconButton
-        onClick={() => handleEdit(book)}
-        label={book.status === 'draft' ? 'Edit Book' : 'Request Edit'}
-      >
-        <FiEdit2 />
-      </IconButton>
+      {hasSubmission && (
+        <IconButton
+          onClick={() => handleEdit(book)}
+          label={book.status === 'draft' ? 'Edit Book' : 'Request Edit'}
+        >
+          <FiEdit2 />
+        </IconButton>
+      )}
       {canSubmit && (
         <IconButton
           onClick={() => submitForReview(book)}
-          label="Submit for Review"
+          label="Update Submission"
         >
           <FiSend />
-        </IconButton>
-      )}
-      {book.status === 'draft' && (
-        <IconButton onClick={() => setBookToDelete(book)} label="Delete Draft">
-          <FiTrash2 />
         </IconButton>
       )}
     </div>

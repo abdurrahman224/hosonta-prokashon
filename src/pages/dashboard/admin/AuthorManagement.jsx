@@ -27,7 +27,7 @@ import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { useModerator } from '../../../features/dashboard/moderator/useModerator';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
-import { PERMISSIONS } from '../../../utils/roles';
+import { PERMISSIONS, ROLES } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 function toNumber(value) {
@@ -113,7 +113,7 @@ function CopyableAccountNumber({ account, className = '' }) {
 }
 
 export default function AuthorManagement() {
-  const { can } = useAuth();
+  const { can, currentUser } = useAuth();
   const {
     authors: apiAuthors,
     authorsSummary,
@@ -539,7 +539,8 @@ export default function AuthorManagement() {
   );
 
   // Check admin/finance permissions
-  const canViewPayouts = can(PERMISSIONS.MANAGE_USERS) || currentUser?.role === 'admin';
+  const canViewPayouts =
+    can(PERMISSIONS.MANAGE_USERS) || currentUser?.role === ROLES.ADMIN;
 
   useEffect(() => {
     if (canViewPayouts) {

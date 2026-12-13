@@ -47,21 +47,24 @@ import { getKpiTone } from '../../../utils/statCardTones';
 
 const PRODUCTION_TYPE_LABELS = {
   BINDING: 'Binding',
-  COVER_DESIGN: 'Cover & Design',
-  COVER_AND_DESIGN: 'Cover & Design',
-  MANUSCRIPT: 'Manuscript',
-  TRANSPORT: 'Transport',
+  DESIGN: 'Design',
+  EDITING: 'Editing',
   PRINTING: 'Printing',
   PAPER: 'Paper',
   OTHER: 'Other',
 };
 
 function toProductionType(label) {
-  if (label === 'Cover & Design') return 'COVER_DESIGN';
-  return String(label || 'OTHER')
+  if (label === 'Cover & Design') return 'DESIGN';
+  const normalized = String(label || 'OTHER')
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_');
+  return ['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(
+    normalized,
+  )
+    ? normalized
+    : 'OTHER';
 }
 
 function normalizeCostRecord(record, books, employees) {

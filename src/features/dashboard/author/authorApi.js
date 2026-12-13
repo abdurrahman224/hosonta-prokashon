@@ -1,9 +1,3 @@
-import { getStoredManuscripts, saveStoredManuscripts } from '../../../utils/authorStorage'
-import {
-  addPaymentRequest,
-  cancelPaymentRequest,
-  getAllPaymentRequests,
-} from '../../../utils/paymentStorage'
 import { apiRequest } from '../../../services/apiClient'
 import {
   normalizeApiBook,
@@ -164,19 +158,5 @@ export const authorApi = {
     return apiRequest(`/payouts/${encodeURIComponent(id)}/cancel`, {
       method: 'POST',
     })
-  },
-  getManuscripts: () => getStoredManuscripts(),
-  saveManuscripts: (manuscripts) => {
-    saveStoredManuscripts(manuscripts)
-    return manuscripts
-  },
-  getPaymentRequests: (userId) =>
-    userId
-      ? getAllPaymentRequests().filter((r) => String(r.userId) === String(userId))
-      : getAllPaymentRequests(),
-  requestPayment: (payload) => addPaymentRequest(payload),
-  cancelPayment: (id) => {
-    cancelPaymentRequest(id)
-    return getAllPaymentRequests()
   },
 }

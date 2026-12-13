@@ -6,7 +6,7 @@ export const ordersApi = {
     page = 1,
     limit = 20,
     sort = 'placedAt',
-    status = '',
+    orderStatus = '',
     deliveryStatus = '',
     paymentStatus = '',
     search = '',
@@ -15,7 +15,7 @@ export const ordersApi = {
     params.set('page', String(page))
     params.set('limit', String(limit))
     if (sort) params.set('sort', String(sort))
-    if (status) params.set('status', String(status))
+    if (orderStatus) params.set('orderStatus', String(orderStatus))
     if (deliveryStatus) params.set('deliveryStatus', String(deliveryStatus))
     if (paymentStatus) params.set('paymentStatus', String(paymentStatus))
     if (search) params.set('search', String(search).trim())
@@ -40,8 +40,18 @@ export const ordersApi = {
 
   updateOrderStatus(id, { status, deliveryStatus, note } = {}) {
     const body = {}
-    if (status) body.status = String(status).toUpperCase()
-    if (deliveryStatus) body.deliveryStatus = String(deliveryStatus).toUpperCase()
+    if (status) {
+      body.status = String(status).toUpperCase()
+      if (!['NEW', 'PENDING', 'PROCESSING', 'COMPLETED', 'CANCELLED', 'RETURNED'].includes(body.status)) {
+        throw new Error('Order status is not supported by the API.')
+      }
+    }
+    if (deliveryStatus) {
+      body.deliveryStatus = String(deliveryStatus).toUpperCase()
+      if (!['NOT_DISPATCHED', 'READY_TO_SHIP', 'IN_TRANSIT', 'DELIVERED', 'FAILED', 'RETURNED', 'COUNTER_HANDOVER'].includes(body.deliveryStatus)) {
+        throw new Error('Delivery status is not supported by the API.')
+      }
+    }
     if (note !== undefined && String(note).trim()) {
       body.note = String(note).trim()
     }
@@ -70,11 +80,15 @@ export const ordersApi = {
 
   recordOrderPayment(id, { amount, method = 'CASH', transactionId = '' }) {
     const trimmedTxn = String(transactionId || '').trim()
+    const normalizedMethod = String(method || 'CASH').toUpperCase()
+    if (!['CASH', 'COD', 'BKASH', 'NAGAD', 'BANK'].includes(normalizedMethod)) {
+      throw new Error('Payment method is not supported by the API.')
+    }
     return apiRequest(`/admin/orders/${encodeURIComponent(id)}/payments`, {
       method: 'POST',
       body: {
         amount: Number(amount),
-        method: String(method || 'CASH').toUpperCase(),
+        method: normalizedMethod,
         ...(trimmedTxn ? { transactionId: trimmedTxn } : {}),
       },
     })
@@ -134,20 +148,16 @@ export const ordersApi = {
     })
   },
 
-  // Staff list for assignment dropdown
+  // Admin-only staff list for assignment dropdown
   async getStaffUsers() {
-    try {
-      const response = await apiRequest('/users?page=1&limit=100', {
-        method: 'GET',
-      })
-      const rows = Array.isArray(response?.data) ? response.data : []
-      return rows.filter((u) => {
-        const r = String(u.role || '').toUpperCase()
-        return ['ADMIN', 'SUPER_ADMIN', 'WORKER', 'EMPLOYEE', 'MODERATOR'].includes(r)
-      })
-    } catch {
-      return []
-    }
+    const response = await apiRequest('/users?page=1&limit=100', {
+      method: 'GET',
+    })
+    const rows = Array.isArray(response?.data) ? response.data : []
+    return rows.filter((u) => {
+      const r = String(u.role || '').toUpperCase()
+      return ['ADMIN', 'SUPER_ADMIN', 'WORKER', 'EMPLOYEE', 'MODERATOR'].includes(r)
+    })
   },
 }
 

@@ -32,16 +32,17 @@ export default function FollowUpModal({
     if (!note.trim()) return;
 
     const statusByOutcome = {
-      'Interested - Hot Lead': 'INTERESTED',
+      'Interested - Hot Lead': 'HOT_LEAD',
       'Will Order Soon': 'INTERESTED',
       'Callback Requested': 'CALLBACK_REQUESTED',
-      'Placed Order': 'ORDERED',
-      'Not Reachable': 'NOT_REACHABLE',
-      'Not Interested': 'NOT_INTERESTED',
+      'Placed Order': 'PLACED_ORDER',
+      'Not Reachable': 'PENDING',
+      'Not Interested': 'PENDING',
     };
     const context = [
       `Channel: ${channel}`,
       retargetBooks.trim() ? `Retargeted books: ${retargetBooks.trim()}` : '',
+      `Outcome: ${outcome}`,
       `Update: ${note.trim()}`,
     ]
       .filter(Boolean)

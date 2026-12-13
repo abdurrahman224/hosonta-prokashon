@@ -17,19 +17,27 @@ export const counterSalesApi = {
   },
 
   createCounterOrder(body) {
+    const paymentMethod = String(body?.paymentMethod || '').toUpperCase()
+    if (!['CASH', 'BKASH', 'NAGAD', 'BANK'].includes(paymentMethod)) {
+      throw new Error('Counter order payment method is not supported by the API.')
+    }
     return apiRequest('/counter-orders', {
       method: 'POST',
-      body,
+      body: { ...body, paymentMethod },
     })
   },
 
   addCounterOrderPayment(id, { amount, method = 'CASH', transactionId = '' }) {
     const trimmedTxn = String(transactionId || '').trim()
+    const normalizedMethod = String(method || 'CASH').toUpperCase()
+    if (!['CASH', 'BKASH', 'NAGAD', 'BANK'].includes(normalizedMethod)) {
+      throw new Error('Counter order payment method is not supported by the API.')
+    }
     return apiRequest(`/counter-orders/${encodeURIComponent(id)}/payments`, {
       method: 'POST',
       body: {
         amount: Number(amount),
-        method: String(method || 'CASH').toUpperCase(),
+        method: normalizedMethod,
         ...(trimmedTxn ? { transactionId: trimmedTxn } : {}),
       },
     })

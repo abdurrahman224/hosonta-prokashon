@@ -26,6 +26,10 @@ import {
   booksApi,
   flattenCategories,
 } from '../../../features/dashboard/books/booksApi';
+import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 import Skeleton from '../../../components/common/Skeleton';
 
 const QUILL_MODULES = {
@@ -196,6 +200,7 @@ export default function AddBook() {
   const { id: editBookId } = useParams();
   const [searchParams] = useSearchParams();
   const urlPublisher = searchParams.get('publisher');
+  const isEditRequest = searchParams.get('mode') === 'request';
 
   const isAuthor = currentUser?.role === 'author';
   const isPendingAuthor = isAuthor && currentUser?.status === 'pending';
@@ -209,6 +214,7 @@ export default function AddBook() {
   const [categoriesTree, setCategoriesTree] = useState([]);
   const [publishersList, setPublishersList] = useState([]);
   const [authorsList, setAuthorsList] = useState([]);
+  const [authorProfileId, setAuthorProfileId] = useState('');
   const [loadingLookups, setLoadingLookups] = useState(true);
   const [loadingBook, setLoadingBook] = useState(isEditMode);
   const [bookLoadError, setBookLoadError] = useState('');
@@ -250,6 +256,8 @@ export default function AddBook() {
 
   // Images / PDF / schedule
   const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [coverImageFile, setCoverImageFile] = useState(null);
+  const coverInputRef = useRef(null);
   const [imageUrlsInput, setImageUrlsInput] = useState('');
   const [samplePdfFile, setSamplePdfFile] = useState(null);
   const [samplePdfUrl, setSamplePdfUrl] = useState('');
@@ -284,10 +292,13 @@ export default function AddBook() {
   const loadLookups = useCallback(async () => {
     setLoadingLookups(true);
     try {
+      const authorLookup = isAuthor
+        ? authorApi.getMyAuthorProfile()
+        : adminApi.getAuthors({ page: 1, limit: 100 });
       const [catRes, pubRes, authorRes] = await Promise.allSettled([
         booksApi.getCategories(),
         booksApi.getPublishers({ page: 1, limit: 100 }),
-        adminApi.getAuthors({ page: 1, limit: 100 }),
+        authorLookup,
       ]);
 
       if (catRes.status === 'fulfilled') {
@@ -316,22 +327,14 @@ export default function AddBook() {
         }
       }
 
-      if (authorRes.status === 'fulfilled') {
+      if (authorRes.status === 'fulfilled' && isAuthor) {
+        const profile = authorRes.value?.data || null;
+        setAuthorProfileId(String(profile?.id || ''));
+      } else if (authorRes.status === 'fulfilled') {
         const authors = Array.isArray(authorRes.value?.data)
           ? authorRes.value.data
           : [];
         setAuthorsList(authors);
-        if (isAuthor && currentUser?.id) {
-          const matched = authors.find(
-            a =>
-              String(a.userId) === String(currentUser.id) ||
-              String(a.user?.id) === String(currentUser.id) ||
-              String(a.id) === String(currentUser.id),
-          );
-          if (matched) {
-            setAuthorId(prev => prev || matched.id);
-          }
-        }
       }
     } finally {
       setLoadingLookups(false);
@@ -351,11 +354,35 @@ export default function AddBook() {
     let active = true;
     setLoadingBook(true);
     setBookLoadError('');
-    booksApi
-      .getBookById(editBookId)
-      .then(res => {
+    const loadBook = async () => {
+      if (isAuthor) {
+        const response = await authorApi.getMyBookSubmissions({
+          page: 1,
+          limit: 100,
+        });
+        const submission = response.data.find(
+          item =>
+            String(item.id) === String(editBookId) ||
+            String(item.bookId || '') === String(editBookId),
+        );
+        if (!submission) {
+          throw new Error(
+            isEditRequest
+              ? 'No editable submission is linked to this published book.'
+              : 'Book submission not found in your account.',
+          );
+        }
+        return {
+          ...submission,
+          submissionId: String(submission.id),
+        };
+      }
+      const response = await booksApi.getBookById(editBookId);
+      return response?.data || null;
+    };
+    loadBook()
+      .then(book => {
         if (!active) return;
-        const book = res?.data;
         if (!book) {
           setBookLoadError('Book not found.');
           return;
@@ -411,7 +438,7 @@ export default function AddBook() {
     return () => {
       active = false;
     };
-  }, [editBookId, isEditMode]);
+  }, [editBookId, isAuthor, isEditMode, isEditRequest]);
 
   // Resolve parent/sub category when both book and categories are loaded
   useEffect(() => {
@@ -428,14 +455,26 @@ export default function AddBook() {
     }
   }, [existingBook?.categoryId, flatCategories]);
 
+  const authorOwnerUserId =
+    existingBook?.author?.user?.id ||
+    existingBook?.authorObj?.user?.id ||
+    existingBook?.submittedBy?.id;
+  const authorOwnerProfileId =
+    existingBook?.author?.id ||
+    existingBook?.authorObj?.id ||
+    existingBook?.authorId;
   const isUnauthorizedAuthorEdit =
     isAuthor &&
     isEditMode &&
     !loadingBook &&
     existingBook &&
-    String(existingBook.authorObj?.user?.id || existingBook.authorId) !==
-      String(currentUser?.id) &&
-    String(existingBook.authorId) !== String(authorId);
+    ((authorOwnerUserId &&
+      String(authorOwnerUserId) !== String(currentUser?.id)) ||
+      (!authorOwnerUserId &&
+        authorProfileId &&
+        authorOwnerProfileId &&
+        String(authorOwnerProfileId) !== String(authorProfileId) &&
+        String(authorOwnerProfileId) !== String(currentUser?.id)));
 
   const sellingPrice = useMemo(() => {
     const p = parseFloat(price) || 0;
@@ -457,12 +496,22 @@ export default function AddBook() {
     }
     setSamplePdfFile(file);
     setSamplePdfName(file.name);
-    if (file.size <= 2 * 1024 * 1024) {
-      const reader = new FileReader();
-      reader.onload = () => setSamplePdfUrl(String(reader.result || ''));
-      reader.readAsDataURL(file);
-    }
+    setSamplePdfUrl('');
     toast.success(`PDF selected: ${file.name}`);
+  };
+
+  const processCoverImage = file => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image file size must be 10MB or less.');
+      return;
+    }
+    setCoverImageFile(file);
+    toast.success(`Cover image selected: ${file.name}`);
   };
 
   const removePdf = () => {
@@ -542,6 +591,12 @@ export default function AddBook() {
 
     setIsSubmitting(true);
     try {
+      const uploadedCoverUrl = coverImageFile
+        ? getUploadedFileUrl(await uploadsApi.uploadImage(coverImageFile))
+        : coverImageUrl.trim();
+      const uploadedPdfUrl = samplePdfFile
+        ? getUploadedFileUrl(await uploadsApi.uploadPdf(samplePdfFile))
+        : samplePdfUrl.trim();
       const finalStatus =
         targetStatus === 'draft'
           ? 'DRAFT'
@@ -558,9 +613,6 @@ export default function AddBook() {
         .split(/[\n,]+/)
         .map(item => item.trim())
         .filter(Boolean);
-
-      const trimmedCover = coverImageUrl.trim();
-      const trimmedPdf = samplePdfUrl.trim();
 
       const baseBody = {
         title: productName.trim() || 'Untitled Book',
@@ -580,9 +632,9 @@ export default function AddBook() {
         wholesalePrice: parseFloat(wholesalePrice) || 0,
         royaltyRate: parseFloat(royaltyRate) || 0,
         alertLimit: parseInt(alertLimit, 10) || 5,
-        ...(trimmedCover ? { coverImageUrl: trimmedCover } : {}),
+        coverImageUrl: uploadedCoverUrl,
         imageUrls: parsedImageUrls,
-        ...(trimmedPdf ? { samplePdfUrl: trimmedPdf } : {}),
+        samplePdfUrl: uploadedPdfUrl,
         salePrice: parseFloat(sellingPrice) || 0,
       };
       const authorSubmissionBody = {
@@ -593,12 +645,18 @@ export default function AddBook() {
         coverType: baseBody.coverType,
         price: baseBody.price,
         discountPercent: baseBody.discountPercent,
+        coverImageUrl: baseBody.coverImageUrl,
+        samplePdfUrl: baseBody.samplePdfUrl,
+        description: baseBody.description,
+        totalPages: baseBody.totalPages,
+        publishYear: baseBody.publishYear,
+        imageUrls: baseBody.imageUrls,
       };
 
       if (isEditMode) {
         if (isAuthor) {
           await authorApi.updateBookSubmission(
-            editBookId,
+            existingBook?.submissionId || existingBook?.id || editBookId,
             authorSubmissionBody,
           );
         } else {
@@ -1195,7 +1253,10 @@ export default function AddBook() {
                 <p className="text-sm font-bold text-dark">Cover preview</p>
                 <button
                   type="button"
-                  onClick={() => setCoverImageUrl('')}
+                  onClick={() => {
+                    setCoverImageUrl('');
+                    setCoverImageFile(null);
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100"
                 >
                   <FiTrash2 size={13} /> Remove
@@ -1205,20 +1266,39 @@ export default function AddBook() {
           )}
 
           <div className="mt-3 space-y-2.5">
+            <input
+              type="file"
+              ref={coverInputRef}
+              accept="image/*"
+              onChange={event => processCoverImage(event.target.files?.[0])}
+              className="hidden"
+            />
             <div>
-              <label className={labelCls}>Cover Image URL</label>
+              <label className={labelCls}>Cover Image</label>
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                className="w-full rounded-lg border border-dark/15 bg-white px-3 py-2 text-left text-xs font-medium text-dark transition hover:border-primary"
+              >
+                {coverImageFile?.name || 'Choose an image to upload'}
+              </button>
+              <p className="mt-1 text-xs text-dark/50">
+                Upload a cover image (maximum 10MB).
+              </p>
+            </div>
+            <div>
+              <label className={labelCls}>Or Cover Image URL</label>
               <input
                 type="url"
                 placeholder="https://example.com/cover.jpg"
                 maxLength={2048}
                 value={coverImageUrl}
-                onChange={e => setCoverImageUrl(e.target.value)}
+                onChange={e => {
+                  setCoverImageUrl(e.target.value);
+                  setCoverImageFile(null);
+                }}
                 className={inputCls}
               />
-              <p className="mt-1 text-xs text-dark/50">
-                Use a public image URL (maximum 2048 characters). Uploads from
-                this device are not supported.
-              </p>
             </div>
             <div>
               <label className={labelCls}>
@@ -1307,6 +1387,7 @@ export default function AddBook() {
               value={samplePdfUrl}
               onChange={e => {
                 setSamplePdfUrl(e.target.value);
+                setSamplePdfFile(null);
                 if (e.target.value && !samplePdfName) {
                   setSamplePdfName('Sample Preview PDF');
                 }

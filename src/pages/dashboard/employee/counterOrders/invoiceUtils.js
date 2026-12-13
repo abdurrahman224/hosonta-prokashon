@@ -17,7 +17,6 @@ export const PAYMENT_METHODS = [
   { id: 'cash', label: 'Cash' },
   { id: 'bkash', label: 'bKash' },
   { id: 'nagad', label: 'Nagad' },
-  { id: 'rocket', label: 'Rocket' },
   { id: 'bank', label: 'Bank' },
   { id: 'due', label: 'Due' },
 ];

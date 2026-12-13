@@ -10,7 +10,6 @@ import chatReducer, {
 } from '../features/chat/chatSlice'
 import { initChatSync } from '../features/chat/chatSync'
 import adminDashboardReducer from '../features/dashboard/admin/adminSlice'
-import authorDashboardReducer from '../features/dashboard/author/authorSlice'
 import employeeDashboardReducer from '../features/dashboard/employee/employeeSlice'
 import moderatorDashboardReducer from '../features/dashboard/moderator/moderatorSlice'
 import userDashboardReducer from '../features/dashboard/user/userSlice'
@@ -24,7 +23,6 @@ export const store = configureStore({
     wishlist: wishlistReducer,
     chat: chatReducer,
     adminDashboard: adminDashboardReducer,
-    authorDashboard: authorDashboardReducer,
     employeeDashboard: employeeDashboardReducer,
     moderatorDashboard: moderatorDashboardReducer,
     userDashboard: userDashboardReducer,

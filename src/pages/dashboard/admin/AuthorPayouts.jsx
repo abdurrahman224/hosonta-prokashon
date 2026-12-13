@@ -13,19 +13,8 @@ import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
-import { getStoredBooks } from '../../../utils/authorStorage';
+import { reportsApi } from '../../../features/dashboard/admin/reportsApi';
 import { formatCurrency } from '../../../utils/format';
-
-function toNumber(value) {
-  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-  return (
-    Number(
-      String(value || '')
-        .replace(/[০-৯]/g, digit => bengaliDigits.indexOf(digit).toString())
-        .replace(/[^\d]/g, ''),
-    ) || 0
-  );
-}
 
 const formatDate = iso =>
   new Date(iso).toLocaleDateString('en-GB', {
@@ -40,59 +29,97 @@ const formatTime = iso =>
     minute: '2-digit',
   });
 
+function normalizeAuthorRoyalties(response) {
+  const payload = response?.data ?? response;
+  const rows = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.items)
+      ? payload.items
+      : Array.isArray(payload?.rows)
+        ? payload.rows
+        : null;
+  if (!rows) {
+    throw new Error('Invalid response from /reports/author-royalties.');
+  }
+
+  return rows.map((row, index) => {
+    const book = row.book || {};
+    const author = row.author || row.user || {};
+    const units = Number(
+      row.unitsSold ?? row.soldCopies ?? row.copiesSold ?? row.quantity ?? 0,
+    );
+    const price = Number(row.unitPrice ?? row.price ?? book.price ?? 0);
+    const totalSales = Number(
+      row.totalSales ?? row.grossSales ?? price * units,
+    );
+    const authorCommission = Number(
+      row.authorCommission ??
+        row.royaltyAmount ??
+        row.commissionAmount ??
+        row.amount ??
+        0,
+    );
+
+    return {
+      id: row.id || row.bookId || book.id || `royalty-${index}`,
+      title: row.bookTitle || row.title || book.title || '',
+      cover: row.coverImageUrl || book.coverImageUrl || book.cover || '',
+      author: row.authorName || author.name || '',
+      category: row.categoryName || row.category?.name || book.category?.name || '',
+      price,
+      units,
+      commissionPercent: Number(
+        row.royaltyRate ??
+          row.commissionRate ??
+          (totalSales > 0 ? (authorCommission / totalSales) * 100 : 0),
+      ),
+      commissionPerCopy: Number(
+        row.royaltyPerCopy ??
+          (units > 0 ? authorCommission / units : 0),
+      ),
+      authorCommission,
+      totalSales,
+    };
+  });
+}
+
 export default function AuthorPayouts() {
   const [requests, setRequests] = useState([]);
+  const [authorCommissions, setAuthorCommissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [requestTab, setRequestTab] = useState('all');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [actionModal, setActionModal] = useState(null); // { type: 'approve' | 'reject' | 'pay', request }
   const [adminNote, setAdminNote] = useState('');
 
-  const books = getStoredBooks();
-
   const reload = useCallback(async () => {
     setLoading(true);
-    try {
-      setRequests(await adminApi.getPayouts());
-    } catch (error) {
-      toast.error(error.message || 'Failed to load payout requests.');
-    } finally {
-      setLoading(false);
+    const [payoutsResult, royaltiesResult] = await Promise.allSettled([
+      adminApi.getPayouts({ page: 1, limit: 100 }),
+      reportsApi.getReport('authorRoyalties'),
+    ]);
+    if (payoutsResult.status === 'fulfilled') {
+      setRequests(payoutsResult.value);
+    } else {
+      toast.error(payoutsResult.reason.message || 'Failed to load payout requests.');
     }
+    if (royaltiesResult.status === 'fulfilled') {
+      try {
+        setAuthorCommissions(normalizeAuthorRoyalties(royaltiesResult.value));
+      } catch (error) {
+        setAuthorCommissions([]);
+        toast.error(error.message);
+      }
+    } else {
+      setAuthorCommissions([]);
+      toast.error(royaltiesResult.reason.message || 'Failed to load author royalties.');
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     reload();
   }, [reload]);
-
-  // 1. Author Book Commissions Calculation (কোন বইয়ে Author কতো টাকা কমিশন পাবে)
-  const authorCommissions = useMemo(() => {
-    return books
-      .filter(b => b.status === 'published' || !b.status)
-      .map((book, index) => {
-        const units = Number(book.soldCopies) || Math.max(240 - index * 25, 35);
-        const price = toNumber(book.price || 250);
-        const commissionPercent = Number(book.royaltyPercent) || (15 + (index % 3) * 5); // 15%, 20%, 25%
-        const commissionPerCopy =
-          Number(book.royaltyPerCopy) || Math.round(price * (commissionPercent / 100));
-        const authorCommission = units * commissionPerCopy;
-        const totalSales = units * price;
-
-        return {
-          id: book.id,
-          title: book.title,
-          cover: book.cover || book.coverImage,
-          author: book.author || 'Author',
-          category: book.category || 'General',
-          price,
-          units,
-          commissionPercent,
-          commissionPerCopy,
-          authorCommission,
-          totalSales,
-        };
-      });
-  }, [books]);
 
   // Overall statistics
   const stats = useMemo(() => {
@@ -339,12 +366,10 @@ export default function AuthorPayouts() {
                     <>
                       <button
                         type="button"
-                        onClick={() =>
-                          setActionModal({ type: 'approve', request })
-                        }
-                        className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                        onClick={() => setActionModal({ type: 'pay', request })}
+                        className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
                       >
-                        Approve
+                        Mark Paid
                       </button>
                       <button
                         type="button"
@@ -578,23 +603,19 @@ export default function AuthorPayouts() {
         </div>
       )}
 
-      {/* Approve / Reject / Pay Modal */}
+      {/* Pay / Reject Modal */}
       {actionModal && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-dark/70 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
             <h3 className="font-heading text-lg font-bold text-slate-900">
-              {actionModal.type === 'approve'
-                ? 'Approve Payment Request'
-                : actionModal.type === 'pay'
-                  ? 'Confirm Payment Settlement'
-                  : 'Reject Payment Request'}
+              {actionModal.type === 'pay'
+                ? 'Confirm Payment Settlement'
+                : 'Reject Payment Request'}
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              {actionModal.type === 'approve'
-                ? `Approve withdrawal of ${formatCurrency(actionModal.request.amount)} for ${actionModal.request.authorName}.`
-                : actionModal.type === 'pay'
-                  ? `Confirm that ${formatCurrency(actionModal.request.amount)} has been transferred to ${actionModal.request.account}.`
-                  : `Reject withdrawal request #${actionModal.request.id}.`}
+              {actionModal.type === 'pay'
+                ? `Confirm that ${formatCurrency(actionModal.request.amount)} has been transferred to ${actionModal.request.account}.`
+                : `Reject withdrawal request #${actionModal.request.id}.`}
             </p>
 
             <label className="mt-4 block text-xs font-semibold text-slate-700">
@@ -632,12 +653,7 @@ export default function AuthorPayouts() {
                     toast.error('Please enter a rejection reason.');
                     return;
                   }
-                  const targetStatus =
-                    actionModal.type === 'approve'
-                      ? 'Approved'
-                      : actionModal.type === 'pay'
-                        ? 'Paid'
-                        : 'Rejected';
+                  const targetStatus = actionModal.type === 'pay' ? 'PAID' : 'REJECTED';
                   handleUpdateStatus(
                     actionModal.request.id,
                     targetStatus,
@@ -650,11 +666,7 @@ export default function AuthorPayouts() {
                     : 'bg-primary text-dark hover:bg-primary-hover'
                 }`}
               >
-                {actionModal.type === 'approve'
-                  ? 'Confirm Approval'
-                  : actionModal.type === 'pay'
-                    ? 'Mark as Paid'
-                    : 'Reject Request'}
+                {actionModal.type === 'pay' ? 'Mark as Paid' : 'Reject Request'}
               </button>
             </div>
           </div>
