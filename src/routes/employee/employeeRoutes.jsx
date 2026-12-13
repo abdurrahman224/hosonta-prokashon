@@ -124,7 +124,8 @@ export const employeeRoutes = (
       path="/dashboard/messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          <Navigate to="/dashboard/live-chat" replace />
+          {/* TODO: live-chat - restore this redirect when chat is available. */}
+          <Navigate to="/dashboard/overview" replace />
         </ProtectedRoute>
       }
     />
@@ -132,7 +133,8 @@ export const employeeRoutes = (
       path="/dashboard/customer-messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          <Navigate to="/dashboard/live-chat" replace />
+          {/* TODO: live-chat - restore this redirect when chat is available. */}
+          <Navigate to="/dashboard/overview" replace />
         </ProtectedRoute>
       }
     />

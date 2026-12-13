@@ -1,5 +1,3 @@
-import usersSeed from '../data/users'
-
 export const CHAT_STORAGE_KEY = 'hosonta_live_chat_v1'
 export const CHAT_VISITOR_KEY = 'hosonta_chat_visitor_profile_v1'
 export const CHAT_CHANNEL_NAME = 'hosonta_live_chat_sync_v1'
@@ -74,12 +72,11 @@ function minutesAgoIso(minutes) {
 }
 
 function getDefaultStaffSnapshot(id, fallbackName, fallbackRole, fallbackAvatar) {
-  const found = usersSeed.find((u) => u.id === id)
   return {
-    id: found?.id || id,
-    name: found?.name || fallbackName,
-    role: found?.role || fallbackRole,
-    avatar: found?.avatar || fallbackAvatar,
+    id,
+    name: fallbackName,
+    role: fallbackRole,
+    avatar: fallbackAvatar,
   }
 }
 
@@ -110,7 +107,7 @@ function createSeedState() {
     visitorId: 'guest-demo-1',
     visitorName: 'তানজিম আহমেদ',
     visitorPhone: '01715-884422',
-    visitorEmail: 'tanzim@example.com',
+    visitorEmail: '',
     visitorRole: 'guest',
     visitorAvatar: 'https://i.pravatar.cc/100?img=14',
     sourcePage: '/books',
@@ -128,7 +125,7 @@ function createSeedState() {
     visitorId: 'user-reader-1',
     visitorName: 'মাহমুদা রহমান',
     visitorPhone: '01711-123456',
-    visitorEmail: 'reader@hosontoprokashon.com',
+    visitorEmail: '',
     visitorRole: 'user',
     visitorAvatar: 'https://i.pravatar.cc/100?img=49',
     sourcePage: '/track-order',

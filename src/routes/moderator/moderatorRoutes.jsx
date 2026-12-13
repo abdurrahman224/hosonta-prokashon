@@ -71,7 +71,8 @@ export const moderatorRoutes = (
       path="/dashboard/message-moderation"
       element={
         <ProtectedRoute allowedRoles={['admin', 'moderator']}>
-          <Navigate to="/dashboard/live-chat" replace />
+          {/* TODO: live-chat - restore this redirect when chat is available. */}
+          <Navigate to="/dashboard/overview" replace />
         </ProtectedRoute>
       }
     />

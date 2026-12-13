@@ -35,12 +35,12 @@ import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
 import { formatCurrency, toEnglishDigits } from '../../../utils/format';
 import { getKpiTone } from '../../../utils/statCardTones';
+import { PUBLISHER } from './counterOrders/invoiceUtils';
 
 /* ------------------------------------------------------------------ */
 /* Config                                                              */
 /* ------------------------------------------------------------------ */
 
-const PUBLISHER_NAME = 'Hosonta Prokashon';
 const PIN_STORAGE_KEY = 'hosonta_pinned_order_ids';
 const PRINT_STORAGE_KEY = 'hosonta_printed_order_ids';
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -523,7 +523,7 @@ function invoiceHtml(row) {
     )
     .join('');
   return `<div class="page">
-<div class="center"><h2>${esc(PUBLISHER_NAME)}</h2><p class="muted">Invoice</p></div>
+<div class="center"><h2>${esc(PUBLISHER.name)}</h2><p>${esc(PUBLISHER.address)} · Phone: ${esc(PUBLISHER.phone)}</p><p class="muted">Invoice</p></div>
 <p><b>Order:</b> ${esc(row.displayId)} &nbsp; <b>Date:</b> ${esc(fmtDate(o.date))} &nbsp; <b>Channel:</b> ${esc(labelOf(CHANNELS, row.channel))}</p>
 <p><b>Customer:</b> ${esc(o.customerName)} &nbsp; <b>Phone:</b> ${esc(o.phone)}</p>
 <p><b>Address:</b> ${esc(o.address || 'Dhaka')}</p>
@@ -541,7 +541,7 @@ function invoiceHtml(row) {
 function labelHtml(row) {
   const o = row.order;
   return `<div class="page"><div class="box">
-<h3>${esc(PUBLISHER_NAME)}</h3>
+<h3>${esc(PUBLISHER.name)}</h3>
 <p class="muted">Order ${esc(row.displayId)} · ${esc(labelOf(CHANNELS, row.channel))}</p>
 <hr/>
 <p><b>To:</b> ${esc(o.customerName)}</p>
@@ -611,7 +611,7 @@ function reportHtml(list, subtitle) {
     )
     .join('');
   const total = list.reduce((s, r) => s + r.payable, 0);
-  return `<h2>${esc(PUBLISHER_NAME)} — Orders report</h2><p class="muted">${esc(subtitle)} · ${list.length} orders · Total ৳${total}</p><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  return `<h2>${esc(PUBLISHER.name)} — Orders report</h2><p class="muted">${esc(subtitle)} · ${list.length} orders · Total ৳${total}</p><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 /* ------------------------------------------------------------------ */

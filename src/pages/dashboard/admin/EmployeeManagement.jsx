@@ -83,14 +83,14 @@ function AddOrEditEmployeeModal({
   onClose,
   onSave,
 }) {
-  const [assignType, setAssignType] = useState('new'); // 'new' | 'promote'
+  const assignType = 'new';
   const [selectedUserId, setSelectedUserId] = useState(
     candidateUsers[0]?.id || '',
   );
   const [form, setForm] = useState({
     name: initialEmployee?.name || '',
     email: initialEmployee?.email || '',
-    password: 'employee123',
+    password: '',
     phone: initialEmployee?.phone || '',
     designation: initialEmployee?.designation || 'Sales & Counter Executive',
     department: initialEmployee?.department || 'Showroom & Online Orders',
@@ -140,25 +140,25 @@ function AddOrEditEmployeeModal({
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
-                onClick={() => setAssignType('new')}
+                disabled
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   assignType === 'new'
                     ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-600'
                 }`}
               >
-                Create New Employee
+                Create New Employee · شীঘ্রই আসছে
               </button>
               <button
                 type="button"
-                onClick={() => setAssignType('promote')}
+                disabled
                 className={`rounded-lg py-2 text-xs font-semibold transition ${
                   assignType === 'promote'
                     ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    : 'text-slate-600'
                 }`}
               >
-                Assign Existing User
+                Assign Existing User · শীঘ্রই আসছে
               </button>
             </div>
           )}
@@ -354,10 +354,10 @@ function AddOrEditEmployeeModal({
             </button>
             <button
               type="submit"
-              disabled={mode === 'add' && assignType === 'promote' && !selectedUserId}
+              disabled={mode === 'add' || (assignType === 'promote' && !selectedUserId)}
               className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
             >
-              {mode === 'edit' ? 'Save Changes' : 'Save Employee'}
+              {mode === 'edit' ? 'Save Changes' : 'শীঘ্রই আসছে'}
             </button>
           </div>
         </form>
@@ -647,15 +647,16 @@ function EmployeeSummaryView({
           </button>
           <button
             type="button"
+            disabled
             onClick={onToggleStatus}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
               employee.status === 'active'
-                ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                ? 'border border-rose-200 bg-rose-50 text-rose-700 disabled:cursor-not-allowed disabled:opacity-60'
+                : 'border border-emerald-200 bg-emerald-50 text-emerald-700 disabled:cursor-not-allowed disabled:opacity-60'
             }`}
           >
             <FiShield />
-            <span>{employee.status === 'active' ? 'Suspend' : 'Activate'}</span>
+            <span>{employee.status === 'active' ? 'Suspend' : 'Activate'} · শীঘ্রই আসছে</span>
           </button>
         </div>
       </div>
@@ -1073,12 +1074,7 @@ function EmployeeSummaryView({
 /* ------------------------------------------------------------------ */
 
 function EmployeeManagement() {
-  const {
-    users = [],
-    createEmployeeUser,
-    updateUserRole,
-    updateUserStatus,
-  } = useAuth();
+  const { users = [] } = useAuth();
   const { employeeName: routeEmployeeName } = useParams();
   const navigate = useNavigate();
 
@@ -1285,92 +1281,39 @@ function EmployeeManagement() {
     };
   }, [employeesData]);
 
-  const handleSaveEmployee = async ({ mode, assignType, selectedUserId, form }) => {
-    if (mode === 'edit' && employeeModal?.employee) {
-      try {
-        await employeeApi.updateEmployeeProfile(employeeModal.employee.id, {
-          jobTitle: form.designation,
-          department: form.department,
-          shiftStart: form.shiftStart,
-          shiftEnd: form.shiftEnd,
-          monthlySalary: Number(form.monthlySalary || 0),
-        });
-      } catch (error) {
-        toast.error(error.message || 'Failed to update employee profile.');
-        return;
-      }
-      setRemoteEmployees(previous =>
-        previous.map(employee =>
-          String(employee.id) === String(employeeModal.employee.id)
-            ? {
-                ...employee,
-                jobTitle: form.designation,
-                department: form.department,
-                shiftStart: form.shiftStart,
-                shiftEnd: form.shiftEnd,
-                monthlySalary: Number(form.monthlySalary || 0),
-              }
-            : employee,
-        ),
-      );
-      upsertEmployeeProfile(employeeModal.employee.id, {
-        designation: form.designation,
-        department: form.department,
-        phone: form.phone,
-        joinedDate: form.joinedDate,
-        monthlySalary: Number(form.monthlySalary || 0),
-        shiftStart: form.shiftStart,
-        shiftEnd: form.shiftEnd,
-        address: form.address,
-        emergencyContact: form.emergencyContact,
-      });
-      toast.success('Employee profile updated.');
-      setEmployeeModal(null);
-      refresh();
+  const handleSaveEmployee = async ({ mode, form }) => {
+    if (mode !== 'edit' || !employeeModal?.employee) {
+      toast.error('শীঘ্রই আসছে');
       return;
     }
 
-    if (assignType === 'promote') {
-      const target = users.find((u) => u.id === selectedUserId);
-      if (!target) return;
-      const res = updateUserRole(target.id, 'employee');
-      if (!res.success) {
-        toast.error(res.message);
-        return;
-      }
-      upsertEmployeeProfile(target.id, {
-        designation: form.designation,
+    try {
+      await employeeApi.updateEmployeeProfile(employeeModal.employee.id, {
+        jobTitle: form.designation,
         department: form.department,
-        phone: form.phone || target.phone || '',
-        joinedDate: form.joinedDate,
-        monthlySalary: Number(form.monthlySalary || 0),
         shiftStart: form.shiftStart,
         shiftEnd: form.shiftEnd,
-        address: form.address,
-        emergencyContact: form.emergencyContact,
+        monthlySalary: Number(form.monthlySalary || 0),
       });
-      logEmployeeActivity(target.id, {
-        type: 'profile',
-        title: 'Assigned as Employee',
-        description: `Role updated to Employee (${form.designation}).`,
-      });
-      toast.success(`${target.name} assigned as Employee.`);
-      setEmployeeModal(null);
-      refresh();
+    } catch (error) {
+      toast.error(error.message || 'Failed to update employee profile.');
       return;
     }
-
-    const res = createEmployeeUser({
-      name: form.name,
-      email: form.email,
-      password: form.password,
-      phone: form.phone,
-    });
-    if (!res.success) {
-      toast.error(res.message);
-      return;
-    }
-    upsertEmployeeProfile(res.user.id, {
+    setRemoteEmployees(previous =>
+      previous.map(employee =>
+        String(employee.id) === String(employeeModal.employee.id)
+          ? {
+              ...employee,
+              jobTitle: form.designation,
+              department: form.department,
+              shiftStart: form.shiftStart,
+              shiftEnd: form.shiftEnd,
+              monthlySalary: Number(form.monthlySalary || 0),
+            }
+          : employee,
+      ),
+    );
+    upsertEmployeeProfile(employeeModal.employee.id, {
       designation: form.designation,
       department: form.department,
       phone: form.phone,
@@ -1381,32 +1324,13 @@ function EmployeeManagement() {
       address: form.address,
       emergencyContact: form.emergencyContact,
     });
-    logEmployeeActivity(res.user.id, {
-      type: 'profile',
-      title: 'Employee Account Created',
-      description: `Joined as ${form.designation} (${formatDate(form.joinedDate)}).`,
-    });
-    toast.success(`${res.user.name} added to Employees.`);
+    toast.success('Employee profile updated.');
     setEmployeeModal(null);
     refresh();
   };
 
-  const handleToggleEmployeeStatus = (employee) => {
-    const nextStatus = employee.status === 'active' ? 'suspended' : 'active';
-    const res = updateUserStatus(employee.id, nextStatus);
-    if (!res.success) {
-      toast.error(res.message);
-      return;
-    }
-    logEmployeeActivity(employee.id, {
-      type: 'profile',
-      title: `Account ${nextStatus === 'active' ? 'Activated' : 'Suspended'}`,
-      description: `Admin changed employee status to ${nextStatus}.`,
-    });
-    toast.success(
-      `${employee.name} is now ${nextStatus === 'active' ? 'Active' : 'Suspended'}.`,
-    );
-    refresh();
+  const handleToggleEmployeeStatus = () => {
+    toast.error('শীঘ্রই আসছে');
   };
 
   return (
@@ -1417,11 +1341,11 @@ function EmployeeManagement() {
           !selectedEmployee ? (
             <button
               type="button"
-              onClick={() => setEmployeeModal({ mode: 'add', employee: null })}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+              disabled
+              className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark opacity-60"
             >
               <FiUserPlus className="text-sm" />
-              <span>Add Employee</span>
+              <span>Add Employee · শীঘ্রই আসছে</span>
             </button>
           ) : null
         }

@@ -1,5 +1,4 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import usersSeed from '../../data/users'
 import {
   clearAuthTokens,
   getAccessToken,
@@ -10,6 +9,12 @@ import { authApi } from './authApi'
 
 const USERS_KEY = 'hosonta_auth_users'
 const SESSION_KEY = 'hosonta_auth_session'
+
+try {
+  localStorage.removeItem(USERS_KEY)
+} catch (error) {
+  console.warn('Unable to remove legacy auth users from local storage.', error)
+}
 
 function buildDefaultAvatar(name = 'User') {
   const initial = String(name || 'U').trim().charAt(0).toUpperCase() || 'U'
@@ -37,18 +42,6 @@ export function normalizeAuthUser(user) {
   }
 }
 
-function getStoredUsers() {
-  try {
-    const storedUsers = localStorage.getItem(USERS_KEY)
-    if (!storedUsers) return usersSeed
-    const stored = JSON.parse(storedUsers)
-    const existingIds = new Set(stored.map((user) => user.id))
-    return [...stored, ...usersSeed.filter((user) => !existingIds.has(user.id))]
-  } catch {
-    return usersSeed
-  }
-}
-
 export function getStoredSession() {
   try {
     const session = localStorage.getItem(SESSION_KEY)
@@ -63,10 +56,6 @@ export function createSessionUser(user) {
   const sessionUser = { ...user }
   delete sessionUser.password
   return normalizeAuthUser(sessionUser)
-}
-
-function saveUsersToStorage(users) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users))
 }
 
 export const registerUserThunk = createAsyncThunk(
@@ -171,7 +160,7 @@ export const resetPasswordThunk = createAsyncThunk(
 )
 
 const initialState = {
-  users: getStoredUsers(),
+  users: [],
   currentUser: getStoredSession(),
   accessToken: getAccessToken(),
   status: 'idle',
@@ -197,14 +186,12 @@ const authSlice = createSlice({
     },
     usersUpdated(state, action) {
       state.users = action.payload
-      saveUsersToStorage(state.users)
     },
     profileUpdated(state, action) {
       const { nextUsers, sessionUser } = action.payload
       const normalized = normalizeAuthUser(sessionUser)
       state.users = nextUsers
       state.currentUser = normalized
-      saveUsersToStorage(nextUsers)
       localStorage.setItem(SESSION_KEY, JSON.stringify(normalized))
     },
     sessionUserSynced(state, action) {
@@ -243,7 +230,6 @@ const authSlice = createSlice({
           const exists = state.users.some((u) => u.id === action.payload.user.id)
           if (!exists) {
             state.users.push(action.payload.user)
-            saveUsersToStorage(state.users)
           }
         }
       })

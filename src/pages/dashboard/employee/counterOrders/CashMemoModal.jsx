@@ -1,4 +1,5 @@
 import { FiPrinter, FiX } from 'react-icons/fi'
+import { PUBLISHER } from './invoiceUtils'
 
 export default function CashMemoModal({ order, onClose }) {
   if (!order) return null
@@ -70,10 +71,10 @@ export default function CashMemoModal({ order, onClose }) {
         <div className="p-6 text-gray-800 md:p-8 print:p-4">
           <div className="border-b border-gray-300 pb-3 text-center">
             <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900">
-              Hosonta Prokashon
+              {PUBLISHER.name}
             </h1>
             <p className="text-xs text-gray-500">
-              Banglabazar, Dhaka • Phone: 01711-000001
+              {PUBLISHER.address} • Phone: {PUBLISHER.phone}
             </p>
             <span className="mt-1.5 inline-block rounded bg-gray-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-gray-700">
               Counter Cash Memo / Invoice

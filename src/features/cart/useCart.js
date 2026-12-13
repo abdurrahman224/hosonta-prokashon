@@ -65,9 +65,13 @@ export function useCart() {
       const book =
         cartItem?.book || books.find((item) => String(item.id) === String(bookId))
       const maxStock = Number(book?.stock ?? 0)
-      const nextQuantity = Math.max(0, Math.min(Number(quantity), maxStock))
+      const requestedQuantity = Number(quantity)
+      if (requestedQuantity > maxStock) {
+        return { success: false, message: `সর্বোচ্চ ${maxStock}টি যোগ করা যাবে।` }
+      }
+      const nextQuantity = Math.max(0, requestedQuantity)
       dispatch(cartItemQuantityUpdated({ bookId, quantity: nextQuantity }))
-      return nextQuantity > 0 || !book?.stock ? { success: false, message: 'স্টকে নেই।' } : { success: true }
+      return { success: true }
     },
     [books, cartItems, dispatch],
   )

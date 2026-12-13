@@ -8,9 +8,9 @@ export const esc = s =>
   })[c]);
 
 export const PUBLISHER = {
-  name: 'Hosonta Prokashon',
-  address: 'Enter address here, Dhaka',
-  phone: '01XXXXXXXXX',
+  name: 'হসন্ত প্রকাশনী',
+  address: 'Banglabazer, Sutrapur, Bangladesh, Dhaka',
+  phone: '01628-037591',
 };
 
 export const PAYMENT_METHODS = [

@@ -5,7 +5,6 @@ import {
   FiDollarSign,
   FiFileText,
   FiGrid,
-  FiMessageCircle,
   FiPackage,
   FiPhoneCall,
   FiSettings,
@@ -125,12 +124,7 @@ export const sidebarConfig = {
       icon: FiClipboard,
       permission: PERMISSIONS.MANUSCRIPTS_REVIEW,
     },
-    {
-      label: 'Live Chat',
-      path: '/dashboard/live-chat',
-      icon: FiMessageCircle,
-      permission: PERMISSIONS.LIVE_CHAT_ACCESS,
-    },
+    // TODO: live-chat - restore this menu item when chat is available.
     {
       label: 'Reports',
       path: '/dashboard/reports',
@@ -170,12 +164,7 @@ export const sidebarConfig = {
       icon: FiFileText,
       permission: PERMISSIONS.MAGAZINES_UPDATE,
     },
-    {
-      label: 'Live Chat',
-      path: '/dashboard/live-chat',
-      icon: FiMessageCircle,
-      permission: PERMISSIONS.LIVE_CHAT_ACCESS,
-    },
+    // TODO: live-chat - restore this menu item when chat is available.
     {
       label: 'Authors',
       path: '/dashboard/authors',
@@ -266,12 +255,7 @@ export const sidebarConfig = {
       icon: FiDollarSign,
       permission: PERMISSIONS.EXPENSE_PROFILES_MANAGE,
     },
-    {
-      label: 'Live Chat',
-      path: '/dashboard/live-chat',
-      icon: FiMessageCircle,
-      permission: PERMISSIONS.LIVE_CHAT_ACCESS,
-    },
+    // TODO: live-chat - restore this menu item when chat is available.
     {
       label: 'My Profile',
       path: '/dashboard/employee-profile',

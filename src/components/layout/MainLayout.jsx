@@ -5,7 +5,6 @@ import Navbar from './Navbar'
 import { PageTransition } from '../common/Motion'
 import SEO from '../common/SEO'
 import AddedToCartModal from '../cart/AddedToCartModal'
-import LiveChatWidget from '../chat/LiveChatWidget'
 import { useCart } from '../../features/cart/useCart'
 
 function MainLayout() {
@@ -28,7 +27,7 @@ function MainLayout() {
           onClose={closeLastAdded}
         />
       <Footer />
-      <LiveChatWidget />
+      {/* TODO: live-chat - re-enable the public chat widget when chat is available. */}
       <Toaster
         position="top-center"
         toastOptions={{
