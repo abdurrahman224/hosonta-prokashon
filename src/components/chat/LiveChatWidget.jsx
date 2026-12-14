@@ -33,7 +33,6 @@ export default function LiveChatWidget() {
     typingMap,
     sendMessage,
     markConversationRead,
-    toggleReaction,
     emitTyping,
   } = useChat()
 
@@ -226,10 +225,8 @@ export default function LiveChatWidget() {
                 <ChatMessageList
                   messages={myPublicMessages}
                   currentActorId={currentActor.id}
+                  readBy={myPublicConversation?.readBy}
                   showSenderMeta
-                  onReact={(msgId, emoji) =>
-                    toggleReaction(myPublicConversationId, msgId, emoji)
-                  }
                   onImageClick={setLightboxImage}
                   typingNames={typingNames}
                   emptyTitle="হসন্ত প্রকাশনে স্বাগতম"

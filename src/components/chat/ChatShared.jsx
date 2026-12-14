@@ -7,13 +7,11 @@ import {
   FiSend,
   FiSmile,
   FiThumbsUp,
-  FiUsers,
   FiX,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import {
   QUICK_EMOJIS,
-  REACTION_EMOJIS,
   compressChatImage,
   formatChatTime,
   formatDayDivider,
@@ -48,20 +46,13 @@ export function ChatAvatar({
   name,
   size = 'md',
   online = true,
-  isGroup = false,
 }) {
   const sizeCls = AVATAR_SIZES[size] || AVATAR_SIZES.md
   const dotSize = size === 'xs' ? 'h-2 w-2' : 'h-2.5 w-2.5'
 
   return (
     <div className="relative inline-flex shrink-0">
-      {isGroup ? (
-        <div
-          className={`${sizeCls} flex items-center justify-center rounded-full bg-slate-800 text-white font-semibold ring-2 ring-white`}
-        >
-          <FiUsers className={size === 'sm' ? 'text-sm' : 'text-base'} />
-        </div>
-      ) : src ? (
+      {src ? (
         <img
           src={src}
           alt={name || 'Avatar'}
@@ -74,7 +65,7 @@ export function ChatAvatar({
           {getInitials(name)}
         </div>
       )}
-      {online && !isGroup && (
+      {online && (
         <span
           className={`absolute bottom-0 right-0 ${dotSize} rounded-full bg-emerald-500 ring-2 ring-white`}
           title="Active now"
@@ -176,9 +167,9 @@ export function ChatMessageList({
   currentActorId,
   showSenderMeta = true,
   isPublicForStaff = false,
-  onReact,
   onImageClick,
   typingNames = [],
+  readBy = {},
   emptyTitle = 'Start a conversation',
   emptySubtitle = 'Send a message or upload an image to begin chatting.',
   starterChips = [],
@@ -186,7 +177,6 @@ export function ChatMessageList({
   compact = false,
 }) {
   const bottomRef = useRef(null)
-  const [hoveredMsgId, setHoveredMsgId] = useState(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -256,13 +246,12 @@ export function ChatMessageList({
           ? `${sameAsPrev ? 'rounded-tr-md' : 'rounded-tr-2xl'} ${sameAsNext ? 'rounded-br-md' : 'rounded-br-sm'} rounded-l-2xl`
           : `${sameAsPrev ? 'rounded-tl-md' : 'rounded-tl-2xl'} ${sameAsNext ? 'rounded-bl-md' : 'rounded-bl-sm'} rounded-r-2xl`
 
-        const reactionCounts = (msg.reactions || []).reduce((acc, r) => {
-          acc[r.emoji] = (acc[r.emoji] || 0) + 1
-          return acc
-        }, {})
-
         const hasOnlyEmoji =
           msg.images?.length === 0 && msg.text?.trim() === '👍'
+        const isRead = Object.entries(readBy).some(
+          ([readerId, readAt]) =>
+            readerId !== msg.senderId && readAt >= msg.createdAt,
+        )
 
         return (
           <div key={msg.id}>
@@ -278,8 +267,6 @@ export function ChatMessageList({
               className={`group flex items-end gap-2 ${
                 isMine ? 'justify-end' : 'justify-start'
               } ${sameAsPrev ? 'mt-0.5' : 'mt-3'}`}
-              onMouseEnter={() => setHoveredMsgId(msg.id)}
-              onMouseLeave={() => setHoveredMsgId(null)}
             >
               {!isMine && (
                 <div className="w-7 shrink-0">
@@ -360,21 +347,6 @@ export function ChatMessageList({
                     )}
                   </div>
 
-                  {onReact && hoveredMsgId === msg.id && (
-                    <div className="hidden items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 shadow-sm sm:flex">
-                      {REACTION_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => onReact(msg.id, emoji)}
-                          className="rounded-full p-0.5 text-xs transition hover:scale-125"
-                          title={`React ${emoji}`}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 <div
@@ -382,25 +354,19 @@ export function ChatMessageList({
                     isMine ? 'flex-row-reverse' : ''
                   }`}
                 >
-                  {Object.keys(reactionCounts).length > 0 && (
-                    <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-[11px]">
-                      {Object.entries(reactionCounts).map(([emoji, count]) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => onReact?.(msg.id, emoji)}
-                          className="inline-flex items-center gap-0.5 font-medium text-slate-700 hover:text-slate-900"
-                        >
-                          <span>{emoji}</span>
-                          {count > 1 && <span className="text-[10px]">{count}</span>}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                   {!sameAsNext && (
                     <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400">
                       {formatChatTime(msg.createdAt)}
-                      {isMine && <FiCheck className="text-slate-400" size={11} />}
+                      {isMine && (
+                        <span
+                          className={`inline-flex items-center ${isRead ? 'text-emerald-500' : 'text-slate-400'}`}
+                          aria-label={isRead ? 'Read' : 'Sent'}
+                          title={isRead ? 'Read' : 'Sent'}
+                        >
+                          <FiCheck size={11} />
+                          <FiCheck className="-ml-1.5" size={11} />
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>

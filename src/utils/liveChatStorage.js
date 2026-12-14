@@ -17,8 +17,6 @@ export const QUICK_EMOJIS = [
   '🤝',
 ]
 
-export const REACTION_EMOJIS = ['👍', '❤️', '😊', '🎉', '🙏']
-
 export function formatChatTime(iso) {
   if (!iso) return ''
   const d = new Date(iso)
@@ -136,32 +134,6 @@ function createSeedState() {
     updatedAt: minutesAgoIso(18),
   }
 
-  const convTeamGeneral = {
-    id: 'team-group-general',
-    type: 'team_group',
-    title: 'Management Lounge',
-    description: 'Admin, moderators & staff general coordination',
-    participantIds: [admin.id, moderator.id, employee.id],
-    status: 'open',
-    readBy: {
-      [admin.id]: minutesAgoIso(25),
-    },
-    createdAt: minutesAgoIso(600),
-    updatedAt: minutesAgoIso(14),
-  }
-
-  const convTeamSupport = {
-    id: 'team-group-support',
-    type: 'team_group',
-    title: 'Support & Order Handoff',
-    description: 'Customer follow-ups, stock checks & parcel escalations',
-    participantIds: [admin.id, moderator.id, employee.id],
-    status: 'open',
-    readBy: {},
-    createdAt: minutesAgoIso(420),
-    updatedAt: minutesAgoIso(32),
-  }
-
   const convDmAdminMod = {
     id: `dm-${[admin.id, moderator.id].sort().join('__')}`,
     type: 'team_dm',
@@ -241,52 +213,6 @@ function createSeedState() {
         createdAt: minutesAgoIso(18),
       },
     ],
-    [convTeamGeneral.id]: [
-      {
-        id: 'seed-msg-5',
-        conversationId: convTeamGeneral.id,
-        senderId: admin.id,
-        senderName: admin.name,
-        senderRole: admin.role,
-        senderAvatar: admin.avatar,
-        senderType: 'staff',
-        text: 'সবাইকে শুভেচ্ছা! আজকে লাইভ চ্যাটে নতুন বইয়ের অনুসন্ধান একটু বেশি আসতে পারে, মডারেটর ও স্টাফরা দ্রুত রেসপন্স করবেন।',
-        images: [],
-        reactions: [
-          { emoji: '👍', userId: moderator.id, userName: moderator.name },
-          { emoji: '✅', userId: employee.id, userName: employee.name },
-        ],
-        createdAt: minutesAgoIso(90),
-      },
-      {
-        id: 'seed-msg-6',
-        conversationId: convTeamGeneral.id,
-        senderId: employee.id,
-        senderName: employee.name,
-        senderRole: employee.role,
-        senderAvatar: employee.avatar,
-        senderType: 'staff',
-        text: 'জি ভাইয়া, কাউন্টার ও অনলাইন স্টক আপডেট করা হয়েছে।',
-        images: [],
-        reactions: [],
-        createdAt: minutesAgoIso(14),
-      },
-    ],
-    [convTeamSupport.id]: [
-      {
-        id: 'seed-msg-7',
-        conversationId: convTeamSupport.id,
-        senderId: moderator.id,
-        senderName: moderator.name,
-        senderRole: moderator.role,
-        senderAvatar: moderator.avatar,
-        senderType: 'staff',
-        text: '@নুসরাত আপু, তানজিম ভাইয়ার ৫ কপি হার্ডকভার অর্ডার রেডি থাকলে জানাবেন।',
-        images: [],
-        reactions: [],
-        createdAt: minutesAgoIso(32),
-      },
-    ],
     [convDmAdminMod.id]: [
       {
         id: 'seed-msg-8',
@@ -322,10 +248,8 @@ function createSeedState() {
   return {
     conversations: [
       convPublic1,
-      convTeamGeneral,
       convPublic2,
       convDmAdminMod,
-      convTeamSupport,
       convDmModEmp,
     ],
     messagesByConv,

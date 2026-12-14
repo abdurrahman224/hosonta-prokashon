@@ -26,7 +26,6 @@ export default function PublicLiveChatPage() {
     typingMap,
     sendMessage,
     markConversationRead,
-    toggleReaction,
     emitTyping,
   } = useChat()
 
@@ -140,10 +139,8 @@ export default function PublicLiveChatPage() {
         <ChatMessageList
           messages={myPublicMessages}
           currentActorId={currentActor.id}
+          readBy={myPublicConversation?.readBy}
           showSenderMeta
-          onReact={(msgId, emoji) =>
-            toggleReaction(myPublicConversationId, msgId, emoji)
-          }
           onImageClick={setLightboxImage}
           typingNames={typingNames}
           emptyTitle="হসন্ত প্রকাশনে স্বাগতম"

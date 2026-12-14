@@ -5,12 +5,9 @@ import {
   FiImage,
   FiInfo,
   FiMessageCircle,
-  FiPlus,
   FiRefreshCw,
   FiRotateCcw,
   FiSearch,
-  FiUsers,
-  FiX,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import { useAuth } from '../../../features/auth/useAuth'
@@ -90,7 +87,6 @@ function buildApiThreadMessages(msg, currentUser) {
       }
     })
   }
-
   const list = []
   const initialText = msg.message || msg.content || msg.body || msg.text || ''
   if (initialText || (Array.isArray(msg.images) && msg.images.length > 0)) {
@@ -203,6 +199,7 @@ function mapApiMessageToConversation(msg, detailById, currentUser) {
     status,
     rawStatus,
     assignedTo: merged.assignedTo || null,
+    readBy: merged.readBy || {},
     createdAt: merged.createdAt,
     updatedAt: merged.updatedAt || merged.repliedAt || merged.createdAt,
     apiMessagesList: threadMessages,
@@ -220,7 +217,6 @@ function resolveConversationMeta(conv, currentUserId, users) {
       subtitle: '',
       avatar: '',
       role: 'guest',
-      isGroup: false,
       otherUser: null,
     }
   }
@@ -236,19 +232,6 @@ function resolveConversationMeta(conv, currentUserId, users) {
       subtitle: `${locationPart}${conv.visitorPhone ? ` · ${conv.visitorPhone}` : ''}`,
       avatar: conv.visitorAvatar || '',
       role: conv.visitorRole || 'guest',
-      isGroup: false,
-      otherUser: null,
-    }
-  }
-
-  if (conv.type === 'team_group') {
-    const count = conv.participantIds?.length || 0
-    return {
-      title: conv.title || 'Team Channel',
-      subtitle: conv.description || `${count} management members`,
-      avatar: '',
-      role: null,
-      isGroup: true,
       otherUser: null,
     }
   }
@@ -262,7 +245,6 @@ function resolveConversationMeta(conv, currentUserId, users) {
       : 'Direct Message',
     avatar: otherUser?.avatar || '',
     role: otherUser?.role || 'employee',
-    isGroup: false,
     otherUser,
   }
 }
@@ -276,9 +258,7 @@ export default function LiveChat() {
     typingMap,
     sendMessage,
     ensureDirectConversation,
-    createTeamGroup,
     markConversationRead,
-    toggleReaction,
     emitTyping,
     getUnreadCountForConversation,
   } = useChat()
@@ -311,7 +291,6 @@ export default function LiveChat() {
   const [search, setSearch] = useState('')
   const [showInfo, setShowInfo] = useState(true)
   const [mobileShowThread, setMobileShowThread] = useState(false)
-  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
 
@@ -711,7 +690,7 @@ export default function LiveChat() {
                 Live Chat
               </h2>
               <p className="text-[11px] text-slate-500">
-                Public Support &amp; Team Messaging
+                Public Support &amp; Direct Messages
               </p>
             </div>
           </div>
@@ -725,15 +704,6 @@ export default function LiveChat() {
               className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
             >
               <FiRefreshCw size={13} className={loadingList ? 'animate-spin' : ''} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsGroupModalOpen(true)}
-              title="New Team Group"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              <FiPlus size={14} />
-              Group
             </button>
           </div>
         </div>
@@ -760,7 +730,7 @@ export default function LiveChat() {
           {[
             { key: 'all', label: 'All', badge: 0 },
             { key: 'public', label: 'Public', badge: publicUnreadTotal },
-            { key: 'team', label: 'Team', badge: teamUnreadTotal },
+            { key: 'team', label: 'Direct', badge: teamUnreadTotal },
             { key: 'unread', label: 'Unread', badge: 0 },
           ].map((tab) => {
             const active = filterTab === tab.key
@@ -876,8 +846,6 @@ export default function LiveChat() {
                       src={meta.avatar}
                       name={meta.title}
                       size="md"
-                      online={conv.type !== 'team_group'}
-                      isGroup={meta.isGroup}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
@@ -926,10 +894,6 @@ export default function LiveChat() {
                               </span>
                             )}
                           </>
-                        ) : conv.type === 'team_group' ? (
-                          <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                            Team Group
-                          </span>
                         ) : (
                           meta.role && <ChatRoleBadge role={meta.role} />
                         )}
@@ -1015,8 +979,6 @@ export default function LiveChat() {
                   src={selectedMeta.avatar}
                   name={selectedMeta.title}
                   size="md"
-                  online={selectedConv.type !== 'team_group'}
-                  isGroup={selectedMeta.isGroup}
                 />
                 <div className="min-w-0" data-no-translate="true">
                   <div className="flex items-center gap-2">
@@ -1099,14 +1061,9 @@ export default function LiveChat() {
                 <ChatMessageList
                   messages={activeMessages}
                   currentActorId={currentUser?.id}
+                  readBy={selectedConv.readBy}
                   showSenderMeta
                   isPublicForStaff={selectedConv.type === 'public'}
-                  onReact={
-                    selectedConv.isApiMessage
-                      ? undefined
-                      : (msgId, emoji) =>
-                          toggleReaction(selectedConv.id, msgId, emoji)
-                  }
                   onImageClick={setLightboxImage}
                   typingNames={typingNames}
                   emptyTitle={`Message ${selectedMeta.title}`}
@@ -1143,8 +1100,6 @@ export default function LiveChat() {
               src={selectedMeta.avatar}
               name={selectedMeta.title}
               size="lg"
-              online={selectedConv.type !== 'team_group'}
-              isGroup={selectedMeta.isGroup}
             />
             <h4 className="mt-3 font-heading text-base font-bold text-dark">
               {selectedMeta.title}
@@ -1153,10 +1108,6 @@ export default function LiveChat() {
               {selectedConv.type === 'public' ? (
                 <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
                   Public Support
-                </span>
-              ) : selectedConv.type === 'team_group' ? (
-                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                  Team Channel
                 </span>
               ) : (
                 selectedMeta.role && <ChatRoleBadge role={selectedMeta.role} />
@@ -1212,52 +1163,6 @@ export default function LiveChat() {
                     </button>
                   ))}
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Team Group Members */}
-          {selectedConv.type === 'team_group' && (
-            <div className="border-b border-slate-100 p-4">
-              <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Channel Members ({selectedConv.participantIds?.length || 0})
-              </p>
-              <div className="space-y-2" data-no-translate="true">
-                {(selectedConv.participantIds || []).map((pid) => {
-                  const member = users.find((u) => u.id === pid)
-                  if (!member) return null
-                  const isMe = member.id === currentUser?.id
-                  return (
-                    <div
-                      key={member.id}
-                      className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-slate-50"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <ChatAvatar
-                          src={member.avatar}
-                          name={member.name}
-                          size="xs"
-                          online
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-dark">
-                            {member.name} {isMe ? '(You)' : ''}
-                          </p>
-                          <ChatRoleBadge role={member.role} />
-                        </div>
-                      </div>
-                      {!isMe && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenColleagueDm(member)}
-                          className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-primary/25 hover:text-dark"
-                        >
-                          DM
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
               </div>
             </div>
           )}
@@ -1318,163 +1223,10 @@ export default function LiveChat() {
         </aside>
       )}
 
-      {/* Create Team Group Modal */}
-      {isGroupModalOpen && (
-        <CreateGroupModal
-          colleagues={colleagues}
-          onClose={() => setIsGroupModalOpen(false)}
-          onCreate={({ title, description, participantIds }) => {
-            const newId = createTeamGroup({ title, description, participantIds })
-            if (newId) {
-              setActiveConvId(newId)
-              setMobileShowThread(true)
-              toast.success('Team channel created!')
-            }
-            setIsGroupModalOpen(false)
-          }}
-        />
-      )}
-
       <ChatImageLightbox
         image={lightboxImage}
         onClose={() => setLightboxImage(null)}
       />
-    </div>
-  )
-}
-
-function CreateGroupModal({ colleagues, onClose, onCreate }) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [selectedIds, setSelectedIds] = useState(() =>
-    colleagues.map((c) => c.id),
-  )
-
-  const toggleId = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    )
-  }
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!title.trim()) {
-      toast.error('Please enter a channel name.')
-      return
-    }
-    onCreate({
-      title,
-      description,
-      participantIds: selectedIds,
-    })
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <FiUsers className="text-lg text-dark" />
-            <h3 className="font-heading text-base font-bold text-dark">
-              New Management Channel
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-dark"
-            aria-label="Close"
-          >
-            <FiX size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-dark">
-              Channel Name *
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Book Fair Coordination"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-dark focus:border-primary focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-dark">
-              Topic (Optional)
-            </label>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What is this group for?"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-dark focus:border-primary focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-2 block text-xs font-semibold text-dark">
-              Include Team Members
-            </label>
-            <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2">
-              {colleagues.map((member) => {
-                const checked = selectedIds.includes(member.id)
-                return (
-                  <label
-                    key={member.id}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleId(member.id)}
-                        className="h-4 w-4 accent-slate-900"
-                      />
-                      <ChatAvatar
-                        src={member.avatar}
-                        name={member.name}
-                        size="xs"
-                        online={false}
-                      />
-                      <span className="text-xs font-semibold text-dark">
-                        {member.name}
-                      </span>
-                    </div>
-                    <ChatRoleBadge role={member.role} />
-                  </label>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800"
-            >
-              Create Channel
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   )
 }

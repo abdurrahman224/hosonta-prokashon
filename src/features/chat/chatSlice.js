@@ -89,12 +89,6 @@ const chatSlice = createSlice({
       state.messagesByConv[newDm.id] = state.messagesByConv[newDm.id] || []
       persistAndBroadcast(state)
     },
-    teamGroupCreated(state, action) {
-      const { newGroup, systemMsg } = action.payload
-      state.conversations = [newGroup, ...state.conversations]
-      state.messagesByConv[newGroup.id] = [systemMsg]
-      persistAndBroadcast(state)
-    },
     conversationMarkedRead(state, action) {
       const { conversationId, readerId, nowIso } = action.payload
       state.conversations = state.conversations.map((c) =>
@@ -108,20 +102,6 @@ const chatSlice = createSlice({
             }
           : c,
       )
-      persistAndBroadcast(state)
-    },
-    reactionToggled(state, action) {
-      const { conversationId, messageId, emoji, actorId, actorName } = action.payload
-      const list = state.messagesByConv[conversationId] || []
-      state.messagesByConv[conversationId] = list.map((msg) => {
-        if (msg.id !== messageId) return msg
-        const existing = msg.reactions || []
-        const already = existing.some((r) => r.userId === actorId && r.emoji === emoji)
-        const nextReactions = already
-          ? existing.filter((r) => !(r.userId === actorId && r.emoji === emoji))
-          : [...existing, { emoji, userId: actorId, userName: actorName }]
-        return { ...msg, reactions: nextReactions }
-      })
       persistAndBroadcast(state)
     },
     conversationStatusUpdated(state, action) {
@@ -187,9 +167,7 @@ export const {
   visitorConversationUpdated,
   messageSent,
   directConversationCreated,
-  teamGroupCreated,
   conversationMarkedRead,
-  reactionToggled,
   conversationStatusUpdated,
   conversationAssigned,
   typingReceived,

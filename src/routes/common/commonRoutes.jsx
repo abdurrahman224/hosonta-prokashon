@@ -26,6 +26,7 @@ const ResetPassword = lazy(() => import('../../pages/auth/ResetPassword'))
 const Unauthorized = lazy(() => import('../../pages/public/Unauthorized'))
 const NotFound = lazy(() => import('../../pages/public/NotFound'))
 const Dashboard = lazy(() => import('../../pages/dashboard/common/Dashboard'))
+const LiveChatRoute = lazy(() => import('./LiveChatRoute'))
 
 function LegacyMagazineRedirect() {
   const { id } = useParams()
@@ -73,7 +74,14 @@ export const commonDashboardRoutes = (
   <>
     <Route path="/dashboard" element={<Navigate to="/dashboard/overview" replace />} />
     <Route path="/dashboard/overview" element={<Dashboard />} />
-    {/* TODO: live-chat - restore the dashboard chat route when chat is available. */}
+    <Route
+      path="/dashboard/live-chat"
+      element={
+        <ProtectedRoute allowedRoles={['admin', 'moderator', 'employee']}>
+          <LiveChatRoute />
+        </ProtectedRoute>
+      }
+    />
   </>
 )
 

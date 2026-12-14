@@ -14,12 +14,10 @@ import {
   directConversationCreated,
   guestProfileSaved,
   messageSent,
-  reactionToggled,
   selectConversations,
   selectGuestProfile,
   selectMessagesByConv,
   selectTypingMap,
-  teamGroupCreated,
   visitorConversationUpdated,
 } from './chatSlice'
 
@@ -184,47 +182,6 @@ export function useChat() {
     [conversations, currentUser, dispatch],
   )
 
-  const createTeamGroup = useCallback(
-    ({ title, description = '', participantIds = [] }) => {
-      const cleanTitle = String(title || '').trim()
-      if (!cleanTitle || !currentUser?.id) return null
-
-      const uniqueIds = Array.from(new Set([currentUser.id, ...participantIds.map(String)]))
-      const nowIso = new Date().toISOString()
-      const groupId = `team-group-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-
-      const newGroup = {
-        id: groupId,
-        type: 'team_group',
-        title: cleanTitle,
-        description: String(description || '').trim() || 'Management team channel',
-        participantIds: uniqueIds,
-        status: 'open',
-        readBy: { [currentUser.id]: nowIso },
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      }
-
-      const systemMsg = {
-        id: `msg-${Date.now()}-init`,
-        conversationId: groupId,
-        senderId: currentUser.id,
-        senderName: currentUser.name,
-        senderRole: currentUser.role,
-        senderAvatar: currentUser.avatar || '',
-        senderType: 'staff',
-        text: `${currentUser.name} created "${cleanTitle}" channel.`,
-        images: [],
-        reactions: [],
-        createdAt: nowIso,
-      }
-
-      dispatch(teamGroupCreated({ newGroup, systemMsg }))
-      return groupId
-    },
-    [currentUser, dispatch],
-  )
-
   const markConversationRead = useCallback(
     (conversationId, actorIdOverride = null) => {
       const readerId = actorIdOverride || currentActor.id
@@ -247,22 +204,6 @@ export function useChat() {
       )
     },
     [conversations, currentActor.id, dispatch, messagesByConv],
-  )
-
-  const toggleReaction = useCallback(
-    (conversationId, messageId, emoji) => {
-      if (!conversationId || !messageId || !emoji) return
-      dispatch(
-        reactionToggled({
-          conversationId,
-          messageId,
-          emoji,
-          actorId: currentActor.id,
-          actorName: currentActor.name,
-        }),
-      )
-    },
-    [currentActor.id, currentActor.name, dispatch],
   )
 
   const setConversationStatus = useCallback(
@@ -316,13 +257,6 @@ export function useChat() {
     return conversations
       .filter((conv) => {
         if (conv.type === 'public') return true
-        if (conv.type === 'team_group') {
-          return (
-            !conv.participantIds?.length ||
-            conv.participantIds.includes(currentUser.id) ||
-            currentUser.role === 'admin'
-          )
-        }
         if (conv.type === 'team_dm') {
           return conv.participantIds?.includes(currentUser.id)
         }
@@ -356,9 +290,7 @@ export function useChat() {
       sendMessage,
       updateVisitorIdentity,
       ensureDirectConversation,
-      createTeamGroup,
       markConversationRead,
-      toggleReaction,
       setConversationStatus,
       assignConversation,
       emitTyping,
@@ -368,7 +300,6 @@ export function useChat() {
       activeManagementUsers,
       assignConversation,
       conversations,
-      createTeamGroup,
       currentActor,
       emitTyping,
       ensureDirectConversation,
@@ -383,7 +314,6 @@ export function useChat() {
       sendMessage,
       setConversationStatus,
       staffConversations,
-      toggleReaction,
       totalStaffUnreadCount,
       typingMap,
       updateVisitorIdentity,

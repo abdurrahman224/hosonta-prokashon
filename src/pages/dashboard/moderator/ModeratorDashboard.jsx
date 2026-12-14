@@ -5,6 +5,8 @@ import {
   FiCheckCircle,
   FiClipboard,
   FiFileText,
+  FiMessageCircle,
+  FiMessageSquare,
   FiPhoneCall,
   FiRefreshCw,
   FiUserCheck,
@@ -13,12 +15,14 @@ import { Link } from 'react-router-dom';
 import Skeleton from '../../../components/common/Skeleton';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { useChat } from '../../../features/chat/useChat';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 import { getTodayFollowUpStats } from '../../../utils/followUpStorage';
 
 export default function ModeratorDashboard() {
   const { currentUser } = useAuth();
+  const { totalStaffUnreadCount } = useChat();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -169,7 +173,13 @@ export default function ModeratorDashboard() {
       icon: FiFileText,
       to: '/dashboard/magazine-review',
     },
-    // TODO: live-chat - restore the open inquiries and unread-count card.
+    {
+      label: 'Messages & Live Chat',
+      value: queues.openInquiries + totalStaffUnreadCount,
+      note: `${queues.openInquiries} open inquiries`,
+      icon: FiMessageCircle,
+      to: '/dashboard/live-chat',
+    },
     {
       label: "Today's Follow-Ups",
       value: `${followUpStats.completed}/${followUpStats.dailyTarget}`,
@@ -204,7 +214,12 @@ export default function ModeratorDashboard() {
       to: '/dashboard/authors?tab=applications',
       cta: 'Review Applications',
     },
-    // TODO: live-chat - restore the open customer inquiries queue item.
+    {
+      title: 'Open Customer Inquiries',
+      count: queues.openInquiries,
+      to: '/dashboard/live-chat',
+      cta: 'Open Inquiries',
+    },
   ];
 
   return (
@@ -233,7 +248,13 @@ export default function ModeratorDashboard() {
             <FiRefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             Refresh
           </button>
-          {/* TODO: live-chat - restore the moderator chat shortcut when chat is available. */}
+          <Link
+            to="/dashboard/live-chat"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-dark/15 bg-white px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-slate-50"
+          >
+            <FiMessageSquare size={14} />
+            Live Chat
+          </Link>
           <Link
             to="/dashboard/follow-ups"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
