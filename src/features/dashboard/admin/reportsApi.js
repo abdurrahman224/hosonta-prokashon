@@ -9,17 +9,26 @@ const REPORTS = {
   reviews: '/reports/reviews',
 }
 
+// from/to are yyyy-mm-dd strings; empty values are left out.
+function rangeQuery({ from = '', to = '' } = {}) {
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (to) query.set('to', `${to}T23:59:59.999`)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+
 export const reportsApi = {
-  getReport(name) {
+  getReport(name, range) {
     const endpoint = REPORTS[name]
     if (!endpoint) throw new Error(`Unknown report: ${name}`)
-    return apiRequest(endpoint, { method: 'GET' })
+    return apiRequest(`${endpoint}${rangeQuery(range)}`, { method: 'GET' })
   },
 
-  downloadReport(name) {
+  downloadReport(name, range) {
     const endpoint = REPORTS[name]
     if (!endpoint) throw new Error(`Unknown report: ${name}`)
-    return downloadApiFile(`${endpoint}.csv`)
+    return downloadApiFile(`${endpoint}.csv${rangeQuery(range)}`)
   },
 
   downloadCostsCsv() {

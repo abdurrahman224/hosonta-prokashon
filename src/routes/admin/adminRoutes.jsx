@@ -11,6 +11,8 @@ const TotalCost = lazy(() => import('../../pages/dashboard/admin/TotalCost'))
 const MagazineManagement = lazy(() => import('../../pages/dashboard/admin/MagazineManagement'))
 const Reports = lazy(() => import('../../pages/dashboard/admin/Reports'))
 const Settings = lazy(() => import('../../pages/dashboard/admin/Settings'))
+const CourierSettings = lazy(() => import('../../pages/dashboard/admin/CourierSettings'))
+const EmailSettings = lazy(() => import('../../pages/dashboard/admin/EmailSettings'))
 const ExpenseProfiles = lazy(() => import('../../pages/dashboard/common/ExpenseProfiles'))
 
 export const adminRoutes = (
@@ -143,30 +145,7 @@ export const adminRoutes = (
         </ProtectedRoute>
       }
     />
-    <Route
-      path="/dashboard/author-applications"
-      element={
-        <ProtectedRoute allowedRoles={['admin']}>
-          <Navigate to="/dashboard/authors?tab=applications" replace />
-        </ProtectedRoute>
-      }
-    />
-    <Route
-      path="/dashboard/authors"
-      element={
-        <ProtectedRoute allowedRoles={['admin']}>
-          <AuthorManagement />
-        </ProtectedRoute>
-      }
-    />
-    <Route
-      path="/dashboard/authors/:id"
-      element={
-        <ProtectedRoute allowedRoles={['admin']}>
-          <AuthorManagement />
-        </ProtectedRoute>
-      }
-    />
+    {/* /dashboard/authors and /dashboard/author-applications live in moderatorRoutes (admin + moderator). */}
     <Route
       path="/dashboard/total-cost"
       element={
@@ -196,6 +175,22 @@ export const adminRoutes = (
       element={
         <ProtectedRoute allowedRoles={['admin']}>
           <Reports />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/dashboard/courier-settings"
+      element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <CourierSettings />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/dashboard/email-settings"
+      element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <EmailSettings />
         </ProtectedRoute>
       }
     />

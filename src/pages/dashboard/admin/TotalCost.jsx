@@ -19,7 +19,6 @@ import Skeleton from '../../../components/common/Skeleton';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
-import { useAuth } from '../../../features/auth/useAuth';
 import {
   createBookCost,
   createMarketingCost,
@@ -36,12 +35,6 @@ import {
   COST_TYPES,
   getPreviousMonthStr,
 } from '../../../utils/costStorage';
-import {
-  getExpenseProfiles,
-  removeSyncedCostFromProfile,
-  resolveProfileIdFromCategory,
-  syncCostToExpenseProfile,
-} from '../../../utils/costProfilesStorage';
 import { formatCurrency } from '../../../utils/format';
 import { getKpiTone } from '../../../utils/statCardTones';
 
@@ -49,6 +42,7 @@ const PRODUCTION_TYPE_LABELS = {
   BINDING: 'Binding',
   DESIGN: 'Design',
   EDITING: 'Editing',
+  TRANSPORT: 'Transport',
   PRINTING: 'Printing',
   PAPER: 'Paper',
   OTHER: 'Other',
@@ -60,7 +54,7 @@ function toProductionType(label) {
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '_');
-  return ['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(
+  return ['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'TRANSPORT', 'OTHER'].includes(
     normalized,
   )
     ? normalized
@@ -131,6 +125,7 @@ function normalizeCostRecord(record, books, employees) {
       .replace(/[^A-Z0-9]+/g, '_');
     return {
       ...base,
+      payeeName: record.payeeName || record.title || '',
       costType:
         PRODUCTION_TYPE_LABELS[productionType] ||
         productionType.toLowerCase().replace(/(^|_)([a-z])/g, (_, sep, char) =>
@@ -194,8 +189,6 @@ function exportCostReportCsv(month, summary, costs) {
 }
 
 export default function TotalCost() {
-  const { currentUser } = useAuth();
-
   // Current month default in YYYY-MM
   const [currentMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
@@ -434,7 +427,6 @@ export default function TotalCost() {
     const { item } = deleteConfirm;
     try {
       await deleteCost(item.id);
-      removeSyncedCostFromProfile(item.id);
       setDeleteConfirm(null);
       triggerRefresh();
       toast.success('Record deleted.');
@@ -1060,7 +1052,6 @@ export default function TotalCost() {
           selectedMonth={selectedMonth}
           books={allBooks}
           employees={allEmployees}
-          currentUser={currentUser}
           onClose={() => setFormModal(null)}
           onSaved={() => {
             setFormModal(null);
@@ -1090,12 +1081,10 @@ function CostFormModal({
   selectedMonth,
   books,
   employees,
-  currentUser,
   onClose,
   onSaved,
 }) {
   const isEditing = Boolean(initialItem);
-  const expenseProfiles = useMemo(() => getExpenseProfiles(), []);
 
   // Form Fields State
   const defaultDate = initialItem?.date || `${selectedMonth}-15`;
@@ -1118,16 +1107,6 @@ function CostFormModal({
   const [channel, setChannel] = useState(
     initialItem?.channel || '',
   );
-  const [expenseProfileId, setExpenseProfileId] = useState(() => {
-    if (initialItem?.expenseProfileId) return initialItem.expenseProfileId;
-    if (type === 'book') {
-      return resolveProfileIdFromCategory(initialItem?.costType || COST_TYPES[0]);
-    }
-    if (type === 'employee') {
-      return resolveProfileIdFromCategory('Salary');
-    }
-    return 'prof-other';
-  });
   const [payeeName, setPayeeName] = useState(initialItem?.payeeName || '');
   const [amount, setAmount] = useState(initialItem?.amount || '');
   const [date, setDate] = useState(defaultDate);
@@ -1171,73 +1150,33 @@ function CostFormModal({
 
     setIsSaving(true);
     try {
-      let saved;
-      let profileData;
       if (type === 'book') {
-        const selectedBook = books.find(b => String(b.id) === String(bookId));
         const payload = {
           bookId,
           productionType: toProductionType(costType),
           amount: numAmount,
           date,
           note,
+          title: isEditing ? payeeName.trim() || null : payeeName.trim(),
         };
-        saved = isEditing
-          ? await updateCost(initialItem.id, payload)
-          : await createBookCost(payload);
-        profileData = {
-          category: costType,
-          vendorName: payeeName.trim() || `${costType} (${selectedBook?.title || 'Book'})`,
-          bookTitle: selectedBook?.title || '',
-          description: note || `${costType} expense from Total Cost`,
-        };
+        await (isEditing
+          ? updateCost(initialItem.id, payload)
+          : createBookCost(payload));
       } else if (type === 'employee') {
-        const selectedEmployee = employees.find(
-          employee => String(employee.id) === selectedEmployeeId,
-        );
         const payload = {
           employeeId: selectedEmployeeId,
           amount: numAmount,
           date,
           note,
         };
-        saved = isEditing
-          ? await updateCost(initialItem.id, payload)
-          : await createSalaryCost(payload);
-        profileData = {
-          category: 'Salary',
-          vendorName: selectedEmployee?.name || 'Employee',
-          bookTitle: '',
-          description: note || 'Salary expense from Total Cost',
-        };
+        await (isEditing
+          ? updateCost(initialItem.id, payload)
+          : createSalaryCost(payload));
       } else {
         const payload = { title: channel.trim(), amount: numAmount, date, note };
-        saved = isEditing
-          ? await updateCost(initialItem.id, payload)
-          : await createMarketingCost(payload);
-        profileData = {
-          category: 'Other',
-          vendorName: `${channel.trim()} Marketing`,
-          bookTitle: '',
-          description: note || `${channel.trim()} campaign cost`,
-        };
-      }
-
-      const savedRecord = saved?.data ?? saved;
-      const savedId = savedRecord?.id ?? savedRecord?._id;
-      if (savedId) {
-        syncCostToExpenseProfile({
-          totalCostRefId: savedId,
-          profileId: expenseProfileId,
-          ...profileData,
-          paidAmount: numAmount,
-          dueAmount: 0,
-          method: 'Cash',
-          date,
-          recordedById: currentUser?.id || 'admin',
-          recordedByName: currentUser?.name || 'Admin',
-          recordedByRole: currentUser?.role || 'admin',
-        });
+        await (isEditing
+          ? updateCost(initialItem.id, payload)
+          : createMarketingCost(payload));
       }
 
       toast.success(isEditing ? 'Cost record updated.' : 'Cost record added.');
@@ -1302,13 +1241,7 @@ function CostFormModal({
                 </label>
                 <select
                   value={costType}
-                  onChange={e => {
-                    const nextType = e.target.value;
-                    setCostType(nextType);
-                    if (!isEditing) {
-                      setExpenseProfileId(resolveProfileIdFromCategory(nextType));
-                    }
-                  }}
+                  onChange={e => setCostType(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
                 >
                   {COST_TYPES.map(t => (
@@ -1376,24 +1309,6 @@ function CostFormModal({
               </div>
             </>
           )}
-
-          {/* Sync Target Expense Profile */}
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Expense Profile (Auto-Sync)
-            </label>
-            <select
-              value={expenseProfileId}
-              onChange={e => setExpenseProfileId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-slate-500"
-            >
-              {expenseProfiles.map(prof => (
-                <option key={prof.id} value={prof.id}>
-                  {prof.name}
-                </option>
-              ))}
-            </select>
-          </div>
 
           <div>
               <label className="block font-semibold text-slate-700 mb-1">

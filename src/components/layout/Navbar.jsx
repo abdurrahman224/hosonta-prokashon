@@ -18,6 +18,7 @@ import { storefrontApi } from '../../features/storefront/storefrontApi';
 import { useFormat } from '../../hooks/useFormat';
 import { getBookPath } from '../../utils/bookSlug';
 import { getBookPricing } from '../../utils/bookHelpers';
+import { isCustomerRole } from '../../utils/roles';
 
 const navigation = [
   { key: 'home', to: '/', label: 'হোম' },
@@ -174,13 +175,15 @@ function Navbar() {
           <div className="hidden items-center gap-2 lg:flex">
             <GlobalSearch />
           </div>
-          <Link
-            to="/dashboard/wishlist"
-            className="rounded-lg p-2.5 text-xl text-white transition hover:bg-white/10 lg:hidden"
-            aria-label="উইশলিস্ট"
-          >
-            <FiHeart />
-          </Link>
+          {(!currentUser || isCustomerRole(currentUser.role)) && (
+            <Link
+              to="/dashboard/wishlist"
+              className="rounded-lg p-2.5 text-xl text-white transition hover:bg-white/10 lg:hidden"
+              aria-label="উইশলিস্ট"
+            >
+              <FiHeart />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setIsCartOpen(true)}
@@ -230,7 +233,7 @@ function Navbar() {
                   >
                     ড্যাশবোর্ড
                   </Link>
-                  {currentUser.role === 'user' && (
+                  {isCustomerRole(currentUser.role) && (
                     <>
                       <Link
                         to="/dashboard/my-orders"
@@ -400,7 +403,7 @@ function Navbar() {
                     >
                       ড্যাশবোর্ড
                     </Link>
-                    {currentUser.role === 'user' && (
+                    {isCustomerRole(currentUser.role) && (
                       <>
                         <Link
                           to="/dashboard/my-orders"

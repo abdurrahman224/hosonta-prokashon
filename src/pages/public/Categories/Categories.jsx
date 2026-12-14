@@ -25,6 +25,7 @@ function Categories() {
               id: cat.id || label,
               name: label,
               count: Number(cat.bookCount ?? 0),
+              image: cat.imageUrl || null,
               to: `/categories/${encodeURIComponent(cat.slug || label)}`,
             };
           }),
@@ -68,9 +69,18 @@ function Categories() {
                 to={item.to}
                 className="group flex min-h-36 flex-col items-center justify-center rounded-xl border border-dark/10 bg-white px-3 py-5 text-center shadow-sm transition hover:-translate-y-1 hover:border-primary hover:shadow-md"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/50 text-primary-hover transition group-hover:bg-primary group-hover:text-dark">
-                  <FiBookOpen />
-                </span>
+                {item.image ? (
+                  <img
+                    src={item.image}
+                    alt=""
+                    loading="lazy"
+                    className="h-16 w-16 rounded-full object-cover ring-1 ring-dark/10 transition group-hover:ring-primary"
+                  />
+                ) : (
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/50 text-primary-hover transition group-hover:bg-primary group-hover:text-dark">
+                    <FiBookOpen />
+                  </span>
+                )}
                 <h2 className="mt-3 min-h-10 font-heading text-sm font-semibold leading-5 text-dark sm:text-base">
                   {item.name}
                 </h2>

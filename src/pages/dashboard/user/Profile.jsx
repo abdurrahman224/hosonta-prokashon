@@ -8,6 +8,7 @@ import {
   getUploadedFileUrl,
   uploadsApi,
 } from '../../../features/uploads/uploadsApi';
+import { isStrongBackendPassword, PASSWORD_RULE_MESSAGE } from '../../auth/authValidation';
 
 const inputCls =
   'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-dark outline-none transition focus:border-primary sm:text-sm';
@@ -144,8 +145,8 @@ function Profile() {
       toast.error('Current password is required.');
       return;
     }
-    if (passwords.next.length < 6) {
-      toast.error('New password must be at least 6 characters.');
+    if (!isStrongBackendPassword(passwords.next)) {
+      toast.error(PASSWORD_RULE_MESSAGE);
       return;
     }
     setSavingPassword(true);
@@ -352,7 +353,7 @@ function Profile() {
                 onChange={event =>
                   setPasswords({ ...passwords, next: event.target.value })
                 }
-                placeholder="Minimum 6 characters"
+                placeholder="Min 8 characters, letters + numbers"
                 className={inputCls}
               />
             </label>

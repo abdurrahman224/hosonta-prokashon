@@ -113,9 +113,9 @@ export async function getCostsSummary() {
   return payload.data
 }
 
-export function createBookCost({ bookId, productionType, amount, date, note }) {
+export function createBookCost({ bookId, productionType, amount, date, note, title }) {
   const normalizedType = String(productionType || '').toUpperCase()
-  if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(normalizedType)) {
+  if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'TRANSPORT', 'OTHER'].includes(normalizedType)) {
     throw new Error('Book production cost type is not supported by the API.')
   }
   return apiRequest('/costs/book', {
@@ -126,15 +126,40 @@ export function createBookCost({ bookId, productionType, amount, date, note }) {
       amount,
       date: toApiDate(date),
       note,
+      ...(String(title || '').trim() ? { title: String(title).trim() } : {}),
     },
   })
 }
 
-export function createSalaryCost({ employeeId, amount, date, note }) {
+export function createSalaryCost({ employeeId, amount, date, note, title }) {
+  const trimmedTitle = String(title || '').trim()
   return apiRequest('/costs/salary', {
     method: 'POST',
-    body: { employeeId, amount, date: toApiDate(date), note },
+    body: {
+      employeeId,
+      amount,
+      date: toApiDate(date),
+      note,
+      ...(trimmedTitle ? { title: trimmedTitle } : {}),
+    },
   })
+}
+
+// Salary/bonus payments recorded for one employee (newest first, all pages).
+export async function getEmployeeSalaryCosts(employeeId) {
+  const limit = 100
+  const query = page =>
+    `/costs?category=EMPLOYEE_SALARY&employeeId=${encodeURIComponent(employeeId)}&page=${page}&limit=${limit}`
+  const firstPage = await apiRequest(query(1), { method: 'GET' })
+  const costs = getArrayData(firstPage, '/costs')
+  const totalPages = Math.max(1, Number(firstPage.meta?.totalPages) || 1)
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const payload = await apiRequest(query(page), { method: 'GET' })
+    costs.push(...getArrayData(payload, '/costs'))
+  }
+
+  return costs
 }
 
 export function createMarketingCost({ title, amount, date, note }) {
@@ -148,7 +173,7 @@ export function updateCost(id, updates) {
   const body = { ...updates }
   if (body.productionType) {
     body.productionType = String(body.productionType).toUpperCase()
-    if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'OTHER'].includes(body.productionType)) {
+    if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'TRANSPORT', 'OTHER'].includes(body.productionType)) {
       throw new Error('Book production cost type is not supported by the API.')
     }
   }

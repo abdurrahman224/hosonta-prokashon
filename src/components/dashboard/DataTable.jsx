@@ -186,12 +186,14 @@ function DataTable({
             {tabs && tabs.length > 0 && (
               <div className="inline-flex items-center gap-1">
                 {tabs.map(tab => {
-                  const isActive = activeTab === tab.id;
+                  // Callers pass either { id } or { key } for a tab.
+                  const tabId = tab.id ?? tab.key;
+                  const isActive = activeTab === tabId;
                   return (
                     <button
-                      key={tab.id}
+                      key={tabId}
                       type="button"
-                      onClick={() => onTabChange?.(tab.id)}
+                      onClick={() => onTabChange?.(tabId)}
                       className={`whitespace-nowrap px-3 py-1.5 text-xs rounded-lg transition ${
                         isActive
                           ? 'border border-slate-200/80 bg-white font-semibold text-slate-900 shadow-2xs'

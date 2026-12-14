@@ -99,7 +99,7 @@ export default function OrderDetailsModal({
                 {shopName}
               </h3>
               <p className="font-mono text-xs text-gray-500">
-                Memo: {order.orderNumber || order.id}
+                Memo: {order.orderNo || order.orderNumber || order.id}
                 {loading ? ' • Loading...' : ''}
               </p>
             </div>

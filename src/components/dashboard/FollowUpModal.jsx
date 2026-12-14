@@ -1,11 +1,22 @@
 import { useState } from 'react';
 import { FiPhoneCall, FiX } from 'react-icons/fi';
 import toast from 'react-hot-toast';
-import {
-  FOLLOWUP_CHANNELS,
-  FOLLOWUP_OUTCOMES,
-} from '../../utils/followUpStorage';
 import { moderatorApi } from '../../features/dashboard/moderator/moderatorApi';
+
+const FOLLOWUP_CHANNELS = ['Phone Call', 'WhatsApp', 'SMS', 'Email'];
+
+// Outcome -> backend FollowUpStatus. The API has no "closed" status, so
+// unreachable / not-interested customers stay PENDING; the outcome text is
+// kept in the log note.
+const STATUS_BY_OUTCOME = {
+  'Interested - Hot Lead': 'HOT_LEAD',
+  'Will Order Soon': 'INTERESTED',
+  'Callback Requested': 'CALLBACK_REQUESTED',
+  'Placed Order': 'PLACED_ORDER',
+  'Not Reachable': 'PENDING',
+  'Not Interested': 'PENDING',
+};
+const FOLLOWUP_OUTCOMES = Object.keys(STATUS_BY_OUTCOME);
 
 export default function FollowUpModal({
   isOpen,
@@ -31,14 +42,6 @@ export default function FollowUpModal({
     e.preventDefault();
     if (!note.trim()) return;
 
-    const statusByOutcome = {
-      'Interested - Hot Lead': 'HOT_LEAD',
-      'Will Order Soon': 'INTERESTED',
-      'Callback Requested': 'CALLBACK_REQUESTED',
-      'Placed Order': 'PLACED_ORDER',
-      'Not Reachable': 'PENDING',
-      'Not Interested': 'PENDING',
-    };
     const context = [
       `Channel: ${channel}`,
       retargetBooks.trim() ? `Retargeted books: ${retargetBooks.trim()}` : '',
@@ -55,7 +58,7 @@ export default function FollowUpModal({
     try {
       const response = await moderatorApi.createFollowUpLog(user.id, {
         note: context,
-        status: statusByOutcome[outcome] || 'CALLBACK_REQUESTED',
+        status: STATUS_BY_OUTCOME[outcome] || 'PENDING',
         nextFollowUpAt,
       });
       setNote('');

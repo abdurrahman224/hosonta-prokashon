@@ -66,7 +66,8 @@ function CategorySection() {
           return {
             key: cat.id || label,
             label,
-            image: coverOf(match),
+            // The category's own image first, else a cover from one of its books.
+            image: cat.imageUrl || coverOf(match),
             to: `/categories/${encodeURIComponent(cat.slug || label)}`,
           }
         })

@@ -4,6 +4,7 @@ import {
   FiEdit2,
   FiEye,
   FiFolderPlus,
+  FiImage,
   FiRefreshCw,
   FiSliders,
   FiTrash2,
@@ -23,6 +24,10 @@ import {
   booksApi,
   flattenCategories,
 } from '../../../features/dashboard/books/booksApi';
+import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 import { getKpiTone } from '../../../utils/statCardTones';
 
 const FALLBACK_COVER =
@@ -159,7 +164,31 @@ function CategoryFormModal({
   const [nameBn, setNameBn] = useState(category?.nameBn || '');
   const [nameEn, setNameEn] = useState(category?.nameEn || '');
   const [parentId, setParentId] = useState(category?.parentId || '');
+  const [imageUrl, setImageUrl] = useState(category?.imageUrl || '');
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const handleImage = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please choose an image file.');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error('Image must be smaller than 4 MB.');
+      return;
+    }
+    setUploading(true);
+    try {
+      setImageUrl(getUploadedFileUrl(await uploadsApi.uploadImage(file)));
+    } catch (err) {
+      toast.error(err?.message || 'Image upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const availableParents = useMemo(
     () =>
@@ -181,11 +210,14 @@ function CategoryFormModal({
         nameBn: nameBn.trim() || nameEn.trim(),
         nameEn: nameEn.trim() || nameBn.trim(),
         parentId: parentId || undefined,
+        imageUrl: imageUrl || undefined,
       };
       if (isEdit) {
         await booksApi.updateCategory(category.id, {
           ...payload,
           clearParent: Boolean(category.parentId && !parentId),
+          // Send null only when an existing image was removed.
+          imageUrl: imageUrl || (category.imageUrl ? null : undefined),
         });
         toast.success('Category updated successfully.');
       } else {
@@ -274,6 +306,50 @@ function CategoryFormModal({
               ))}
             </select>
           </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Category Image (Optional)
+            </label>
+            <div className="flex items-center gap-3">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-300">
+                {imageUrl ? (
+                  <img src={imageUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <FiImage size={22} />
+                )}
+              </span>
+              <div className="flex flex-col gap-1.5">
+                <label
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${
+                    uploading ? 'pointer-events-none opacity-60' : ''
+                  }`}
+                >
+                  <FiImage size={13} />
+                  {uploading ? 'Uploading…' : imageUrl ? 'Change image' : 'Upload image'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleImage}
+                    disabled={uploading}
+                    className="hidden"
+                  />
+                </label>
+                {imageUrl && !uploading && (
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl('')}
+                    className="text-left text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Remove image
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Square image works best (e.g. 400×400). JPG, PNG or WebP, up to 4 MB.
+            </p>
+          </div>
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
@@ -286,7 +362,7 @@ function CategoryFormModal({
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploading}
             className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
           >
             {saving
@@ -1262,10 +1338,19 @@ function CategoriesPanel({ categories, loading, onAdd, onEdit, onDelete }) {
               {categories.map(cat => (
                 <tr key={cat.id} className="hover:bg-slate-50/60">
                   <td className="px-5 py-3 font-medium text-slate-900">
-                    {cat.depth > 0 && (
-                      <span className="mr-1.5 text-slate-400">↳</span>
-                    )}
-                    {cat.nameBn}
+                    <span className="inline-flex items-center gap-2">
+                      {cat.depth > 0 && (
+                        <span className="text-slate-400">↳</span>
+                      )}
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-300">
+                        {cat.imageUrl ? (
+                          <img src={cat.imageUrl} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          <FiImage size={14} />
+                        )}
+                      </span>
+                      {cat.nameBn}
+                    </span>
                   </td>
                   <td className="px-5 py-3 text-slate-700">{cat.nameEn}</td>
                   <td className="px-5 py-3 font-mono text-xs text-slate-500">

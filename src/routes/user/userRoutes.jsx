@@ -16,7 +16,7 @@ export const userRoutes = (
     <Route
       path="/dashboard/my-orders"
       element={
-        <ProtectedRoute allowedRoles={['user']}>
+        <ProtectedRoute allowedRoles={['user', 'author']}>
           <MyOrders />
         </ProtectedRoute>
       }
@@ -24,7 +24,7 @@ export const userRoutes = (
     <Route
       path="/dashboard/my-orders/:id"
       element={
-        <ProtectedRoute allowedRoles={['user']}>
+        <ProtectedRoute allowedRoles={['user', 'author']}>
           <MyOrderDetails />
         </ProtectedRoute>
       }
@@ -32,7 +32,7 @@ export const userRoutes = (
     <Route
       path="/dashboard/wishlist"
       element={
-        <ProtectedRoute allowedRoles={['user']}>
+        <ProtectedRoute allowedRoles={['user', 'author']}>
           <Wishlist />
         </ProtectedRoute>
       }
@@ -40,7 +40,7 @@ export const userRoutes = (
     <Route
       path="/dashboard/addresses"
       element={
-        <ProtectedRoute allowedRoles={['user']}>
+        <ProtectedRoute allowedRoles={['user', 'author']}>
           <Addresses />
         </ProtectedRoute>
       }

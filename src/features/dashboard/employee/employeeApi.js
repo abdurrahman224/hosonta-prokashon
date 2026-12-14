@@ -35,6 +35,17 @@ export function normalizeEmployeeProfile(raw) {
       raw.monthlySalary !== null && raw.monthlySalary !== undefined
         ? Number(raw.monthlySalary)
         : null,
+    // Extra fields returned by GET /employees (admin list).
+    avatarUrl: raw.avatarUrl || user.avatarUrl || '',
+    lastLoginAt: raw.lastLoginAt || null,
+    todayAttendance: raw.todayAttendance
+      ? normalizeAttendanceRecord(raw.todayAttendance)
+      : null,
+    latestActivity: raw.latestActivity || null,
+    attendanceDays: Number(raw.attendanceDays || 0),
+    activityCount: Number(raw.activityCount || 0),
+    totalSalaryPaid: Number(raw.totalSalaryPaid || 0),
+    salaryPaymentCount: Number(raw.salaryPaymentCount || 0),
   }
 }
 
@@ -208,10 +219,87 @@ export const employeeApi = {
     }
   },
 
-  updateEmployeeProfile(employeeId, { jobTitle, department, shiftStart, shiftEnd, monthlySalary }) {
+  // PATCH /employees/:id accepts only these keys (forbidNonWhitelisted).
+  updateEmployeeProfile(employeeId, updates = {}) {
+    const allowed = [
+      'phone',
+      'joinedAt',
+      'jobTitle',
+      'department',
+      'shiftStart',
+      'shiftEnd',
+      'monthlySalary',
+    ]
+    const body = Object.fromEntries(
+      allowed
+        .filter((key) => updates[key] !== undefined)
+        .map((key) => [key, updates[key]]),
+    )
     return apiRequest(`/employees/${encodeURIComponent(employeeId)}`, {
       method: 'PATCH',
-      body: { jobTitle, department, shiftStart, shiftEnd, monthlySalary },
+      body,
+    })
+  },
+
+  // Admin: create or correct one day's attendance (Dhaka time, HH:mm).
+  async saveEmployeeAttendance(employeeId, { date, checkIn, checkOut, note }) {
+    const trimmedNote = String(note || '').trim()
+    const response = await apiRequest(
+      `/employees/${encodeURIComponent(employeeId)}/attendance`,
+      {
+        method: 'PUT',
+        body: {
+          date,
+          checkIn,
+          ...(checkOut ? { checkOut } : {}),
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+        },
+      },
+    )
+    return {
+      ...response,
+      data: response?.data ? normalizeAttendanceRecord(response.data) : null,
+    }
+  },
+
+  // Admin: create a WORKER account. Without a password the response carries
+  // a one-time `temporaryPassword`; `emailSent` says whether it was emailed.
+  createEmployee({
+    name,
+    email,
+    phone,
+    password,
+    jobTitle,
+    department,
+    joinedAt,
+    shiftStart,
+    shiftEnd,
+    monthlySalary,
+  }) {
+    const trimmedPhone = String(phone || '').replace(/[\s-]/g, '')
+    const body = {
+      name: String(name || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      role: 'WORKER',
+      ...(trimmedPhone ? { phone: trimmedPhone } : {}),
+      ...(password ? { password } : {}),
+      ...(jobTitle ? { jobTitle } : {}),
+      ...(department ? { department } : {}),
+      ...(joinedAt ? { joinedAt } : {}),
+      ...(shiftStart ? { shiftStart } : {}),
+      ...(shiftEnd ? { shiftEnd } : {}),
+      ...(monthlySalary !== undefined && monthlySalary !== ''
+        ? { monthlySalary: Number(monthlySalary) }
+        : {}),
+    }
+    return apiRequest('/users', { method: 'POST', body })
+  },
+
+  // Admin: suspend or reactivate an employee account.
+  updateEmployeeStatus(employeeId, status) {
+    return apiRequest(`/users/${encodeURIComponent(employeeId)}/status`, {
+      method: 'PATCH',
+      body: { status: String(status || '').toUpperCase() },
     })
   },
 

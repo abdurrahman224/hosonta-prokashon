@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import { Navigate, Route, useParams } from 'react-router-dom'
 import MainLayout from '../../components/layout/MainLayout'
+import { FEATURES } from '../../config/features'
 import ProtectedRoute from './ProtectedRoute'
 
 const Home = lazy(() => import('../../pages/public/Home/Home'))
@@ -78,7 +79,11 @@ export const commonDashboardRoutes = (
       path="/dashboard/live-chat"
       element={
         <ProtectedRoute allowedRoles={['admin', 'moderator', 'employee']}>
-          <LiveChatRoute />
+          {FEATURES.messaging ? (
+            <LiveChatRoute />
+          ) : (
+            <Navigate to="/dashboard/overview" replace />
+          )}
         </ProtectedRoute>
       }
     />

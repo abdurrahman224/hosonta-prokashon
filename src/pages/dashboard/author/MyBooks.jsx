@@ -79,8 +79,21 @@ function MyBooks() {
         { ...book, status: String(book.status || '').toLowerCase() },
       ]),
     );
+    // Submissions don't store the created book's id, so match an approved
+    // submission to its book by title to avoid listing the same book twice.
+    const bookIdByTitle = new Map(
+      booksResponse.data.map(book => [
+        String(book.title || '').trim().toLowerCase(),
+        String(book.id),
+      ]),
+    );
     submissionsResponse.data.forEach(submission => {
-      const bookId = submission.bookId || submission.book?.id || '';
+      const titleKey = String(submission.title || '').trim().toLowerCase();
+      const bookId =
+        submission.bookId ||
+        submission.book?.id ||
+        (submission.status === 'APPROVED' ? bookIdByTitle.get(titleKey) : '') ||
+        '';
       const id = String(bookId || submission.id);
       if (!id || !submission.id) return;
       const existingBook = booksById.get(id);

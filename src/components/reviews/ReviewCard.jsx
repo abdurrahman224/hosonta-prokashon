@@ -4,7 +4,6 @@ import {
   FiCheckCircle,
   FiEdit2,
   FiMoreVertical,
-  FiThumbsUp,
   FiTrash2,
 } from 'react-icons/fi';
 import ConfirmModal from '../dashboard/ConfirmModal';
@@ -36,7 +35,7 @@ function relativeDate(date) {
 
 function ReviewCard({ review, onEdit, onDeleted }) {
   const { currentUser, can } = useAuth();
-  const { toggleHelpful, reportReview, deleteReview } = useData();
+  const { reportReview, deleteReview } = useData();
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -45,17 +44,10 @@ function ReviewCard({ review, onEdit, onDeleted }) {
   const isOwner = Boolean(
     currentUser?.id && String(currentUser.id) === String(review.userId),
   );
-  const helpfulBy = Array.isArray(review.helpfulBy) ? review.helpfulBy : [];
-  const hasHelpful = currentUser && helpfulBy.includes(currentUser.id);
   const commentText = review.comment || '';
   const isLong = commentText.length > 260;
   const displayedComment =
     !expanded && isLong ? `${commentText.slice(0, 260)}...` : commentText;
-
-  const handleHelpful = () => {
-    const result = toggleHelpful(review.id, currentUser?.id);
-    if (!result.success) toast.error(result.message);
-  };
 
   const handleReport = async reason => {
     if (reporting) return;
@@ -208,14 +200,7 @@ function ReviewCard({ review, onEdit, onDeleted }) {
           </div>
         )}
         <div className="mt-3 flex items-center gap-3 sm:ml-[3.25rem]">
-          <button
-            type="button"
-            disabled={!currentUser || isOwner}
-            onClick={handleHelpful}
-            className={`inline-flex items-center gap-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${hasHelpful ? 'text-primary-hover' : 'text-dark-muted'}`}
-          >
-            <FiThumbsUp /> সহায়ক ({review.helpfulCount ?? 0})
-          </button>
+          {/* "Helpful" votes are hidden until the API supports them. */}
           {currentUser && !isOwner && can('review:report') && (
             <div className="group relative">
               <button

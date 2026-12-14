@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { FiCheck, FiMapPin, FiCreditCard, FiShoppingBag } from 'react-icons/fi'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import PageHeader from '../../components/dashboard/PageHeader'
 import { useAuth } from '../../features/auth/useAuth'
 import { useCart } from '../../features/cart/useCart'
@@ -9,6 +9,7 @@ import { userApi } from '../../features/dashboard/user/userApi'
 import { storefrontApi } from '../../features/storefront/storefrontApi'
 import { getAccessToken } from '../../services/apiClient'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
+import { isCustomerRole } from '../../utils/roles'
 
 const paymentOptions = [
   { value: 'cod', label: 'ক্যাশ অন ডেলিভারি' },
@@ -85,7 +86,7 @@ function Checkout() {
         }
       })
 
-    if (currentUser && getAccessToken()) {
+    if (isCustomerRole(currentUser?.role) && getAccessToken()) {
       userApi
         .getAddresses()
         .then((res) => {
@@ -228,6 +229,30 @@ function Checkout() {
 
   if (!items.length) {
     return <Navigate to="/cart" replace />
+  }
+
+  // POST /orders is for customers (readers and authors) only on the API.
+  if (currentUser && !isCustomerRole(currentUser.role)) {
+    return (
+      <main className="flex min-h-[60vh] items-center justify-center bg-cream px-5 py-16 text-center">
+        <div className="max-w-md">
+          <FiShoppingBag className="mx-auto text-5xl text-primary-hover" />
+          <h1 className="mt-5 font-heading text-3xl font-bold text-dark">
+            কাস্টমার অ্যাকাউন্ট প্রয়োজন
+          </h1>
+          <p className="mt-3 text-dark-muted">
+            অনলাইন অর্ডার শুধু পাঠক বা লেখক অ্যাকাউন্ট থেকে করা যায়। স্টাফ
+            অ্যাকাউন্ট থেকে অর্ডার করতে একটি আলাদা কাস্টমার অ্যাকাউন্ট দিয়ে লগইন করুন।
+          </p>
+          <Link
+            to="/cart"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 font-semibold text-dark transition hover:bg-primary-hover"
+          >
+            কার্টে ফিরুন
+          </Link>
+        </div>
+      </main>
+    )
   }
 
   return (

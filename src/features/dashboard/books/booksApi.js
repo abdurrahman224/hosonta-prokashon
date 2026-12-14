@@ -1,5 +1,5 @@
 import { apiRequest } from '../../../services/apiClient'
-import { publishersApi } from '../publishers/publishersApi'
+import { normalizeApiPublisher } from '../publishers/publishersApi'
 
 export function normalizeApiCategory(cat, parent = null) {
   if (!cat || typeof cat !== 'object') return null
@@ -8,6 +8,7 @@ export function normalizeApiCategory(cat, parent = null) {
     nameBn: cat.nameBn || cat.nameEn || '',
     nameEn: cat.nameEn || cat.nameBn || '',
     slug: cat.slug || '',
+    imageUrl: cat.imageUrl || null,
     parentId: cat.parentId ?? parent?.id ?? null,
     parentName: parent ? parent.nameBn || parent.nameEn || '' : '',
     bookCount: Number(cat.bookCount ?? 0),
@@ -157,8 +158,12 @@ export function normalizeBookHistoryEntry(entry) {
 export function normalizeBookSubmission(raw) {
   if (!raw || typeof raw !== 'object') return null
   const book = raw.book || {}
+  // The backend keeps the submitted book fields in the `submittedData` JSON column.
+  const data =
+    raw.submittedData && typeof raw.submittedData === 'object' ? raw.submittedData : {}
   const authorName =
     raw.authorName ||
+    data.authorName ||
     book.authorName ||
     raw.author?.user?.name ||
     raw.author?.name ||
@@ -171,19 +176,29 @@ export function normalizeBookSubmission(raw) {
     book.category?.nameEn ||
     raw.categoryName ||
     ''
+  const coverImageUrl = data.coverImageUrl || raw.coverImageUrl || book.coverImageUrl || raw.cover || ''
   return {
+    ...data,
     ...raw,
     id: raw.id,
     bookId: raw.bookId || book.id || '',
-    title: raw.title || book.title || 'Untitled Submission',
+    title: raw.title || data.title || book.title || 'Untitled Submission',
     author: authorName,
     authorName,
+    categoryId: data.categoryId || raw.categoryId || '',
+    publisherId: data.publisherId || raw.publisherId || '',
     category: categoryName || 'General',
-    price: Number(raw.price ?? book.price ?? 0),
-    publishedYear: raw.publishYear ?? book.publishYear ?? raw.publishedYear ?? '—',
-    description: raw.description || book.description || raw.note || '',
-    cover: raw.coverImageUrl || book.coverImageUrl || raw.cover || '',
-    samplePdfUrl: raw.samplePdfUrl || book.samplePdfUrl || '',
+    coverType: String(data.coverType || raw.coverType || 'PAPERBACK').toUpperCase(),
+    totalPages: data.totalPages ?? raw.totalPages ?? null,
+    discountPercent: Number(data.discountPercent ?? raw.discountPercent ?? 0),
+    imageUrls: Array.isArray(data.imageUrls) ? data.imageUrls : [],
+    price: Number(data.price ?? raw.price ?? book.price ?? 0),
+    publishYear: data.publishYear ?? raw.publishYear ?? book.publishYear ?? null,
+    publishedYear: data.publishYear ?? raw.publishYear ?? book.publishYear ?? raw.publishedYear ?? '—',
+    description: data.description || raw.description || book.description || raw.note || '',
+    coverImageUrl,
+    cover: coverImageUrl,
+    samplePdfUrl: data.samplePdfUrl || raw.samplePdfUrl || book.samplePdfUrl || '',
     status: String(raw.status || 'PENDING').toUpperCase(),
     reviewNote: raw.reviewNote || '',
     submittedAt: raw.createdAt || raw.submittedAt || null,
@@ -202,24 +217,27 @@ export const booksApi = {
     }
   },
 
-  createCategory({ nameBn, nameEn, parentId }) {
+  createCategory({ nameBn, nameEn, parentId, imageUrl }) {
     return apiRequest('/categories', {
       method: 'POST',
       body: {
         nameBn: String(nameBn || '').trim(),
         nameEn: String(nameEn || '').trim(),
         ...(parentId ? { parentId } : {}),
+        ...(imageUrl ? { imageUrl } : {}),
       },
     })
   },
 
-  updateCategory(id, { nameBn, nameEn, parentId, clearParent = false }) {
+  /** `imageUrl`: a URL sets it, null removes it, undefined leaves it. */
+  updateCategory(id, { nameBn, nameEn, parentId, clearParent = false, imageUrl }) {
     return apiRequest(`/categories/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: {
         nameBn: String(nameBn || '').trim(),
         nameEn: String(nameEn || '').trim(),
         ...(parentId ? { parentId } : clearParent ? { parentId: null } : {}),
+        ...(imageUrl !== undefined ? { imageUrl } : {}),
       },
     })
   },
@@ -230,9 +248,15 @@ export const booksApi = {
     })
   },
 
-  // Publishers (lookup for AddBook / BooksView)
-  getPublishers({ page = 1, limit = 100 } = {}) {
-    return publishersApi.getPublishers({ page, limit })
+  // Publishers lookup for book forms and filters (AddBook, BooksView, ManuscriptReview).
+  // Uses /publishers/options, which authors and moderators can read too.
+  async getPublishers() {
+    const response = await apiRequest('/publishers/options', { method: 'GET' })
+    const rawList = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: rawList.map(normalizeApiPublisher).filter(Boolean),
+    }
   },
 
   // Books CRUD

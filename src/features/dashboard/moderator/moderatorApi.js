@@ -1,21 +1,4 @@
 import { apiRequest } from '../../../services/apiClient'
-import {
-  addActivityLog,
-  getActivityLog,
-  getStoredMagazines,
-  getStoredMessages,
-  saveStoredMagazines,
-  saveStoredMessages,
-} from '../../../utils/moderationStorage'
-import {
-  addFollowUpLog,
-  assignDailyFollowUpBatch,
-  assignUserFollowUp,
-  getFollowUpAssignments,
-  getFollowUpLogs,
-  getFollowUpSettings,
-  saveFollowUpSettings,
-} from '../../../utils/followUpStorage'
 
 export function normalizeModerationReview(raw) {
   if (!raw || typeof raw !== 'object') return null
@@ -103,7 +86,9 @@ export function normalizeApiManuscript(raw) {
     (String(fileName || fileUrl).toLowerCase().endsWith('.pdf')
       ? 'application/pdf'
       : '')
+  // Backend field is `textContent`; older shapes kept as fallbacks.
   const textContent =
+    raw.textContent ||
     raw.content ||
     raw.text ||
     raw.body ||
@@ -111,7 +96,17 @@ export function normalizeApiManuscript(raw) {
     raw.excerpt ||
     ''
   const submitMode =
-    raw.submitMode || (fileUrl || fileName ? 'file' : 'text')
+    String(raw.submitType || '').toUpperCase() === 'TEXT'
+      ? 'text'
+      : String(raw.submitType || '').toUpperCase() === 'FILE'
+        ? 'file'
+        : raw.submitMode || (fileUrl || fileName ? 'file' : 'text')
+  // Backend returns feedback as a thread: feedbacks[] { message, user, createdAt }.
+  const feedbacks = Array.isArray(raw.feedbacks) ? raw.feedbacks : []
+  const latestFeedback = feedbacks.length
+    ? feedbacks[feedbacks.length - 1]?.message || ''
+    : ''
+  const editorObj = raw.editor && typeof raw.editor === 'object' ? raw.editor : null
 
   return {
     ...raw,
@@ -134,8 +129,11 @@ export function normalizeApiManuscript(raw) {
     wordCount: Number(raw.wordCount || 0),
     pagesCount: Number(raw.pagesCount ?? raw.pageCount ?? raw.totalPages ?? 0),
     status: String(raw.status || 'SUBMITTED').toUpperCase(),
-    feedback: raw.reviewNote || raw.feedback || raw.note || '',
-    reviewNote: raw.reviewNote || raw.feedback || raw.note || '',
+    feedbacks,
+    feedback: latestFeedback || raw.reviewNote || raw.feedback || raw.note || '',
+    reviewNote: latestFeedback || raw.reviewNote || raw.feedback || raw.note || '',
+    editorId: raw.editorId || editorObj?.id || '',
+    editorName: editorObj?.name || '',
     comments: raw.authorNote || raw.comments || '',
     submittedAt: raw.createdAt || raw.submittedAt || null,
     reviewedAt: raw.reviewedAt || null,
@@ -220,10 +218,14 @@ export const moderatorApi = {
     }
   },
 
-  assignManuscript(id, editorId) {
+  // The API can assign or reassign an editor but cannot clear the assignment.
+  async assignManuscript(id, editorId) {
+    if (!editorId) {
+      throw new Error('Select an editor to assign. Removing an editor is not supported.')
+    }
     return apiRequest(`/manuscripts/${encodeURIComponent(id)}/assign`, {
       method: 'PATCH',
-      body: { editorId: editorId ? String(editorId) : null },
+      body: { editorId: String(editorId) },
     })
   },
 
@@ -324,6 +326,18 @@ export const moderatorApi = {
     })
   },
 
+  // Active workers/moderators a customer can be assigned to (MODERATION roles).
+  // Returns [{ id, name, email, role }] with the role in frontend form.
+  async getFollowUpAssignees() {
+    const response = await apiRequest('/follow-ups/assignees', { method: 'GET' })
+    const rows = Array.isArray(response?.data) ? response.data : []
+    return rows.map((staff) => ({
+      ...staff,
+      apiRole: String(staff.role || '').toUpperCase(),
+      role: String(staff.role || '').toUpperCase() === 'WORKER' ? 'employee' : 'moderator',
+    }))
+  },
+
   getFollowUpCustomer(customerId) {
     return apiRequest(`/follow-ups/${encodeURIComponent(customerId)}`, {
       method: 'GET',
@@ -390,25 +404,42 @@ export const moderatorApi = {
     }
   },
 
+  // Follow-up progress for the signed-in staff member (GET /follow-ups/stats).
+  // Returns { assigned, dueToday, completed, totalCalls, dailyTarget, remaining }.
+  async getFollowUpStats({ date } = {}) {
+    const params = new URLSearchParams()
+    if (date) params.set('date', String(date))
+    const query = params.toString()
+    const response = await apiRequest(`/follow-ups/stats${query ? `?${query}` : ''}`, {
+      method: 'GET',
+    })
+    const data = response?.data || {}
+    return {
+      assigned: Number(data.assigned || 0),
+      dueToday: Number(data.dueToday || 0),
+      completed: Number(data.completed || 0),
+      totalCalls: Number(data.totalCalls || 0),
+      dailyTarget: Number(data.dailyTarget || 0),
+      remaining: Number(data.remaining || 0),
+    }
+  },
+
+  // Legacy moderator-slice state (magazines/messages/follow-up plan) is only
+  // read by unrouted pages. Magazines, messages and follow-ups now live in the
+  // API, so these keep the slice working without loading local seed data.
   getSnapshot: () => ({
-    magazines: getStoredMagazines(),
-    messages: getStoredMessages(),
-    activityLog: getActivityLog(),
-    followUpSettings: getFollowUpSettings(),
-    followUpAssignments: getFollowUpAssignments(),
-    followUpLogs: getFollowUpLogs(),
+    magazines: [],
+    messages: [],
+    activityLog: [],
+    followUpSettings: { dailyTarget: 0, assignedModeratorId: '', assignedModeratorName: '' },
+    followUpAssignments: [],
+    followUpLogs: [],
   }),
-  saveMagazines: (magazines) => {
-    saveStoredMagazines(magazines)
-    return magazines
-  },
-  saveMessages: (messages) => {
-    saveStoredMessages(messages)
-    return messages
-  },
-  logActivity: (entry) => addActivityLog(entry),
-  saveFollowUpConfig: (settings) => saveFollowUpSettings(settings),
-  assignFollowUp: (payload) => assignUserFollowUp(payload),
-  assignDailyBatch: (payload) => assignDailyFollowUpBatch(payload),
-  addFollowUpLog: (payload) => addFollowUpLog(payload),
+  saveMagazines: (magazines) => magazines,
+  saveMessages: (messages) => messages,
+  logActivity: () => [],
+  saveFollowUpConfig: (settings) => settings,
+  assignFollowUp: () => undefined,
+  assignDailyBatch: () => undefined,
+  addFollowUpLog: () => undefined,
 }

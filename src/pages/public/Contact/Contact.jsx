@@ -5,22 +5,14 @@ import {
   FiInstagram,
   FiMail,
   FiMapPin,
+  FiPhone,
   FiSend,
   FiYoutube,
 } from 'react-icons/fi';
 import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { storefrontApi } from '../../../features/storefront/storefrontApi';
-
-// TODO: নিচের লিংকগুলো আপনার আসল লিংক দিয়ে বদলে নিন
-const LINKS = {
-  whatsapp: 'https://wa.me/8801628037591',
-  facebook: 'https://www.facebook.com/hosontoprokashoni/?locale=bn_IN',
-  instagram: 'https://www.instagram.com/',
-  youtube: 'https://www.youtube.com/',
-  hikma: 'https://hikmabd.com/',
-  email: 'mailto:hasanta.pro@gmail.com',
-};
+import { useSiteInfo, whatsappLink } from '../../../hooks/usePublicSettings';
 
 const initialForm = { name: '', email: '', subject: '', message: '', website: '' };
 
@@ -28,6 +20,14 @@ function Contact() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Contact details come from Admin → Settings → Site & Contact.
+  const site = useSiteInfo();
+  const socials = [
+    { href: site.facebook, icon: <FiFacebook />, label: 'ফেসবুক' },
+    { href: site.instagram, icon: <FiInstagram />, label: 'ইনস্টাগ্রাম' },
+    { href: site.youtube, icon: <FiYoutube />, label: 'ইউটিউব' },
+    { href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট' },
+  ].filter(item => item.href);
 
   const handleChange = event => {
     const { name, value } = event.target;
@@ -170,44 +170,42 @@ function Contact() {
             </h2>
 
             <ul className="mt-4 divide-y divide-dark/10">
-              <InfoRow
-                icon={<FaWhatsapp />}
-                text="01628-037591"
-                href={LINKS.whatsapp}
-              />
-              <InfoRow
-                icon={<FiMail />}
-                text="hasanta.pro@gmail.com"
-                href={LINKS.email}
-              />
-              <InfoRow
-                icon={<FiMapPin />}
-                text="৩৮/২ মান্নান বাজার (২য় তলা), বাংলাবাজার, ঢাকা-১১০০"
-              />
+              {site.whatsapp && (
+                <InfoRow
+                  icon={<FaWhatsapp />}
+                  text={site.whatsapp}
+                  href={whatsappLink(site.whatsapp)}
+                />
+              )}
+              {site.phone && site.phone !== site.whatsapp && (
+                <InfoRow
+                  icon={<FiPhone />}
+                  text={site.phone}
+                  href={`tel:${site.phone.replace(/[^\d+]/g, '')}`}
+                />
+              )}
+              {site.email && (
+                <InfoRow
+                  icon={<FiMail />}
+                  text={site.email}
+                  href={`mailto:${site.email}`}
+                />
+              )}
+              {site.address && <InfoRow icon={<FiMapPin />} text={site.address} />}
             </ul>
 
-            <div className="mt-4 flex items-center gap-2.5 border-t border-dark/10 pt-4">
-              <SocialLink
-                href={LINKS.facebook}
-                icon={<FiFacebook />}
-                label="ফেসবুক"
-              />
-              <SocialLink
-                href={LINKS.instagram}
-                icon={<FiInstagram />}
-                label="ইনস্টাগ্রাম"
-              />
-              <SocialLink
-                href={LINKS.youtube}
-                icon={<FiYoutube />}
-                label="ইউটিউব"
-              />
-              <SocialLink
-                href={LINKS.hikma}
-                icon={<FiGlobe />}
-                label="হিকমা বিডি"
-              />
-            </div>
+            {socials.length > 0 && (
+              <div className="mt-4 flex items-center gap-2.5 border-t border-dark/10 pt-4">
+                {socials.map(item => (
+                  <SocialLink
+                    key={item.label}
+                    href={item.href}
+                    icon={item.icon}
+                    label={item.label}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </aside>
       </main>

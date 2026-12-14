@@ -74,12 +74,22 @@ export function useAuth() {
     async (token) => {
       try {
         const result = await dispatch(verifyEmailThunk(token)).unwrap()
+        // The link may be opened while signed in: reflect it right away.
+        if (currentUser) {
+          dispatch(
+            sessionUserSynced({
+              ...currentUser,
+              role: currentUser.rawRole || currentUser.role,
+              emailVerified: true,
+            }),
+          )
+        }
         return { success: true, data: result.data, message: result.message }
       } catch (message) {
         return { success: false, message: String(message || 'ভেরিফিকেশন ব্যর্থ হয়েছে।') }
       }
     },
-    [dispatch],
+    [currentUser, dispatch],
   )
 
   const resetPassword = useCallback(

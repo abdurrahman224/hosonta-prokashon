@@ -54,7 +54,9 @@ function AuthorProfile() {
   );
 
   useEffect(() => {
-    if (!author?.id) return undefined;
+    // Authors without an approved profile are keyed by name; there is no
+    // public profile to fetch for them, so skip the request instead of a 404.
+    if (!author?.id || !author.hasProfile) return undefined;
     let active = true;
     storefrontApi
       .getPublicAuthorById(author.id)
@@ -67,7 +69,7 @@ function AuthorProfile() {
     return () => {
       active = false;
     };
-  }, [author?.id]);
+  }, [author?.id, author?.hasProfile]);
 
   if (isLoading) {
     return <AuthorProfileSkeleton />;

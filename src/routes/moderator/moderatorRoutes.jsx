@@ -1,6 +1,9 @@
 import { lazy } from 'react'
 import { Route, Navigate } from 'react-router-dom'
 import ProtectedRoute from '../common/ProtectedRoute'
+import { FEATURES } from '../../config/features'
+
+const MESSAGES_REDIRECT = FEATURES.messaging ? '/dashboard/live-chat' : '/dashboard/overview'
 
 const AuthorManagement = lazy(() => import('../../pages/dashboard/admin/AuthorManagement'))
 const ManuscriptReview = lazy(() => import('../../pages/dashboard/moderator/ManuscriptReview'))
@@ -71,8 +74,7 @@ export const moderatorRoutes = (
       path="/dashboard/message-moderation"
       element={
         <ProtectedRoute allowedRoles={['admin', 'moderator']}>
-          {/* TODO: live-chat - restore this redirect when chat is available. */}
-          <Navigate to="/dashboard/overview" replace />
+          <Navigate to={MESSAGES_REDIRECT} replace />
         </ProtectedRoute>
       }
     />

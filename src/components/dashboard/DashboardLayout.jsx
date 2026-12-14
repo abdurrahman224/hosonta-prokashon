@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiChevronDown, FiGlobe, FiLogOut, FiMenu, FiMessageCircle, FiX } from 'react-icons/fi'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { FEATURES, isFeatureEnabled } from '../../config/features'
 import { useAuth } from '../../features/auth/useAuth'
+import EmailVerificationBanner from './EmailVerificationBanner'
 import { useChat } from '../../features/chat/useChat'
 import { useCommon } from '../../features/dashboard/common/useCommon'
 import { isManagementRole } from '../../utils/liveChatStorage'
@@ -111,7 +113,9 @@ function DashboardLayout() {
 
   const menuItems = useMemo(
     () =>
-      (sidebarConfig[currentUser.role] ?? []).filter((item) => can(item.permission)),
+      (sidebarConfig[currentUser.role] ?? []).filter(
+        (item) => isFeatureEnabled(item.feature) && can(item.permission),
+      ),
     [can, currentUser.role],
   )
   const activeItem =
@@ -313,7 +317,7 @@ function DashboardLayout() {
             </div>
 
             <div className="flex items-center gap-3 md:gap-4">
-              {isStaff && (
+              {FEATURES.messaging && isStaff && (
                 <Link
                   to="/dashboard/live-chat"
                   title="Live Chat"
@@ -389,6 +393,7 @@ function DashboardLayout() {
               Your author account is pending verification. Some publishing features remain restricted until approved.
             </div>
           )}
+          <EmailVerificationBanner />
           <ErrorBoundary>
             <PageTransition>
               <Outlet context={{ language, changeLanguage }} />
@@ -396,7 +401,7 @@ function DashboardLayout() {
           </ErrorBoundary>
         </main>
       </div>
-      {!isStaff && <LiveChatWidget />}
+      {FEATURES.messaging && !isStaff && <LiveChatWidget />}
     </div>
   )
 }

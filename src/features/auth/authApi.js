@@ -35,6 +35,10 @@ export const authApi = {
       auth: false,
     }),
 
+  /** Signed-in user: email a fresh verification link. */
+  resendVerification: () =>
+    apiRequest('/auth/resend-verification', { method: 'POST' }),
+
   resetPassword: ({ token, newPassword }) =>
     apiRequest('/auth/reset-password', {
       method: 'POST',

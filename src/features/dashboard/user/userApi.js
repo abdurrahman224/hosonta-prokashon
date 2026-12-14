@@ -598,12 +598,16 @@ export const userApi = {
 
   updateMyProfile({ name, phone, avatarUrl, language = 'bn' }) {
     const trimmedAvatar = String(avatarUrl || '').trim()
+    const trimmedPhone = String(phone || '').trim()
+    // UpdateMeDTO accepts only http(s) or /uploads avatar URLs; generated
+    // placeholder images (data: URLs) must not be sent back.
+    const isStoredAvatar = /^(https?:\/\/|\/uploads\/)/.test(trimmedAvatar)
     return apiRequest('/users/me', {
       method: 'PATCH',
       body: {
         name: String(name || '').trim(),
-        phone: String(phone || '').trim(),
-        ...(trimmedAvatar ? { avatarUrl: trimmedAvatar } : {}),
+        phone: trimmedPhone || null,
+        ...(isStoredAvatar ? { avatarUrl: trimmedAvatar } : {}),
         ...(language ? { language } : {}),
       },
     })

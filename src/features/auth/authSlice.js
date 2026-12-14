@@ -4,7 +4,6 @@ import {
   getAccessToken,
   saveAuthTokens,
 } from '../../services/apiClient'
-import { recordEmployeeWebsiteVisit } from '../../utils/employeeStorage'
 import { authApi } from './authApi'
 
 const USERS_KEY = 'hosonta_auth_users'
@@ -39,6 +38,15 @@ export function normalizeAuthUser(user) {
     avatar: resolvedAvatar,
     avatarUrl: user.avatarUrl ?? null,
     language: user.language || 'bn',
+    // undefined = not known yet (older session); the banner refreshes it.
+    emailVerified:
+      typeof user.emailVerified === 'boolean'
+        ? user.emailVerified
+        : user.emailVerifiedAt !== undefined
+          ? Boolean(user.emailVerifiedAt)
+          : undefined,
+    // Off for everyone unless the server's EMAIL_VERIFICATION_ROLES says so.
+    emailVerificationRequired: user.emailVerificationRequired === true,
   }
 }
 
@@ -96,10 +104,8 @@ export const loginUserThunk = createAsyncThunk(
         return rejectWithValue('সার্ভার থেকে সঠিক লগইন তথ্য পাওয়া যায়নি।')
       }
 
+      // Employee logins are recorded server-side (User.lastLoginAt).
       saveAuthTokens({ accessToken, refreshToken })
-      if (sessionUser.role === 'employee') {
-        recordEmployeeWebsiteVisit(sessionUser.id, 'Website Login')
-      }
 
       return {
         user: sessionUser,

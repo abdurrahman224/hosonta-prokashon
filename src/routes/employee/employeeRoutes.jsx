@@ -1,6 +1,9 @@
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import ProtectedRoute from '../common/ProtectedRoute';
+import { FEATURES } from '../../config/features';
+
+const MESSAGES_REDIRECT = FEATURES.messaging ? '/dashboard/live-chat' : '/dashboard/overview';
 
 const BooksView = lazy(
   () => import('../../pages/dashboard/employee/BooksView'),
@@ -124,8 +127,7 @@ export const employeeRoutes = (
       path="/dashboard/messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          {/* TODO: live-chat - restore this redirect when chat is available. */}
-          <Navigate to="/dashboard/overview" replace />
+          <Navigate to={MESSAGES_REDIRECT} replace />
         </ProtectedRoute>
       }
     />
@@ -133,8 +135,7 @@ export const employeeRoutes = (
       path="/dashboard/customer-messages"
       element={
         <ProtectedRoute allowedRoles={['admin', 'employee']}>
-          {/* TODO: live-chat - restore this redirect when chat is available. */}
-          <Navigate to="/dashboard/overview" replace />
+          <Navigate to={MESSAGES_REDIRECT} replace />
         </ProtectedRoute>
       }
     />
@@ -149,7 +150,7 @@ export const employeeRoutes = (
     <Route
       path="/dashboard/expense-profiles"
       element={
-        <ProtectedRoute allowedRoles={['admin', 'employee']}>
+        <ProtectedRoute allowedRoles={['admin']}>
           <ExpenseProfiles />
         </ProtectedRoute>
       }
@@ -157,7 +158,7 @@ export const employeeRoutes = (
     <Route
       path="/dashboard/expense-profiles/:profileSlug"
       element={
-        <ProtectedRoute allowedRoles={['admin', 'employee']}>
+        <ProtectedRoute allowedRoles={['admin']}>
           <ExpenseProfiles />
         </ProtectedRoute>
       }

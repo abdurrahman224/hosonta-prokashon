@@ -262,10 +262,10 @@ export default function CounterOrders() {
         key: 'id',
         header: 'Order ID',
         sortable: true,
-        sortValue: order => order.orderNumber || order.id,
+        sortValue: order => order.orderNo || order.orderNumber || order.id,
         render: order => (
           <span className="whitespace-nowrap font-medium text-slate-600">
-            {order.orderNumber || order.id}
+            {order.orderNo || order.orderNumber || order.id}
           </span>
         ),
       },
@@ -632,6 +632,7 @@ export default function CounterOrders() {
               pagination={false}
               searchKeys={[
                 'id',
+                'orderNo',
                 'orderNumber',
                 'shop',
                 'shopName',

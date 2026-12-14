@@ -1,4 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit'
+import { FEATURES } from '../config/features'
 import authReducer from '../features/auth/authSlice'
 import dataReducer from '../features/data/dataSlice'
 import cartReducer from '../features/cart/cartSlice'
@@ -30,10 +31,12 @@ export const store = configureStore({
   },
 })
 
-initChatSync(store, {
-  onStateSync: chatStateSynced,
-  onTypingReceived: typingReceived,
-  onPruneTyping: expiredTypingPruned,
-})
+if (FEATURES.messaging) {
+  initChatSync(store, {
+    onStateSync: chatStateSynced,
+    onTypingReceived: typingReceived,
+    onPruneTyping: expiredTypingPruned,
+  })
+}
 
 export default store

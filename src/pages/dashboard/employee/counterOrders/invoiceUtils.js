@@ -107,7 +107,7 @@ export function orderToInvoiceData(o = {}) {
   const rawDate = o.orderDate || o.createdAt || o.date;
 
   return {
-    orderNumber: o.orderNumber || o.orderId || o.id || '',
+    orderNumber: o.orderNo || o.orderNumber || o.orderId || o.id || '',
     orderDate: rawDate ? String(rawDate).slice(0, 10) : '',
     shopName: o.shopName || o.customerName || '—',
     phone: o.phone || '',

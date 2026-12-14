@@ -1087,7 +1087,12 @@ export default function CounterOrderEntry() {
                     className={inputCls}
                     disabled={loadingInit && shopOptions.length === 0}
                   >
-                    <option value="">
+                    {/* The key remounts the option: React leaves an option's text
+                        stale when only its children change. */}
+                    <option
+                      key={loadingInit && shopOptions.length === 0 ? 'loading' : 'ready'}
+                      value=""
+                    >
                       {loadingInit && shopOptions.length === 0
                         ? 'Loading registered shops...'
                         : 'Select a registered shop'}
