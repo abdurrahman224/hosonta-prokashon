@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { FiArrowLeft } from 'react-icons/fi'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { useChat } from '../../features/chat/useChat'
+import { useSupportChat } from '../../features/chat/useSupportChat'
 import { compressChatImage } from '../../utils/liveChatStorage'
 import {
   ChatAvatar,
@@ -10,85 +10,44 @@ import {
   ChatImageLightbox,
   ChatMessageList,
 } from '../../components/chat/ChatShared'
-
-const STARTER_PROMPTS = [
-  'বই অর্ডার সম্পর্কে জানতে চাই',
-  'একটি বই স্টকে আছে কিনা জানাবেন?',
-  'আমার অর্ডার ট্র্যাক করতে চাই',
-]
+import GuestInfoCard from '../../components/chat/GuestInfoCard'
+import SupportStatusLine from '../../components/chat/SupportStatusLine'
+import { STARTER_PROMPTS } from '../../components/chat/chatCopy'
 
 export default function PublicLiveChatPage() {
-  const {
-    currentActor,
-    myPublicConversationId,
-    myPublicConversation,
-    myPublicMessages,
-    typingMap,
-    sendMessage,
-    markConversationRead,
-    emitTyping,
-  } = useChat()
-
+  const chat = useSupportChat({ active: true })
   const [lightboxImage, setLightboxImage] = useState(null)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
 
-  useEffect(() => {
-    if (myPublicConversation) {
-      markConversationRead(myPublicConversation.id, currentActor.id)
-    }
-  }, [
-    myPublicConversation,
-    myPublicMessages.length,
-    markConversationRead,
-    currentActor.id,
-  ])
-
-  const typingNames = useMemo(() => {
-    const convTyping = typingMap[myPublicConversationId] || {}
-    return Object.values(convTyping)
-      .filter((t) => t.id !== currentActor.id)
-      .map((t) => t.name)
-  }, [currentActor.id, myPublicConversationId, typingMap])
+  if (chat.isStaff) return <Navigate to="/dashboard/live-chat" replace />
 
   const handleBack = () => {
-    if (location.state?.from) {
-      navigate(location.state.from)
-    } else if (window.history.length > 1) {
-      navigate(-1)
-    } else {
-      navigate('/')
-    }
+    if (location.state?.from) navigate(location.state.from)
+    else if (window.history.length > 1) navigate(-1)
+    else navigate('/')
   }
 
-  const handleSend = ({ text, images }) => {
-    sendMessage({
-      conversationId: myPublicConversationId,
-      text,
-      images,
-      sourcePage: location.state?.from || '/',
-    })
+  const handleSend = async ({ text, images }) => {
+    const sent = await chat.send({ text, images, sourcePage: location.state?.from || '/live-chat' })
+    if (!sent) toast.error('মেসেজ পাঠানো যায়নি। আবার চেষ্টা করুন।')
   }
 
   const handleDrop = async (e) => {
     e.preventDefault()
     setIsDraggingOver(false)
-    const files = Array.from(e.dataTransfer?.files || []).filter((f) =>
-      f.type?.startsWith('image/'),
-    )
+    const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type?.startsWith('image/'))
     if (files.length === 0) return
     try {
-      const processed = await Promise.all(
-        files.slice(0, 4).map((f) => compressChatImage(f)),
-      )
+      const processed = await Promise.all(files.slice(0, 4).map((f) => compressChatImage(f)))
       handleSend({ text: '', images: processed })
     } catch {
-      toast.error('Failed to upload dropped image.')
+      toast.error('ছবিটি যোগ করা যায়নি।')
     }
   }
 
-  const activeAgent = myPublicConversation?.assignedTo
+  const activeAgent = chat.conversation?.assignedTo
 
   return (
     <div
@@ -100,67 +59,67 @@ export default function PublicLiveChatPage() {
       onDragLeave={() => setIsDraggingOver(false)}
       onDrop={handleDrop}
     >
-      {/* Mobile / E-commerce Style Sticky Chat Header with Back Button */}
       <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3 py-3">
         <button
           type="button"
           onClick={handleBack}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100"
-          aria-label="Go back"
+          aria-label="ফিরে যান"
         >
           <FiArrowLeft size={20} />
         </button>
-
         <ChatAvatar
-          src={activeAgent?.avatar}
+          src={activeAgent?.avatarUrl}
           name={activeAgent?.name || 'Hosonta'}
           size="sm"
-          online
+          online={chat.staffOnline === true}
         />
-
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-heading text-sm font-bold text-slate-900">
-            {activeAgent ? activeAgent.name : 'Hosonta Support'}
+            {activeAgent ? activeAgent.name : 'হসন্ত সাপোর্ট'}
           </h1>
-          <p className="text-[11px] text-slate-500">
-            {activeAgent ? 'Active now' : 'Typically replies in minutes'}
-          </p>
+          <SupportStatusLine staffOnline={chat.staffOnline} />
         </div>
       </header>
 
-      {/* Scrollable Messages */}
       <div className="relative flex min-h-0 flex-1 flex-col bg-slate-50">
         {isDraggingOver && (
           <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-slate-400 bg-slate-100/90 text-slate-800">
-            <p className="text-xs font-semibold">Drop images to send</p>
+            <p className="text-xs font-semibold">ছবি এখানে ছেড়ে দিন</p>
           </div>
         )}
-
+        {chat.hasMore && (
+          <button
+            type="button"
+            onClick={chat.loadOlder}
+            className="mx-auto mt-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+          >
+            আগের মেসেজ দেখুন
+          </button>
+        )}
         <ChatMessageList
-          messages={myPublicMessages}
-          currentActorId={currentActor.id}
-          readBy={myPublicConversation?.readBy}
+          messages={chat.messages}
+          currentActorId={chat.actorId}
+          readBy={chat.readBy}
           showSenderMeta
           onImageClick={setLightboxImage}
-          typingNames={typingNames}
+          typingNames={chat.typingNames}
           emptyTitle="হসন্ত প্রকাশনে স্বাগতম"
-          emptySubtitle="বই, অর্ডার বা যেকোনো প্রশ্নে সরাসরি মেসেজ করুন।"
+          emptySubtitle="বই, অর্ডার বা যেকোনো প্রশ্নে সরাসরি মেসেজ করুন। অ্যাকাউন্ট ছাড়াই চ্যাট করা যাবে।"
           starterChips={STARTER_PROMPTS}
           onStarterClick={(chip) => handleSend({ text: chip, images: [] })}
         />
       </div>
 
-      {/* Bottom Sticky Composer */}
-      <ChatComposer
-        placeholder="Write a message..."
-        onSend={handleSend}
-        onTyping={() => emitTyping(myPublicConversationId)}
-      />
+      {!chat.signedIn && chat.conversation && (
+        <GuestInfoCard profile={chat.guestProfile} onSave={chat.saveGuestProfile} />
+      )}
+      {chat.error && (
+        <p className="border-t border-rose-100 bg-rose-50 px-4 py-1.5 text-xs text-rose-700">{chat.error}</p>
+      )}
+      <ChatComposer placeholder="মেসেজ লিখুন..." onSend={handleSend} onTyping={chat.emitTyping} />
 
-      <ChatImageLightbox
-        image={lightboxImage}
-        onClose={() => setLightboxImage(null)}
-      />
+      <ChatImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </div>
   )
 }

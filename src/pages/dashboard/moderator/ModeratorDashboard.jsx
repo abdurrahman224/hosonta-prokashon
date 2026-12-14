@@ -16,13 +16,13 @@ import Skeleton from '../../../components/common/Skeleton';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { FEATURES, isFeatureEnabled } from '../../../config/features';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useChat } from '../../../features/chat/useChat';
+import { useStaffChatSummary } from '../../../features/chat/useStaffChatSummary';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 
 export default function ModeratorDashboard() {
   const { currentUser } = useAuth();
-  const { totalStaffUnreadCount } = useChat();
+  const { supportUnread: totalStaffUnreadCount } = useStaffChatSummary();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

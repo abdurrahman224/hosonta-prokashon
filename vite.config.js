@@ -24,6 +24,13 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: target.startsWith('https://'),
     },
+    // Live chat realtime (socket.io, with WebSocket upgrade).
+    '/socket.io': {
+      target,
+      changeOrigin: true,
+      ws: true,
+      secure: target.startsWith('https://'),
+    },
   }
 
   return {

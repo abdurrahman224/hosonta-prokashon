@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { FEATURES, isFeatureEnabled } from '../../config/features'
 import { useAuth } from '../../features/auth/useAuth'
 import EmailVerificationBanner from './EmailVerificationBanner'
-import { useChat } from '../../features/chat/useChat'
+import { useStaffChatSummary } from '../../features/chat/useStaffChatSummary'
 import { useCommon } from '../../features/dashboard/common/useCommon'
 import { isManagementRole } from '../../utils/liveChatStorage'
 import LiveChatWidget from '../chat/LiveChatWidget'
@@ -20,7 +20,7 @@ import {
 
 function DashboardLayout() {
   const { currentUser, can, logout } = useAuth()
-  const { totalStaffUnreadCount } = useChat()
+  const { totalUnread: totalStaffUnreadCount } = useStaffChatSummary()
   const { language, setLanguage } = useCommon()
   const isStaff = isManagementRole(currentUser.role)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
