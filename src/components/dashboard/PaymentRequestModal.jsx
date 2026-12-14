@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FiSend, FiX } from 'react-icons/fi';
-import {
-  MIN_WITHDRAWAL,
-  PAYMENT_METHODS,
-} from '../../utils/paymentStorage';
 import { authorApi } from '../../features/dashboard/author/authorApi';
+import { useMinWithdrawal } from '../../hooks/useMinWithdrawal';
+
+// Values accepted by POST /payouts (RequestPayoutDTO).
+const PAYOUT_METHODS = [
+  { value: 'BKASH', label: 'bKash' },
+  { value: 'NAGAD', label: 'Nagad' },
+  { value: 'BANK', label: 'Bank transfer' },
+];
 
 const formatMoney = value => `৳${Number(value).toLocaleString('en-US')}`;
 
@@ -31,12 +35,13 @@ function PaymentRequestModal({
 function ModalContent({ onClose, availableBalance, onSubmitted }) {
   const [form, setForm] = useState({
     amount: '',
-    method: PAYMENT_METHODS[0],
+    method: PAYOUT_METHODS[0].value,
     account: '',
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const amountRef = useRef(null);
+  const minWithdrawal = useMinWithdrawal();
 
   useEffect(() => {
     amountRef.current?.focus();
@@ -55,8 +60,8 @@ function ModalContent({ onClose, availableBalance, onSubmitted }) {
   const submit = async event => {
     event.preventDefault();
     const amount = Number(form.amount);
-    if (!amount || amount < MIN_WITHDRAWAL) {
-      setError(`Minimum withdrawal is ${formatMoney(MIN_WITHDRAWAL)}.`);
+    if (!amount || amount < minWithdrawal) {
+      setError(`Minimum withdrawal is ${formatMoney(minWithdrawal)}.`);
       return;
     }
     if (amount > availableBalance) {
@@ -73,7 +78,7 @@ function ModalContent({ onClose, availableBalance, onSubmitted }) {
     try {
       const request = await authorApi.createPayoutRequest({
         amount,
-        method: form.method.toUpperCase(),
+        method: form.method,
         accountNo: form.account.trim(),
       });
       toast.success('Payment request submitted.');
@@ -113,7 +118,7 @@ function ModalContent({ onClose, availableBalance, onSubmitted }) {
                 Request payment
               </h2>
               <p className="text-xs text-dark/60 sm:text-sm">
-                Minimum withdrawal is {formatMoney(MIN_WITHDRAWAL)}.
+                Minimum withdrawal is {formatMoney(minWithdrawal)}.
               </p>
             </div>
           </div>
@@ -178,7 +183,7 @@ function ModalContent({ onClose, availableBalance, onSubmitted }) {
                 Payment method
               </legend>
               <div className="grid grid-cols-2 gap-2">
-                {PAYMENT_METHODS.map(method => (
+                {PAYOUT_METHODS.map(({ value: method, label }) => (
                   <label
                     key={method}
                     className={`cursor-pointer rounded-lg border px-3 py-2.5 text-center text-sm font-medium transition focus-within:ring-2 focus-within:ring-primary/40 ${
@@ -195,7 +200,7 @@ function ModalContent({ onClose, availableBalance, onSubmitted }) {
                       onChange={() => setForm({ ...form, method })}
                       className="sr-only"
                     />
-                    {method}
+                    {label}
                   </label>
                 ))}
               </div>

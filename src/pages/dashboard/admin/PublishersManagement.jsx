@@ -20,6 +20,8 @@ import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton
 import { publishersApi } from '../../../features/dashboard/publishers/publishersApi';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { getKpiTone } from '../../../utils/statCardTones';
+import { useAuth } from '../../../features/auth/useAuth';
+import { ROLES } from '../../../utils/roles';
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -358,6 +360,10 @@ function PublisherModal({ initial, isEdit, saving, onClose, onSave }) {
 /* ------------------------------------------------------------------ */
 
 export default function PublishersManagement() {
+  // Employees can view publishers, but create/update/delete are ADMIN-only on the API.
+  const { currentUser } = useAuth();
+  const canManagePublishers = currentUser?.role === ROLES.ADMIN;
+
   // List state
   const [publishers, setPublishers] = useState([]);
   const [publishersMeta, setPublishersMeta] = useState(null);
@@ -754,13 +760,15 @@ export default function PublishersManagement() {
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              onClick={openAddPublisher}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-dark transition hover:bg-primary-hover"
-            >
-              <FiPlus size={14} /> Add Publisher
-            </button>
+            {canManagePublishers && (
+              <button
+                type="button"
+                onClick={openAddPublisher}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-bold text-dark transition hover:bg-primary-hover"
+              >
+                <FiPlus size={14} /> Add Publisher
+              </button>
+            )}
           </div>
         </div>
 
@@ -823,6 +831,7 @@ export default function PublishersManagement() {
                         {pub.status === 'INACTIVE' ? ' · Inactive' : ''}
                       </p>
                     </div>
+                    {canManagePublishers && (
                     <div
                       className="flex items-center gap-0.5"
                       onClick={e => e.stopPropagation()}
@@ -850,6 +859,7 @@ export default function PublishersManagement() {
                         <FiTrash2 size={14} />
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               );
@@ -951,14 +961,16 @@ export default function PublishersManagement() {
                 >
                   <FiPlus size={14} /> Add Book
                 </Link>
-                <button
-                  type="button"
-                  disabled={loadingEditId === activePublisher.id}
-                  onClick={e => openEditPublisher(activePublisher, e)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <FiEdit2 size={13} /> Edit
-                </button>
+                {canManagePublishers && (
+                  <button
+                    type="button"
+                    disabled={loadingEditId === activePublisher.id}
+                    onClick={e => openEditPublisher(activePublisher, e)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <FiEdit2 size={13} /> Edit
+                  </button>
+                )}
               </div>
             </div>
 

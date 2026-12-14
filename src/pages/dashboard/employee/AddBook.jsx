@@ -623,7 +623,8 @@ export default function AddBook() {
           (isAuthor ? currentUser?.name : '') ||
           'Unknown Author',
         ...(authorId ? { authorId } : {}),
-        totalPages: parseInt(totalPages, 10) || 0,
+        // The API requires at least 1 page when set; send null when left blank.
+        totalPages: parseInt(totalPages, 10) > 0 ? parseInt(totalPages, 10) : null,
         coverType: coverType === 'HARDCOVER' ? 'HARDCOVER' : 'PAPERBACK',
         publishYear: parseInt(publishingYear, 10) || new Date().getFullYear(),
         description: cleanDescription,
@@ -938,7 +939,7 @@ export default function AddBook() {
                   }}
                   className={`${inputCls} ${errors.categoryId ? 'border-red-500' : ''}`}
                 >
-                  <option value="">
+                  <option key={loadingLookups ? 'loading' : 'ready'} value="">
                     {loadingLookups ? 'Loading...' : 'Select category'}
                   </option>
                   {topLevelCategories.map(cat => (
@@ -998,7 +999,7 @@ export default function AddBook() {
                 }}
                 className={`${inputCls} ${errors.publisherId ? 'border-red-500' : ''}`}
               >
-                <option value="">
+                <option key={loadingLookups ? 'loading' : 'ready'} value="">
                   {loadingLookups ? 'Loading...' : 'Select publisher'}
                 </option>
                 {publishersList.map(pub => (

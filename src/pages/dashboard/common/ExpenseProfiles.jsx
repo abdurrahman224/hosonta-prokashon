@@ -42,7 +42,7 @@ const EXPENSE_PROFILES_META = [
     name: 'Manuscript',
     color: 'indigo',
     costKind: 'book',
-    productionType: 'MANUSCRIPT',
+    productionType: 'EDITING', // backend ProductionCostType has no MANUSCRIPT
   },
   {
     id: 'prof-cover-design',
@@ -50,7 +50,7 @@ const EXPENSE_PROFILES_META = [
     name: 'Cover & Design',
     color: 'purple',
     costKind: 'book',
-    productionType: 'COVER_DESIGN',
+    productionType: 'DESIGN', // backend ProductionCostType has no COVER_DESIGN
   },
   {
     id: 'prof-binding',

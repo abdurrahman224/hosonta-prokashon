@@ -6,7 +6,6 @@ import {
   FiList,
   FiPhoneCall,
   FiSearch,
-  FiShoppingCart,
   FiUsers,
 } from 'react-icons/fi';
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
@@ -49,8 +48,28 @@ function formatFollowUpStatus(status) {
   return labels[upper] || status || 'Pending';
 }
 
+// FollowUpModal stores one note per call as "Channel: …\nRetargeted books: …\nOutcome: …\nUpdate: …".
+function parseFollowUpNote(note) {
+  const parsed = { channel: '', retargetBooks: '', update: '' };
+  const freeText = [];
+  String(note || '')
+    .split(/\r?\n/)
+    .forEach((line) => {
+      const match = line.match(/^(Channel|Retargeted books|Outcome|Update):\s*(.*)$/);
+      if (!match) {
+        if (line.trim()) freeText.push(line);
+        return;
+      }
+      if (match[1] === 'Channel') parsed.channel = match[2];
+      else if (match[1] === 'Retargeted books') parsed.retargetBooks = match[2];
+      else if (match[1] === 'Update') parsed.update = match[2];
+    });
+  if (!parsed.update) parsed.update = freeText.join(' ');
+  return parsed;
+}
+
 export default function UserFollowUps() {
-  const { currentUser, users: authUsers = [] } = useAuth();
+  const { currentUser } = useAuth();
   const isModerator = currentUser?.role === 'moderator';
 
   const [refreshTick, setRefreshTick] = useState(0);
@@ -69,33 +88,38 @@ export default function UserFollowUps() {
   const [apiFollowUps, setApiFollowUps] = useState([]);
   const [apiLoaded, setApiLoaded] = useState(false);
   const [apiLoading, setApiLoading] = useState(true);
+  const [followUpStats, setFollowUpStats] = useState(null);
+
+  // Employees only see follow-ups assigned to them; browsing every customer
+  // (GET /follow-ups/customers) is restricted to moderators and admins.
+  const canBrowseCustomers = currentUser?.role !== 'employee';
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       moderatorApi.getFollowUps({ page: 1, limit: 100 }),
-      moderatorApi.getFollowUpCustomers({ page: 1, limit: 100 }),
+      canBrowseCustomers
+        ? moderatorApi.getFollowUpCustomers({ page: 1, limit: 100 })
+        : Promise.resolve({ data: [] }),
+      moderatorApi.getFollowUpStats(),
     ])
-      .then(([followUpsResponse, customersResponse]) => {
+      .then(([followUpsResult, customersResult, statsResult]) => {
         if (!active) return;
-        const getRows = (response, keys) => {
-          if (Array.isArray(response?.data)) return response.data;
-          for (const key of keys) {
-            if (Array.isArray(response?.data?.[key])) return response.data[key];
-          }
-          return [];
-        };
-        setApiFollowUps(getRows(followUpsResponse, ['items', 'followUps', 'logs']));
-        setApiCustomers(getRows(customersResponse, ['items', 'customers']));
-        setApiLoaded(true);
-      })
-      .catch(error => {
-        if (active) {
-          setApiLoaded(true);
-          setApiCustomers([]);
-          setApiFollowUps([]);
-          toast.error(error.message || 'Failed to load follow-up data.');
+        const getRows = (response) => (Array.isArray(response?.data) ? response.data : []);
+        setApiFollowUps(
+          followUpsResult.status === 'fulfilled' ? getRows(followUpsResult.value) : [],
+        );
+        setApiCustomers(
+          customersResult.status === 'fulfilled' ? getRows(customersResult.value) : [],
+        );
+        if (statsResult.status === 'fulfilled') setFollowUpStats(statsResult.value);
+        const failed = [followUpsResult, customersResult].find(
+          result => result.status === 'rejected',
+        );
+        if (failed) {
+          toast.error(failed.reason?.message || 'Failed to load follow-up data.');
         }
+        setApiLoaded(true);
       })
       .finally(() => {
         if (active) setApiLoading(false);
@@ -103,146 +127,105 @@ export default function UserFollowUps() {
     return () => {
       active = false;
     };
-  }, [refreshTick]);
+  }, [refreshTick, canBrowseCustomers]);
 
-  const staffUsers = useMemo(
-    () =>
-      authUsers.filter((u) =>
-        ['moderator', 'employee', 'admin'].includes(u.role)
-      ),
-    [authUsers]
-  );
+  // Assignable staff come from GET /follow-ups/assignees (moderators/admins only).
+  const [staffUsers, setStaffUsers] = useState([]);
+  useEffect(() => {
+    if (!canBrowseCustomers) return undefined;
+    let active = true;
+    moderatorApi
+      .getFollowUpAssignees()
+      .then((rows) => {
+        if (active) setStaffUsers(rows);
+      })
+      .catch(() => {
+        if (active) setStaffUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canBrowseCustomers]);
 
-  const { logs, processedUsers, todayStats } = useMemo(() => {
+  const { logs, processedUsers } = useMemo(() => {
+    const staffName = (id) =>
+      staffUsers.find((s) => String(s.id) === String(id))?.name || '';
+
+    // GET /follow-ups returns one record per customer with its latest note.
     const mapLog = record => {
-      const customer = record.customer || record.user || {};
+      const customer = record.customer || {};
+      const parsedNote = parseFollowUpNote(record.latestNote);
+      const assignedToId = record.assignedToId || record.assignedTo?.id || '';
       return {
-        ...record,
         id: record.id,
-        userId: record.customerId || record.userId || customer.id || '',
-        userName: record.customerName || record.userName || customer.name || '',
-        userPhone: record.customerPhone || record.userPhone || customer.phone || '',
+        userId: record.customerId || customer.id || '',
+        userName: customer.name || '',
+        userPhone: toEnDigits(customer.phone || ''),
         followedByName:
-          record.assignee?.name || record.followedBy?.name || record.followedByName || '',
-        followedById:
-          record.assignee?.id || record.followedBy?.id || record.followedById || '',
-        followedByRole:
-          record.followedBy?.role || record.followedByRole || '',
-        outcome: record.status || record.outcome || '',
-        note: record.note || '',
-        createdAt: record.createdAt || record.at || null,
-        nextFollowUpDate: record.nextFollowUpAt || record.nextFollowUpDate || '',
+          record.assignedTo?.name || staffName(assignedToId) || (assignedToId ? 'Staff member' : ''),
+        followedById: assignedToId,
+        outcome: formatFollowUpStatus(record.status),
+        channel: parsedNote.channel,
+        retargetBooks: parsedNote.retargetBooks,
+        note: parsedNote.update,
+        createdAt: record.updatedAt || record.createdAt || null,
+        nextFollowUpDate: record.nextFollowUpAt || '',
+        logCount: Number(record._count?.logs ?? 0),
       };
     };
     const allLogs = apiLoaded
-      ? apiFollowUps.map(mapLog)
+      ? apiFollowUps.filter(record => record.latestNote).map(mapLog)
       : [];
-    const assignments = new Map(
-      apiFollowUps.map(item => [
-        String(item.customerId || item.userId || item.customer?.id || item.user?.id || ''),
-        item.assignment || item.followUpAssignment || item,
-      ]),
+    const recordsByCustomer = new Map(
+      apiFollowUps.map(item => [String(item.customerId || item.customer?.id || ''), item]),
     );
 
-    const mapped = (apiLoaded ? apiCustomers : [])
+    // Employees cannot list all customers, so their queue is built from the
+    // follow-ups assigned to them (each record embeds its `customer`).
+    const customerSource = canBrowseCustomers ? apiCustomers : apiFollowUps;
+    const mapped = (apiLoaded ? customerSource : [])
       .map((record) => {
-        const user = record.customer || record.user || record;
-        const userId = user.id || record.customerId || record.userId;
+        const user = record.customer || record;
+        const userId = user.id || record.customerId;
         if (!userId) return null;
-        const userOrders = Array.isArray(record.orders)
-          ? record.orders
-          : Array.isArray(user.orders)
-            ? user.orders
-            : [];
-        const userBooks = Array.isArray(record.books)
-          ? record.books
-          : Array.isArray(user.books)
-            ? user.books
-            : [];
-        const orderCount = Number(record.orderCount ?? user.orderCount ?? 0);
-        const totalSpent = Number(record.totalSpent ?? user.totalSpent ?? 0);
-        const deliveredCount = Number(
-          record.deliveredCount ?? user.deliveredCount ?? 0,
-        );
-        const deliveryRate = Number(
-          record.deliveryRate ?? user.deliveryRate ?? 0,
-        );
-        const wishlistIds = Array.isArray(record.wishlistIds)
-          ? record.wishlistIds
-          : Array.isArray(user.wishlistIds)
-            ? user.wishlistIds
-            : [];
-        const cartItems = Array.isArray(record.cartItems)
-          ? record.cartItems
-          : Array.isArray(user.cartItems)
-            ? user.cartItems
-            : [];
-        const cartCount = cartItems.reduce((s, item) => s + Number(item.quantity || 1), 0);
-        const followUpAssignment =
-          assignments.get(String(userId)) ||
-          record.followUpAssignment ||
-          record.assignment ||
-          null;
-        const normalizedAssignment = followUpAssignment
+        const followUpRecord =
+          recordsByCustomer.get(String(userId)) || record.customerFollowUp || null;
+        const assignedToId =
+          followUpRecord?.assignedToId || followUpRecord?.assignedTo?.id || '';
+        const followUpAssignment = followUpRecord
           ? {
-              ...followUpAssignment,
-              assignedToId:
-                followUpAssignment.assignedToId ||
-                followUpAssignment.assignedTo?.id ||
-                '',
+              id: followUpRecord.id,
+              assignedToId,
               assignedToName:
-                followUpAssignment.assignedToName ||
-                followUpAssignment.assignedTo?.name ||
-                '',
-              status: formatFollowUpStatus(followUpAssignment.status),
+                followUpRecord.assignedTo?.name ||
+                staffName(assignedToId) ||
+                (assignedToId ? 'Staff member' : ''),
+              status: formatFollowUpStatus(followUpRecord.status),
+              nextFollowUpAt: followUpRecord.nextFollowUpAt || null,
             }
           : null;
-        const followUpLogs = allLogs.filter(
-          (l) => String(l.userId) === String(userId),
-        );
+        const latestNote = followUpRecord?.latestNote
+          ? parseFollowUpNote(followUpRecord.latestNote).update
+          : '';
 
         return {
           ...user,
           id: userId,
-          orders: userOrders,
-          books: userBooks,
           phone: toEnDigits(user.phone || ''),
-          orderCount,
-          totalSpent,
-          deliveredCount,
-          deliveryRate,
-          wishlistIds,
-          wishlistCount: wishlistIds.length,
-          cartItems,
-          cartCount,
-          followUpAssignment: normalizedAssignment,
-          followUpLogs,
-          latestLog: followUpLogs[0] || null,
+          orderCount: Number(user.orderCount ?? user._count?.orders ?? 0),
+          totalSpent: Number(user.totalSpent ?? record.totalSpent ?? 0),
+          wishlistCount: Number(user.wishlistCount ?? user._count?.wishlist ?? 0),
+          followUpAssignment,
+          latestNote,
         };
       })
       .filter(Boolean);
 
-    const today = new Date().toISOString().slice(0, 10);
-    const todayLogs = allLogs.filter(
-      log => String(log.createdAt || '').slice(0, 10) === today,
-    );
-    const relevantTodayLogs = isModerator
-      ? todayLogs.filter(
-          log => String(log.followedById || '') === String(currentUser?.id || ''),
-        )
-      : todayLogs;
-    const stats = {
-      uniqueUsersToday: new Set(
-        relevantTodayLogs.filter(log => log.userId).map(log => String(log.userId)),
-      ).size,
-    };
-
     return {
       logs: allLogs,
       processedUsers: mapped,
-      todayStats: stats,
     };
-  }, [apiCustomers, apiFollowUps, apiLoaded, isModerator, currentUser?.id]);
+  }, [apiCustomers, apiFollowUps, apiLoaded, canBrowseCustomers, staffUsers]);
 
   const activeProfileUser = useMemo(() => {
     if (!selectedUserId) return null;
@@ -258,7 +241,7 @@ export default function UserFollowUps() {
         if (String(u.followUpAssignment?.assignedToId) !== String(currentUserId)) {
           return false;
         }
-      } else if (scopeFilter === 'assigned' && !u.followUpAssignment) {
+      } else if (scopeFilter === 'assigned' && !u.followUpAssignment?.assignedToId) {
         return false;
       }
 
@@ -307,40 +290,18 @@ export default function UserFollowUps() {
     });
   }, [logs, scopeFilter, search, currentUserId]);
 
-  const quickHintBooks = quickFollowUpUser
-    ? Array.from(
-        new Set(
-          [
-            ...(quickFollowUpUser.cartItems || []).map(
-              c => c.title || c.book?.title || c.bookTitle,
-            ),
-            ...(quickFollowUpUser.wishlistIds || []).map(
-              item =>
-                typeof item === 'object'
-                  ? item.title || item.book?.title || item.bookTitle
-                  : '',
-            ),
-          ].filter(Boolean)
-        )
-      )
-        .slice(0, 3)
-        .join(', ')
-    : '';
-
   if (activeProfileUser) {
     return (
       <UserDetailsView
         user={activeProfileUser}
         onBack={() => setSelectedUserId(null)}
-        allOrders={activeProfileUser.orders}
-        allBooks={activeProfileUser.books}
         staffUsers={staffUsers}
         currentUser={currentUser}
         onRefresh={triggerRefresh}
-        onAssignFollowUp={async (customerId, assignedToId) => {
-          await moderatorApi.assignFollowUpCustomer(customerId, assignedToId);
-          triggerRefresh();
-        }}
+        onAssignFollowUp={(customerId, assignedToId) =>
+          // UserDetailsView reloads its history and calls onRefresh afterwards.
+          moderatorApi.assignFollowUpCustomer(customerId, assignedToId)
+        }
       />
     );
   }
@@ -350,12 +311,16 @@ export default function UserFollowUps() {
       <PageHeader
         title="User Follow-Ups"
         action={
-          <div className="text-xs text-slate-500">
-            Unique customers followed up today:{' '}
-            <strong className="text-slate-900">
-              {todayStats.uniqueUsersToday}
-            </strong>
-          </div>
+          followUpStats && (
+            <div className="text-xs text-slate-500">
+              Customers followed up today:{' '}
+              <strong className="text-slate-900">
+                {followUpStats.completed}/{followUpStats.dailyTarget}
+              </strong>
+              {' · '}Due today:{' '}
+              <strong className="text-slate-900">{followUpStats.dueToday}</strong>
+            </div>
+          )
         }
       />
 
@@ -384,7 +349,7 @@ export default function UserFollowUps() {
             }`}
           >
             <FiList size={14} />
-            <span>Call & Update History ({filteredLogs.length})</span>
+            <span>Latest Updates ({filteredLogs.length})</span>
           </button>
         </div>
 
@@ -443,7 +408,7 @@ export default function UserFollowUps() {
                     <th className="px-4 py-3 font-semibold">Phone</th>
                     <th className="px-4 py-3 text-center font-semibold">Orders</th>
                     <th className="px-4 py-3 text-right font-semibold">Spent</th>
-                    <th className="px-4 py-3 text-center font-semibold">Cart / Wish</th>
+                    <th className="px-4 py-3 text-center font-semibold">Wishlist</th>
                     <th className="px-4 py-3 font-semibold">Assigned To</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold">Latest Note</th>
@@ -470,16 +435,10 @@ export default function UserFollowUps() {
                         {formatCurrency(u.totalSpent)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
-                        <div className="inline-flex items-center gap-3 font-semibold">
-                          <span className="inline-flex items-center gap-1 text-amber-700">
-                            <FiShoppingCart size={12} />
-                            <span>{u.cartCount}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-rose-600">
-                            <FiHeart size={12} />
-                            <span>{u.wishlistCount}</span>
-                          </span>
-                        </div>
+                        <span className="inline-flex items-center gap-1 font-semibold text-rose-600">
+                          <FiHeart size={12} />
+                          <span>{u.wishlistCount}</span>
+                        </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {u.followUpAssignment?.assignedToName || 'Unassigned'}
@@ -488,7 +447,7 @@ export default function UserFollowUps() {
                         {u.followUpAssignment?.status || 'Pending'}
                       </td>
                       <td className="max-w-xs truncate px-4 py-3 text-slate-500">
-                        {u.latestLog?.note || '—'}
+                        {u.latestNote || '—'}
                       </td>
                       <td
                         className="whitespace-nowrap px-4 py-3 text-right"
@@ -538,7 +497,7 @@ export default function UserFollowUps() {
                   <tr className="whitespace-nowrap">
                     <th className="px-4 py-3 font-semibold">Date</th>
                     <th className="px-4 py-3 font-semibold">Customer</th>
-                    <th className="px-4 py-3 font-semibold">Followed Up By</th>
+                    <th className="px-4 py-3 font-semibold">Assigned To</th>
                     <th className="px-4 py-3 font-semibold">Channel</th>
                     <th className="px-4 py-3 font-semibold">Outcome</th>
                     <th className="px-4 py-3 font-semibold">Retargeted Books</th>
@@ -560,10 +519,10 @@ export default function UserFollowUps() {
                         {log.userName}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        <strong>{log.followedByName}</strong> ({log.followedByRole})
+                        <strong>{log.followedByName || 'Unassigned'}</strong>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                        {log.channel}
+                        {log.channel || '—'}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-semibold text-emerald-700">
                         {log.outcome}
@@ -601,7 +560,6 @@ export default function UserFollowUps() {
       <FollowUpModal
         isOpen={Boolean(quickFollowUpUser)}
         user={quickFollowUpUser}
-        retargetBooksHint={quickHintBooks}
         currentUser={currentUser}
         onClose={() => setQuickFollowUpUser(null)}
         onSaved={() => {

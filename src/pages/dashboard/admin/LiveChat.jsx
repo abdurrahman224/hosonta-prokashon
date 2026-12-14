@@ -1,1232 +1,461 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   FiArrowLeft,
-  FiCheckCircle,
-  FiImage,
+  FiEdit2,
+  FiInbox,
   FiInfo,
-  FiMessageCircle,
-  FiRefreshCw,
-  FiRotateCcw,
+  FiMail,
+  FiMessageSquare,
+  FiPlus,
   FiSearch,
+  FiTrash2,
+  FiUsers,
+  FiWifiOff,
+  FiZap,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
-import { useAuth } from '../../../features/auth/useAuth'
-import { useChat } from '../../../features/chat/useChat'
-import { messagesApi } from '../../../features/dashboard/messages/messagesApi'
-import {
-  compressChatImage,
-  formatRelativeTime,
-} from '../../../utils/liveChatStorage'
+import { useStaffInbox } from '../../../features/chat/useStaffInbox'
 import {
   ChatAvatar,
   ChatComposer,
   ChatImageLightbox,
   ChatMessageList,
-  ChatRoleBadge,
 } from '../../../components/chat/ChatShared'
+import {
+  DirectChatModal,
+  GroupMembersPanel,
+  GroupModal,
+  SupportInfoPanel,
+  SupportListItem,
+  ThreadListItem,
+} from '../../../components/chat/staff/StaffChatParts'
+import { roleLabelBn } from '../../../components/chat/staff/chatLabels'
+import {
+  ContactMessageDetail,
+  ContactMessageList,
+} from '../../../components/chat/staff/ContactMessagesPanel'
+import { useContactMessages } from '../../../features/chat/useContactMessages'
+import { CANNED_REPLIES } from '../../../components/chat/chatCopy'
+import ConfirmModal from '../../../components/dashboard/ConfirmModal'
 
-const CANNED_REPLIES = [
-  'আসসালামু আলাইকুম! হসন্ত প্রকাশন সাপোর্টে স্বাগতম। কীভাবে সাহায্য করতে পারি?',
-  'জি, বইটি আমাদের স্টকে রয়েছে। অর্ডার করলে ঢাকায় ২৪-৪৮ ঘণ্টায় ডেলিভারি পাবেন।',
-  'আপনার অর্ডার আইডি বা মোবাইল নম্বরটি দিলে আমি এখনই চেক করে জানাচ্ছি।',
-  'ধন্যবাদ আমাদের সাথে যোগাযোগ করার জন্য! আরও কোনো প্রশ্ন থাকলে নির্দ্বিধায় জানাবেন।',
+const STATUS_TABS = [
+  { id: 'OPEN', label: 'চলমান' },
+  { id: 'RESOLVED', label: 'সমাধান' },
+  { id: 'ALL', label: 'সব' },
+]
+const FILTERS = [
+  { id: 'all', label: 'সব' },
+  { id: 'unread', label: 'অপঠিত' },
+  { id: 'mine', label: 'আমার' },
+  { id: 'unassigned', label: 'অ্যাসাইন হয়নি' },
 ]
 
-const PAGE_LIMIT = 20
-
-function buildApiThreadMessages(msg, currentUser) {
-  if (!msg) return []
-
-  const visitorName =
-    msg.senderName ||
-    msg.name ||
-    msg.visitorName ||
-    msg.customerName ||
-    msg.user?.name ||
-    msg.email ||
-    'Website Visitor'
-  const visitorAvatar = msg.avatar || msg.visitorAvatar || msg.user?.avatar || ''
-  const visitorId = msg.userId || msg.senderId || msg.email || `visitor-${msg.id}`
-  const visitorRole = msg.userId || msg.user ? 'user' : 'guest'
-
-  if (Array.isArray(msg.messages) && msg.messages.length > 0) {
-    return msg.messages.map((item, idx) => {
-      const roleLower = String(item.senderRole || item.user?.role || '').toLowerCase()
-      const senderType =
-        item.senderType ||
-        (item.isStaff ||
-        item.isAdmin ||
-        ['admin', 'super_admin', 'worker', 'employee', 'moderator'].includes(roleLower)
-          ? 'staff'
-          : 'visitor')
-      return {
-        id: item.id || `${msg.id}-m-${idx}`,
-        conversationId: `api-msg-${msg.id}`,
-        senderId:
-          item.senderId ||
-          item.userId ||
-          (senderType === 'staff' ? currentUser?.id || 'staff' : visitorId),
-        senderName:
-          item.senderName ||
-          item.user?.name ||
-          (senderType === 'staff' ? currentUser?.name || 'Support Staff' : visitorName),
-        senderRole: String(
-          item.senderRole ||
-            item.user?.role ||
-            (senderType === 'staff' ? currentUser?.role || 'admin' : visitorRole),
-        ).toLowerCase(),
-        senderAvatar:
-          item.senderAvatar ||
-          item.user?.avatar ||
-          (senderType === 'staff' ? '' : visitorAvatar),
-        senderType,
-        text: item.text || item.reply || item.message || item.content || item.body || '',
-        images: Array.isArray(item.images) ? item.images : [],
-        reactions: [],
-        createdAt: item.createdAt || msg.createdAt,
-      }
-    })
-  }
-  const list = []
-  const initialText = msg.message || msg.content || msg.body || msg.text || ''
-  if (initialText || (Array.isArray(msg.images) && msg.images.length > 0)) {
-    list.push({
-      id: `${msg.id}-initial`,
-      conversationId: `api-msg-${msg.id}`,
-      senderId: visitorId,
-      senderName: visitorName,
-      senderRole: visitorRole,
-      senderAvatar: visitorAvatar,
-      senderType: 'visitor',
-      text: initialText,
-      images: Array.isArray(msg.images) ? msg.images : [],
-      reactions: [],
-      createdAt: msg.createdAt,
-    })
-  }
-
-  if (Array.isArray(msg.replies) && msg.replies.length > 0) {
-    msg.replies.forEach((r, idx) => {
-      const replyText =
-        typeof r === 'string'
-          ? r
-          : r.reply || r.message || r.content || r.body || r.text || ''
-      if (!replyText) return
-      list.push({
-        id: (typeof r === 'object' && r.id) || `${msg.id}-reply-${idx}`,
-        conversationId: `api-msg-${msg.id}`,
-        senderId:
-          (typeof r === 'object' &&
-            (r.senderId || r.adminId || r.userId || r.repliedById)) ||
-          currentUser?.id ||
-          'admin',
-        senderName:
-          (typeof r === 'object' &&
-            (r.senderName || r.repliedBy?.name || r.admin?.name || r.user?.name)) ||
-          currentUser?.name ||
-          'Admin',
-        senderRole: String(
-          (typeof r === 'object' &&
-            (r.senderRole || r.repliedBy?.role || r.role)) ||
-            'admin',
-        ).toLowerCase(),
-        senderAvatar:
-          (typeof r === 'object' && (r.senderAvatar || r.user?.avatar)) || '',
-        senderType: 'staff',
-        text: replyText,
-        images: [],
-        reactions: [],
-        createdAt:
-          (typeof r === 'object' && r.createdAt) ||
-          msg.repliedAt ||
-          msg.updatedAt ||
-          msg.createdAt,
-      })
-    })
-  } else if (typeof msg.reply === 'string' && msg.reply.trim()) {
-    list.push({
-      id: `${msg.id}-reply`,
-      conversationId: `api-msg-${msg.id}`,
-      senderId: msg.repliedById || msg.adminId || currentUser?.id || 'staff',
-      senderName:
-        msg.repliedBy?.name ||
-        msg.admin?.name ||
-        currentUser?.name ||
-        'Support Staff',
-      senderRole: String(
-        msg.repliedBy?.role || currentUser?.role || 'admin',
-      ).toLowerCase(),
-      senderAvatar: msg.repliedBy?.avatar || '',
-      senderType: 'staff',
-      text: msg.reply,
-      images: [],
-      reactions: [],
-      createdAt: msg.repliedAt || msg.updatedAt || msg.createdAt,
-    })
-  }
-
-  return list
-}
-
-function mapApiMessageToConversation(msg, detailById, currentUser) {
-  const merged = detailById[msg.id] ? { ...msg, ...detailById[msg.id] } : msg
-  const visitorName =
-    merged.senderName ||
-    merged.name ||
-    merged.visitorName ||
-    merged.customerName ||
-    merged.user?.name ||
-    merged.email ||
-    'Website Visitor'
-  const rawStatus = String(merged.status || 'OPEN').toUpperCase()
-  const status = rawStatus === 'RESOLVED' || rawStatus === 'CLOSED' ? 'resolved' : 'open'
-  const threadMessages = buildApiThreadMessages(merged, currentUser)
-
-  return {
-    id: `api-msg-${merged.id}`,
-    rawId: merged.id,
-    isApiMessage: true,
-    type: 'public',
-    title: visitorName,
-    visitorId: merged.userId || merged.senderId || `visitor-${merged.id}`,
-    visitorName,
-    visitorPhone: merged.phone || merged.visitorPhone || merged.user?.phone || '',
-    visitorEmail: merged.email || merged.visitorEmail || merged.user?.email || '',
-    visitorRole: merged.userId || merged.user ? 'user' : 'guest',
-    visitorAvatar: merged.avatar || merged.visitorAvatar || merged.user?.avatar || '',
-    sourcePage: merged.subject || merged.sourcePage || merged.page || '/contact',
-    subject: merged.subject || '',
-    status,
-    rawStatus,
-    assignedTo: merged.assignedTo || null,
-    readBy: merged.readBy || {},
-    createdAt: merged.createdAt,
-    updatedAt: merged.updatedAt || merged.repliedAt || merged.createdAt,
-    apiMessagesList: threadMessages,
-    hasReplies:
-      (Array.isArray(merged.replies) && merged.replies.length > 0) ||
-      Boolean(merged.reply) ||
-      threadMessages.some((item) => item.senderType === 'staff'),
-  }
-}
-
-function resolveConversationMeta(conv, currentUserId, users) {
-  if (!conv) {
-    return {
-      title: '',
-      subtitle: '',
-      avatar: '',
-      role: 'guest',
-      otherUser: null,
-    }
-  }
-
-  if (conv.type === 'public') {
-    const locationPart = conv.subject
-      ? conv.subject
-      : conv.sourcePage
-        ? `From ${conv.sourcePage}`
-        : 'Website Visitor'
-    return {
-      title: conv.visitorName || conv.title || 'Website Visitor',
-      subtitle: `${locationPart}${conv.visitorPhone ? ` · ${conv.visitorPhone}` : ''}`,
-      avatar: conv.visitorAvatar || '',
-      role: conv.visitorRole || 'guest',
-      otherUser: null,
-    }
-  }
-
-  const otherId = (conv.participantIds || []).find((id) => id !== currentUserId)
-  const otherUser = users.find((u) => u.id === otherId) || null
-  return {
-    title: otherUser?.name || 'Team Member',
-    subtitle: otherUser
-      ? `${otherUser.role?.charAt(0).toUpperCase()}${otherUser.role?.slice(1)} · Direct Message`
-      : 'Direct Message',
-    avatar: otherUser?.avatar || '',
-    role: otherUser?.role || 'employee',
-    otherUser,
-  }
+function TabButton({ active, onClick, icon: Icon, label, count }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 px-2 py-2.5 text-xs font-semibold transition ${
+        active ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800'
+      }`}
+    >
+      <Icon size={14} />
+      {label}
+      {count > 0 && (
+        <span className="rounded-full bg-rose-600 px-1.5 text-[10px] font-bold leading-4 text-white">{count > 99 ? '99+' : count}</span>
+      )}
+    </button>
+  )
 }
 
 export default function LiveChat() {
-  const { currentUser, users = [] } = useAuth()
-  const {
-    staffConversations,
-    messagesByConv,
-    activeManagementUsers,
-    typingMap,
-    sendMessage,
-    ensureDirectConversation,
-    markConversationRead,
-    emitTyping,
-    getUnreadCountForConversation,
-  } = useChat()
-
-  const teamConversations = useMemo(
-    () => staffConversations.filter((conv) => conv.type !== 'public'),
-    [staffConversations],
-  )
-
-  const [apiPage, setApiPage] = useState(1)
-  const [apiMeta, setApiMeta] = useState({
-    page: 1,
-    limit: PAGE_LIMIT,
-    total: 0,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPrevPage: false,
-  })
-  const [apiMessages, setApiMessages] = useState([])
-  const [detailById, setDetailById] = useState({})
-  const [readApiIds, setReadApiIds] = useState({})
-  const [loadingList, setLoadingList] = useState(true)
-  const [loadingDetailId, setLoadingDetailId] = useState(null)
-  const [updatingStatusId, setUpdatingStatusId] = useState(null)
-  const [sendingReply, setSendingReply] = useState(false)
-  const [refreshTick, setRefreshTick] = useState(0)
-
-  const [activeConvId, setActiveConvId] = useState(null)
-  const [filterTab, setFilterTab] = useState('all')
-  const [search, setSearch] = useState('')
+  const chat = useStaffInbox()
+  const contact = useContactMessages()
+  const [tab, setTab] = useState('support')
+  const [contactId, setContactId] = useState(null)
   const [showInfo, setShowInfo] = useState(true)
-  const [mobileShowThread, setMobileShowThread] = useState(false)
   const [lightboxImage, setLightboxImage] = useState(null)
-  const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const [groupModal, setGroupModal] = useState(null) // { group|null }
+  const [showDirect, setShowDirect] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(null)
+  const [showCanned, setShowCanned] = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  const fetchedDetailIdsRef = useRef(new Set())
+  const { active, activeSupport, activeThread } = chat
+  const contactOpenCount = contact.items.filter((m) => m.status === 'OPEN').length
+  const threadOpen = tab === 'contact' ? Boolean(contactId) : Boolean(active)
 
-  useEffect(() => {
-    let active = true
-    messagesApi
-      .getMessages({ page: apiPage, limit: PAGE_LIMIT })
-      .then((res) => {
-        if (!active) return
-        const rows = Array.isArray(res?.data) ? res.data : []
-        const meta = res?.meta || {}
-        setApiMessages(rows)
-        setApiMeta({
-          page: meta.page ?? apiPage,
-          limit: meta.limit ?? PAGE_LIMIT,
-          total: meta.total ?? rows.length,
-          totalPages: meta.totalPages ?? 1,
-          hasNextPage: Boolean(meta.hasNextPage),
-          hasPrevPage: Boolean(meta.hasPrevPage),
-        })
-      })
-      .catch((err) => {
-        if (!active) return
-        toast.error(err?.message || 'Failed to load messages')
-      })
-      .finally(() => {
-        if (active) setLoadingList(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [apiPage, refreshTick])
+  const openSupport = (id) => chat.open('support', id)
+  const openThread = (id) => chat.open('thread', id)
 
-  const apiConversations = useMemo(
-    () =>
-      apiMessages.map((msg) =>
-        mapApiMessageToConversation(msg, detailById, currentUser),
-      ),
-    [apiMessages, currentUser, detailById],
-  )
-
-  const allConversations = useMemo(
-    () =>
-      [...apiConversations, ...teamConversations].sort((a, b) =>
-        String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')),
-      ),
-    [apiConversations, teamConversations],
-  )
-
-  const selectedConv = useMemo(
-    () =>
-      allConversations.find((c) => c.id === activeConvId) ||
-      allConversations[0] ||
-      null,
-    [activeConvId, allConversations],
-  )
-
-  const effectiveConvId = selectedConv?.id || null
-
-  const loadMessageDetail = useCallback((rawId) => {
-    if (!rawId) return
-    setLoadingDetailId(rawId)
-    messagesApi
-      .getMessageById(rawId)
-      .then((res) => {
-        const detail = res?.data ?? res
-        if (!detail || typeof detail !== 'object') return
-        fetchedDetailIdsRef.current.add(rawId)
-        setDetailById((prev) => ({ ...prev, [rawId]: detail }))
-        setApiMessages((prev) =>
-          prev.map((item) => (item.id === rawId ? { ...item, ...detail } : item)),
-        )
-      })
-      .catch((err) => {
-        toast.error(err?.message || 'Failed to load message details')
-      })
-      .finally(() => {
-        setLoadingDetailId((prev) => (prev === rawId ? null : prev))
-      })
-  }, [])
-
-  // Fetch full thread details via GET /messages/:id when an API thread becomes active
-  useEffect(() => {
-    if (!selectedConv?.isApiMessage || !selectedConv.rawId) return undefined
-    const rawId = selectedConv.rawId
-    if (fetchedDetailIdsRef.current.has(rawId)) return undefined
-
-    let active = true
-    messagesApi
-      .getMessageById(rawId)
-      .then((res) => {
-        if (!active) return
-        const detail = res?.data ?? res
-        if (!detail || typeof detail !== 'object') return
-        fetchedDetailIdsRef.current.add(rawId)
-        setDetailById((prev) => ({ ...prev, [rawId]: detail }))
-        setApiMessages((prev) =>
-          prev.map((item) => (item.id === rawId ? { ...item, ...detail } : item)),
-        )
-      })
-      .catch(() => {
-        // Keep list fallback if detail fails
-      })
-    return () => {
-      active = false
-    }
-  }, [selectedConv?.isApiMessage, selectedConv?.rawId])
-
-  const activeMessages = useMemo(() => {
-    if (!effectiveConvId) return []
-    if (selectedConv?.isApiMessage) {
-      return selectedConv.apiMessagesList || []
-    }
-    return messagesByConv[effectiveConvId] || []
-  }, [effectiveConvId, messagesByConv, selectedConv])
-
-  // Mark active team conversation read whenever opened or new message arrives
-  useEffect(() => {
-    if (
-      effectiveConvId &&
-      currentUser?.id &&
-      selectedConv &&
-      !selectedConv.isApiMessage
-    ) {
-      markConversationRead(effectiveConvId, currentUser.id)
-    }
-  }, [
-    effectiveConvId,
-    activeMessages.length,
-    currentUser?.id,
-    markConversationRead,
-    selectedConv,
-  ])
-
-  const colleagues = useMemo(
-    () => activeManagementUsers.filter((u) => u.id !== currentUser?.id),
-    [activeManagementUsers, currentUser?.id],
-  )
-
-  const getApiUnreadCount = useCallback(
-    (conv) => {
-      if (!conv?.isApiMessage) return 0
-      if (readApiIds[conv.rawId]) return 0
-      if (conv.status === 'resolved' || conv.hasReplies) return 0
-      return 1
-    },
-    [readApiIds],
-  )
-
-  const publicUnreadTotal = useMemo(
-    () =>
-      apiConversations.reduce((sum, conv) => sum + getApiUnreadCount(conv), 0),
-    [apiConversations, getApiUnreadCount],
-  )
-
-  const teamUnreadTotal = useMemo(
-    () =>
-      teamConversations.reduce(
-        (sum, c) => sum + getUnreadCountForConversation(c, currentUser?.id),
-        0,
-      ),
-    [currentUser?.id, getUnreadCountForConversation, teamConversations],
-  )
-
-  const filteredConversations = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return allConversations.filter((conv) => {
-      if (filterTab === 'public' && conv.type !== 'public') return false
-      if (filterTab === 'team' && conv.type === 'public') return false
-      if (filterTab === 'unread') {
-        const unread = conv.isApiMessage
-          ? getApiUnreadCount(conv)
-          : getUnreadCountForConversation(conv, currentUser?.id)
-        if (unread === 0) return false
-      }
-      if (!q) return true
-
-      const meta = resolveConversationMeta(conv, currentUser?.id, users)
-      const msgs = conv.isApiMessage
-        ? conv.apiMessagesList || []
-        : messagesByConv[conv.id] || []
-      const lastMsgText = msgs[msgs.length - 1]?.text || ''
-      return (
-        meta.title.toLowerCase().includes(q) ||
-        meta.subtitle.toLowerCase().includes(q) ||
-        (conv.visitorEmail || '').toLowerCase().includes(q) ||
-        lastMsgText.toLowerCase().includes(q)
-      )
-    })
-  }, [
-    allConversations,
-    currentUser?.id,
-    filterTab,
-    getApiUnreadCount,
-    getUnreadCountForConversation,
-    messagesByConv,
-    search,
-    users,
-  ])
-
-  const selectedMeta = useMemo(
-    () => resolveConversationMeta(selectedConv, currentUser?.id, users),
-    [currentUser?.id, selectedConv, users],
-  )
-
-  const typingNames = useMemo(() => {
-    if (!effectiveConvId || selectedConv?.isApiMessage) return []
-    const convTyping = typingMap[effectiveConvId] || {}
-    return Object.values(convTyping)
-      .filter((t) => t.id !== currentUser?.id)
-      .map((t) => t.name)
-  }, [currentUser?.id, effectiveConvId, selectedConv?.isApiMessage, typingMap])
-
-  const sharedMedia = useMemo(() => {
-    const items = []
-    activeMessages.forEach((msg) => {
-      ;(msg.images || []).forEach((img) => {
-        items.push({ ...img, senderName: msg.senderName, createdAt: msg.createdAt })
-      })
-    })
-    return items.reverse()
-  }, [activeMessages])
-
-  const handleSelectConversation = (conv) => {
-    setActiveConvId(conv.id)
-    setMobileShowThread(true)
-    if (conv.isApiMessage && conv.rawId) {
-      setReadApiIds((prev) => ({ ...prev, [conv.rawId]: true }))
-      loadMessageDetail(conv.rawId)
-    }
+  const handleSend = async ({ text, images }) => {
+    const sent = await chat.send({ text, images })
+    if (!sent) toast.error('মেসেজ পাঠানো যায়নি। আবার চেষ্টা করুন।')
   }
 
-  const handleOpenColleagueDm = (colleague) => {
-    const dmId = ensureDirectConversation(colleague)
-    if (dmId) {
-      setActiveConvId(dmId)
-      setMobileShowThread(true)
-    }
-  }
-
-  const handleReplyApiMessage = async (rawId, replyText) => {
-    const cleanText = String(replyText || '').trim()
-    if (!cleanText) {
-      toast.error('Please enter a reply message.')
-      return
-    }
-
-    setSendingReply(true)
+  const runSupportUpdate = async (patch, success) => {
+    if (!activeSupport) return
+    setBusy(true)
     try {
-      const res = await messagesApi.replyToMessage(rawId, cleanText)
-      const returned = res?.data && typeof res.data === 'object' ? res.data : null
-
-      // Refresh authoritative message detail after sending reply
-      try {
-        const detailRes = await messagesApi.getMessageById(rawId)
-        const detail = detailRes?.data ?? detailRes
-        if (detail && typeof detail === 'object') {
-          const hasReplyInDetail =
-            (Array.isArray(detail.replies) && detail.replies.length > 0) ||
-            Boolean(detail.reply) ||
-            (Array.isArray(detail.messages) && detail.messages.length > 1)
-          const mergedDetail = hasReplyInDetail
-            ? detail
-            : {
-                ...detail,
-                reply: cleanText,
-                repliedAt: new Date().toISOString(),
-              }
-          fetchedDetailIdsRef.current.add(rawId)
-          setDetailById((prev) => ({ ...prev, [rawId]: mergedDetail }))
-          setApiMessages((prev) =>
-            prev.map((item) =>
-              item.id === rawId ? { ...item, ...mergedDetail } : item,
-            ),
-          )
-        }
-      } catch {
-        const fallbackUpdated = {
-          ...(detailById[rawId] || {}),
-          ...(returned || {}),
-          reply: cleanText,
-          repliedAt: new Date().toISOString(),
-        }
-        setDetailById((prev) => ({ ...prev, [rawId]: fallbackUpdated }))
-      }
-
-      setReadApiIds((prev) => ({ ...prev, [rawId]: true }))
-      toast.success('Reply sent successfully')
+      await chat.updateSupport(activeSupport.id, patch)
+      if (success) toast.success(success)
     } catch (err) {
-      toast.error(err?.message || 'Failed to send reply')
+      toast.error(err?.message || 'আপডেট করা যায়নি।')
     } finally {
-      setSendingReply(false)
+      setBusy(false)
     }
   }
 
-  const handleSend = ({ text, images }) => {
-    if (!selectedConv) return
-    if (selectedConv.isApiMessage) {
-      handleReplyApiMessage(selectedConv.rawId, text)
-      return
+  const header = (() => {
+    if (activeSupport) {
+      const c = activeSupport.contact || {}
+      return {
+        avatar: <ChatAvatar src={c.avatarUrl} name={c.name} size="sm" online={false} />,
+        title: c.name || 'ভিজিটর',
+        subtitle: `${c.kind === 'guest' ? 'গেস্ট ভিজিটর' : roleLabelBn(c.role)}${c.phone ? ` · ${c.phone}` : ''}${
+          activeSupport.status === 'RESOLVED' ? ' · সমাধান হয়েছে' : ''
+        }`,
+      }
     }
-    sendMessage({
-      conversationId: selectedConv.id,
-      text,
-      images,
-    })
-  }
-
-  const handleDrop = async (e) => {
-    e.preventDefault()
-    setIsDraggingOver(false)
-    if (!selectedConv) return
-    if (selectedConv.isApiMessage) {
-      toast.error('Text replies are supported for customer messages.')
-      return
-    }
-    const files = Array.from(e.dataTransfer?.files || []).filter((f) =>
-      f.type?.startsWith('image/'),
-    )
-    if (files.length === 0) return
-    try {
-      const processed = await Promise.all(
-        files.slice(0, 4).map((f) => compressChatImage(f)),
-      )
-      handleSend({ text: '', images: processed })
-    } catch {
-      toast.error('Failed to upload dropped image.')
-    }
-  }
-
-  const handleQuickReplySend = (replyText) => {
-    if (!selectedConv) return
-    if (selectedConv.isApiMessage) {
-      handleReplyApiMessage(selectedConv.rawId, replyText)
-      return
-    }
-    sendMessage({
-      conversationId: selectedConv.id,
-      text: replyText,
-      images: [],
-    })
-  }
-
-  const handleToggleApiStatus = async (conv) => {
-    if (!conv?.isApiMessage || !conv.rawId) return
-    const nextApiStatus = conv.status === 'resolved' ? 'OPEN' : 'RESOLVED'
-    setUpdatingStatusId(conv.rawId)
-    try {
-      const res = await messagesApi.updateMessageStatus(conv.rawId, nextApiStatus)
-      const returned = res?.data && typeof res.data === 'object' ? res.data : {}
-      const updatedFields = { ...returned, status: returned.status || nextApiStatus }
-      setDetailById((prev) => ({
-        ...prev,
-        [conv.rawId]: { ...(prev[conv.rawId] || {}), ...updatedFields },
-      }))
-      setApiMessages((prev) =>
-        prev.map((item) =>
-          item.id === conv.rawId ? { ...item, ...updatedFields } : item,
+    if (activeThread) {
+      const other = activeThread.type === 'DIRECT' ? activeThread.members.find((m) => m.id !== chat.myId) : null
+      const online = other ? chat.team.find((m) => m.id === other.id)?.online : false
+      return {
+        avatar: other ? (
+          <ChatAvatar src={other.avatarUrl} name={other.name} size="sm" online={Boolean(online)} />
+        ) : (
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-white">
+            <FiUsers size={15} />
+          </span>
         ),
-      )
-      toast.success(
-        nextApiStatus === 'RESOLVED'
-          ? 'Marked as resolved'
-          : 'Conversation reopened',
-      )
-    } catch (err) {
-      toast.error(err?.message || 'Failed to update message status')
-    } finally {
-      setUpdatingStatusId(null)
+        title: activeThread.title,
+        subtitle: other
+          ? `${roleLabelBn(other.role)}${online ? ' · অনলাইন' : ''}`
+          : `${activeThread.members.length} জন সদস্য${activeThread.isAllStaff ? ' · সব স্টাফ' : ''}`,
+      }
     }
-  }
+    return null
+  })()
 
-  const handleRefresh = () => {
-    fetchedDetailIdsRef.current.clear()
-    setLoadingList(true)
-    setRefreshTick((t) => t + 1)
-  }
+  const canEditActiveGroup = chat.canManageGroups && activeThread?.type === 'GROUP'
 
   return (
     <div className="flex h-[calc(100vh-7.25rem)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-      {/* LEFT PANE: Conversations & Team Directory */}
+      {/* ------------------------------------------------ left: lists */}
       <aside
-        className={`${
-          mobileShowThread ? 'hidden md:flex' : 'flex'
-        } w-full shrink-0 flex-col border-r border-slate-200 bg-white md:w-80 lg:w-[340px]`}
+        className={`${threadOpen ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-slate-200 lg:w-[340px]`}
       >
-        {/* Top Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
-              <FiMessageCircle size={18} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-heading text-lg font-bold leading-tight text-slate-900">
-                Live Chat
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Public Support &amp; Direct Messages
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={loadingList}
-              title="Refresh messages"
-              aria-label="Refresh messages"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-            >
-              <FiRefreshCw size={13} className={loadingList ? 'animate-spin' : ''} />
-            </button>
-          </div>
+        <div className="flex shrink-0 border-b border-slate-200">
+          <TabButton active={tab === 'support'} onClick={() => setTab('support')} icon={FiInbox} label="সাপোর্ট" count={chat.supportUnread} />
+          <TabButton active={tab === 'team'} onClick={() => setTab('team')} icon={FiUsers} label="টিম" count={chat.teamUnread} />
+          <TabButton active={tab === 'contact'} onClick={() => setTab('contact')} icon={FiMail} label="কন্টাক্ট" count={contactOpenCount} />
         </div>
 
-        {/* Search */}
-        <div className="px-3.5 pt-3">
-          <div className="relative">
-            <FiSearch
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search visitors, team, messages..."
-              className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1 px-3.5 py-2.5">
-          {[
-            { key: 'all', label: 'All', badge: 0 },
-            { key: 'public', label: 'Public', badge: publicUnreadTotal },
-            { key: 'team', label: 'Direct', badge: teamUnreadTotal },
-            { key: 'unread', label: 'Unread', badge: 0 },
-          ].map((tab) => {
-            const active = filterTab === tab.key
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilterTab(tab.key)}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.badge > 0 && (
-                  <span
-                    className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                      active
-                        ? 'bg-white text-slate-900'
-                        : 'bg-slate-700 text-white'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Active Management Colleagues Strip (Direct Messaging) */}
-        {colleagues.length > 0 && (
-          <div className="border-y border-slate-100 bg-slate-50/60 px-3.5 py-2.5">
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Management Team (Click to DM)
-            </p>
-            <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
-              {colleagues.map((member) => (
-                <button
-                  key={member.id}
-                  type="button"
-                  onClick={() => handleOpenColleagueDm(member)}
-                  className="group flex w-14 shrink-0 flex-col items-center gap-1 text-center"
-                  title={`Message ${member.name} (${member.role})`}
-                >
-                  <ChatAvatar
-                    src={member.avatar}
-                    name={member.name}
-                    size="sm"
-                    online
-                  />
-                  <span className="w-full truncate text-[10px] font-medium text-slate-700 group-hover:text-dark">
-                    {member.name.split(' ')[0]}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+        {!chat.connected && (
+          <p className="flex items-center gap-1.5 border-b border-amber-100 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
+            <FiWifiOff size={12} /> রিয়েলটাইম সংযোগ নেই — প্রতি ১৫ সেকেন্ডে আপডেট হচ্ছে
+          </p>
         )}
 
-        {/* Conversations List */}
-        <div
-          className="flex-1 overflow-y-auto px-2 py-2 [scrollbar-width:thin]"
-          data-no-translate="true"
-        >
-          {loadingList && filteredConversations.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              Loading conversations...
-            </div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
-              No matching conversations found.
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {filteredConversations.map((conv) => {
-                const meta = resolveConversationMeta(conv, currentUser?.id, users)
-                const msgs = conv.isApiMessage
-                  ? conv.apiMessagesList || []
-                  : messagesByConv[conv.id] || []
-                const lastMsg = msgs[msgs.length - 1]
-                const unread = conv.isApiMessage
-                  ? getApiUnreadCount(conv)
-                  : getUnreadCountForConversation(conv, currentUser?.id)
-                const isSelected = conv.id === effectiveConvId
-                const isConvTyping =
-                  !conv.isApiMessage &&
-                  Object.values(typingMap[conv.id] || {}).some(
-                    (t) => t.id !== currentUser?.id,
-                  )
-
-                const previewText = isConvTyping
-                  ? 'Typing...'
-                  : lastMsg
-                    ? lastMsg.images?.length > 0 && !lastMsg.text
-                      ? '📷 Sent a photo'
-                      : `${lastMsg.senderId === currentUser?.id ? 'You: ' : ''}${
-                          lastMsg.text || '📷 Photo'
-                        }`
-                    : 'No messages yet'
-
-                return (
+        {tab === 'support' && (
+          <>
+            <div className="shrink-0 space-y-2 border-b border-slate-100 p-3">
+              <div className="relative">
+                <FiSearch className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+                <input
+                  value={chat.filters.search}
+                  onChange={(e) => chat.setFilters((f) => ({ ...f, search: e.target.value }))}
+                  placeholder="নাম, ফোন, ইমেইল বা মেসেজ খুঁজুন"
+                  className="w-full rounded-lg border border-slate-200 py-2 pl-8 pr-3 text-xs outline-none focus:border-slate-400"
+                />
+              </div>
+              <div className="flex gap-1 rounded-lg bg-slate-100 p-0.5">
+                {STATUS_TABS.map((s) => (
                   <button
-                    key={conv.id}
+                    key={s.id}
                     type="button"
-                    onClick={() => handleSelectConversation(conv)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition ${
-                      isSelected ? 'bg-slate-100' : 'hover:bg-slate-50'
+                    onClick={() => chat.setFilters((f) => ({ ...f, status: s.id }))}
+                    className={`flex-1 rounded-md py-1 text-[11px] font-semibold transition ${
+                      chat.filters.status === s.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
                     }`}
                   >
-                    <ChatAvatar
-                      src={meta.avatar}
-                      name={meta.title}
-                      size="md"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`truncate text-[13px] ${
-                            unread > 0
-                              ? 'font-bold text-slate-900'
-                              : 'font-semibold text-slate-800'
-                          }`}
-                        >
-                          {meta.title}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-slate-400">
-                          {formatRelativeTime(conv.updatedAt)}
-                        </span>
-                      </div>
-
-                      <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p
-                          className={`truncate text-xs ${
-                            isConvTyping
-                              ? 'font-medium text-emerald-600'
-                              : unread > 0
-                                ? 'font-semibold text-slate-900'
-                                : 'text-slate-500'
-                          }`}
-                        >
-                          {previewText}
-                        </p>
-                        {unread > 0 && (
-                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 px-1.5 text-[10px] font-bold text-white">
-                            {unread}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-1 flex items-center gap-1.5">
-                        {conv.type === 'public' ? (
-                          <>
-                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                              Public
-                            </span>
-                            {conv.status === 'resolved' && (
-                              <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                Resolved
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          meta.role && <ChatRoleBadge role={meta.role} />
-                        )}
-                      </div>
-                    </div>
+                    {s.label}
                   </button>
-                )
-              })}
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => chat.setFilters((prev) => ({ ...prev, filter: f.id }))}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      chat.filters.filter === f.id
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-        </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {chat.support.length === 0 && !chat.supportLoading && (
+                <div className="px-6 py-12 text-center">
+                  <FiInbox className="mx-auto text-slate-300" size={28} />
+                  <p className="mt-2 text-xs text-slate-500">এই ফিল্টারে কোনো চ্যাট নেই।</p>
+                </div>
+              )}
+              {chat.support.map((c) => (
+                <SupportListItem key={c.id} conversation={c} active={active?.id === c.id} onClick={() => openSupport(c.id)} />
+              ))}
+              {chat.supportMeta?.hasNextPage && (
+                <button type="button" onClick={chat.loadMoreSupport} className="w-full py-3 text-xs font-medium text-slate-600 hover:bg-slate-50">
+                  আরও দেখুন
+                </button>
+              )}
+            </div>
+          </>
+        )}
 
-        {/* Backend Pagination when multiple pages exist */}
-        {filterTab !== 'team' && apiMeta.totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-3.5 py-2 text-[11px] text-slate-500">
-            <button
-              type="button"
-              disabled={!apiMeta.hasPrevPage || loadingList}
-              onClick={() => {
-                setLoadingList(true)
-                setApiPage((p) => Math.max(1, p - 1))
-              }}
-              className="rounded-lg border border-slate-200 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Prev
-            </button>
-            <span>
-              Page {apiMeta.page} of {apiMeta.totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={!apiMeta.hasNextPage || loadingList}
-              onClick={() => {
-                setLoadingList(true)
-                setApiPage((p) => p + 1)
-              }}
-              className="rounded-lg border border-slate-200 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              Next
-            </button>
+        {tab === 'team' && (
+          <>
+            <div className="flex shrink-0 gap-2 border-b border-slate-100 p-3">
+              {chat.canManageGroups && (
+                <button
+                  type="button"
+                  onClick={() => setGroupModal({ group: null })}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  <FiPlus size={13} /> নতুন গ্রুপ
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowDirect(true)}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <FiMessageSquare size={13} /> সরাসরি মেসেজ
+              </button>
+            </div>
+            <p className="border-b border-slate-100 px-3 py-1.5 text-[10px] text-slate-500">
+              টিম চ্যাট শুধু অ্যাডমিন, মডারেটর ও স্টাফদের জন্য — গ্রাহকরা দেখতে পান না।
+            </p>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {chat.threads.map((t) => (
+                <ThreadListItem key={t.id} thread={t} myId={chat.myId} active={active?.id === t.id} onClick={() => openThread(t.id)} />
+              ))}
+            </div>
+          </>
+        )}
+
+        {tab === 'contact' && (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <ContactMessageList contact={contact} activeId={contactId} onOpen={setContactId} />
           </div>
         )}
       </aside>
 
-      {/* CENTER PANE: Active Conversation */}
-      <section
-        className={`${
-          mobileShowThread ? 'flex' : 'hidden md:flex'
-        } relative min-w-0 flex-1 flex-col bg-slate-50/70`}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setIsDraggingOver(true)
-        }}
-        onDragLeave={() => setIsDraggingOver(false)}
-        onDrop={handleDrop}
-      >
-        {!selectedConv ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-              <FiMessageCircle size={26} />
-            </div>
-            <h3 className="font-heading text-lg font-bold text-slate-900">
-              Select a conversation
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500">
-              Choose a public customer chat or click any team member on the left to start messaging.
-            </p>
-          </div>
+      {/* ------------------------------------------------ middle: thread */}
+      <section className={`${threadOpen ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 flex-col`}>
+        {tab === 'contact' ? (
+          contactId ? (
+            <ContactMessageDetail key={contactId} id={contactId} onBack={() => setContactId(null)} onChanged={contact.replace} />
+          ) : (
+            <EmptyPane text="বাম পাশ থেকে একটি কন্টাক্ট মেসেজ বেছে নিন।" />
+          )
+        ) : !active || !header ? (
+          <EmptyPane text="বাম পাশ থেকে একটি চ্যাট বেছে নিন।" />
         ) : (
           <>
-            {/* Thread Header */}
-            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-3">
+              <button type="button" onClick={chat.close} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="ফিরে যান">
+                <FiArrowLeft size={18} />
+              </button>
+              {header.avatar}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-slate-900">{header.title}</p>
+                <p className="truncate text-[11px] text-slate-500">{header.subtitle}</p>
+              </div>
+              {activeSupport && activeSupport.status === 'OPEN' && (
                 <button
                   type="button"
-                  onClick={() => setMobileShowThread(false)}
-                  className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 md:hidden"
-                  aria-label="Back to conversations"
+                  disabled={busy}
+                  onClick={() => runSupportUpdate({ status: 'RESOLVED' }, 'চ্যাটটি সমাধান হিসেবে চিহ্নিত হয়েছে।')}
+                  className="hidden rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 sm:inline-flex"
                 >
-                  <FiArrowLeft size={18} />
+                  সমাধান হয়েছে
                 </button>
-                <ChatAvatar
-                  src={selectedMeta.avatar}
-                  name={selectedMeta.title}
-                  size="md"
-                />
-                <div className="min-w-0" data-no-translate="true">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate font-heading text-sm font-bold text-slate-900 sm:text-base">
-                      {selectedMeta.title}
-                    </h3>
-                    {selectedConv.type === 'public' ? (
-                      <span
-                        className={`hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium ${
-                          selectedConv.status === 'resolved'
-                            ? 'text-emerald-700'
-                            : 'text-slate-600'
-                        }`}
-                      >
-                        {selectedConv.status === 'resolved' ? 'Resolved' : 'Open'}
-                      </span>
-                    ) : (
-                      selectedMeta.role && <ChatRoleBadge role={selectedMeta.role} />
-                    )}
-                  </div>
-                  <p className="truncate text-[11px] text-slate-500">
-                    {selectedMeta.subtitle}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                {selectedConv.type === 'public' && (
-                  <button
-                    type="button"
-                    disabled={updatingStatusId === selectedConv.rawId}
-                    onClick={() => handleToggleApiStatus(selectedConv)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-                  >
-                    {selectedConv.status === 'resolved' ? (
-                      <>
-                        <FiRotateCcw size={13} />
-                        <span className="hidden sm:inline">Reopen</span>
-                      </>
-                    ) : (
-                      <>
-                        <FiCheckCircle size={13} />
-                        <span className="hidden sm:inline">Resolve</span>
-                      </>
-                    )}
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowInfo((v) => !v)}
-                  title="Conversation info"
-                  aria-label="Toggle conversation info"
-                  className={`rounded-lg p-2 transition ${
-                    showInfo
-                      ? 'bg-slate-100 text-slate-900'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <FiInfo size={17} />
-                </button>
-              </div>
-            </header>
-
-            {/* Drag & drop overlay */}
-            {isDraggingOver && !selectedConv.isApiMessage && (
-              <div className="pointer-events-none absolute inset-4 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-400 bg-slate-100/90 text-slate-800 backdrop-blur-[1px]">
-                <FiImage size={28} className="mb-1.5" />
-                <p className="text-sm font-bold">Drop images here to send</p>
-              </div>
-            )}
-
-            {/* Message Feed */}
-            <div className="flex min-h-0 flex-1 flex-col" data-no-translate="true">
-              {selectedConv.isApiMessage && loadingDetailId === selectedConv.rawId && activeMessages.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center text-xs text-slate-400">
-                  Loading message details...
-                </div>
-              ) : (
-                <ChatMessageList
-                  messages={activeMessages}
-                  currentActorId={currentUser?.id}
-                  readBy={selectedConv.readBy}
-                  showSenderMeta
-                  isPublicForStaff={selectedConv.type === 'public'}
-                  onImageClick={setLightboxImage}
-                  typingNames={typingNames}
-                  emptyTitle={`Message ${selectedMeta.title}`}
-                  emptySubtitle="Write a friendly reply below to respond to this inquiry."
-                />
               )}
+              {canEditActiveGroup && (
+                <>
+                  <button type="button" onClick={() => setGroupModal({ group: activeThread })} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100" title="গ্রুপ এডিট">
+                    <FiEdit2 size={15} />
+                  </button>
+                  {!activeThread.isAllStaff && (
+                    <button type="button" onClick={() => setConfirmDelete(activeThread)} className="rounded-lg p-2 text-rose-600 hover:bg-rose-50" title="গ্রুপ মুছুন">
+                      <FiTrash2 size={15} />
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowInfo((v) => !v)}
+                className={`hidden rounded-lg p-2 xl:inline-flex ${showInfo ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:bg-slate-100'}`}
+                title="তথ্য"
+              >
+                <FiInfo size={15} />
+              </button>
             </div>
 
-            {/* Composer */}
+            <div className="relative flex min-h-0 flex-1 flex-col bg-slate-50">
+              {chat.hasMore && (
+                <button
+                  type="button"
+                  onClick={chat.loadOlder}
+                  className="mx-auto mt-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  আগের মেসেজ দেখুন
+                </button>
+              )}
+              <ChatMessageList
+                messages={chat.activeMessages}
+                currentActorId={chat.myId}
+                readBy={chat.readBy}
+                showSenderMeta
+                isPublicForStaff={Boolean(activeSupport)}
+                onImageClick={setLightboxImage}
+                typingNames={chat.typingNames}
+                emptyTitle={activeThread ? 'কথোপকথন শুরু করুন' : 'কোনো মেসেজ নেই'}
+                emptySubtitle={activeThread ? 'টিমের সাথে প্রথম মেসেজটি পাঠান।' : ''}
+              />
+            </div>
+
+            {activeSupport && showCanned && (
+              <div className="max-h-40 shrink-0 space-y-1 overflow-y-auto border-t border-slate-200 bg-white p-2">
+                {CANNED_REPLIES.map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    onClick={() => {
+                      setShowCanned(false)
+                      handleSend({ text: reply, images: [] })
+                    }}
+                    className="block w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            )}
+            {activeSupport && (
+              <div className="flex shrink-0 items-center gap-2 border-t border-slate-100 bg-white px-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCanned((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  <FiZap size={11} /> দ্রুত উত্তর
+                </button>
+                {activeSupport.status === 'RESOLVED' && (
+                  <span className="text-[11px] text-slate-500">উত্তর দিলে চ্যাটটি আবার খুলে যাবে।</span>
+                )}
+              </div>
+            )}
             <ChatComposer
-              disabled={sendingReply}
-              placeholder={
-                selectedConv.isApiMessage
-                  ? `Reply to ${selectedMeta.title}...`
-                  : `Message ${selectedMeta.title}... (You can paste or drop images)`
-              }
+              key={active.id}
+              placeholder={activeSupport ? 'গ্রাহককে উত্তর লিখুন...' : 'টিমকে মেসেজ লিখুন...'}
               onSend={handleSend}
-              onTyping={() => {
-                if (!selectedConv.isApiMessage) emitTyping(selectedConv.id)
-              }}
+              onTyping={chat.emitTyping}
             />
           </>
         )}
       </section>
 
-      {/* RIGHT PANE: Contextual Details, Quick Replies & Shared Media */}
-      {selectedConv && showInfo && (
-        <aside className="hidden w-72 shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white xl:flex [scrollbar-width:thin]">
-          <div
-            className="flex flex-col items-center border-b border-slate-100 px-5 py-6 text-center"
-            data-no-translate="true"
-          >
-            <ChatAvatar
-              src={selectedMeta.avatar}
-              name={selectedMeta.title}
-              size="lg"
+      {/* ------------------------------------------------ right: info */}
+      {tab !== 'contact' && active && showInfo && (activeSupport || activeThread?.type === 'GROUP') && (
+        <aside className="hidden w-[280px] shrink-0 overflow-y-auto border-l border-slate-200 xl:block">
+          {activeSupport ? (
+            <SupportInfoPanel
+              conversation={activeSupport}
+              team={chat.team}
+              busy={busy}
+              onAssign={(id) => runSupportUpdate({ assignedToId: id }, 'দায়িত্ব পরিবর্তন হয়েছে।')}
+              onToggleStatus={() =>
+                runSupportUpdate(
+                  { status: activeSupport.status === 'OPEN' ? 'RESOLVED' : 'OPEN' },
+                  activeSupport.status === 'OPEN' ? 'চ্যাটটি সমাধান হিসেবে চিহ্নিত হয়েছে।' : 'চ্যাটটি আবার খোলা হয়েছে।',
+                )
+              }
             />
-            <h4 className="mt-3 font-heading text-base font-bold text-dark">
-              {selectedMeta.title}
-            </h4>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              {selectedConv.type === 'public' ? (
-                <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                  Public Support
-                </span>
-              ) : (
-                selectedMeta.role && <ChatRoleBadge role={selectedMeta.role} />
-              )}
-            </div>
-          </div>
-
-          {/* Public Visitor Info & Quick Replies */}
-          {selectedConv.type === 'public' && (
-            <div className="space-y-4 border-b border-slate-100 p-4">
-              <div>
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Visitor Details
-                </p>
-                <dl className="space-y-1.5 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500">Phone:</dt>
-                    <dd className="font-medium text-dark">
-                      {selectedConv.visitorPhone || 'Not provided'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500">Email:</dt>
-                    <dd className="truncate font-medium text-dark">
-                      {selectedConv.visitorEmail || 'Not provided'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500">
-                      {selectedConv.subject ? 'Subject:' : 'Page:'}
-                    </dt>
-                    <dd className="truncate text-[11px] text-slate-700">
-                      {selectedConv.subject || selectedConv.sourcePage || '/'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div>
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Quick Replies (1-Click Send)
-                </p>
-                <div className="space-y-1.5" data-no-translate="true">
-                  {CANNED_REPLIES.map((reply) => (
-                    <button
-                      key={reply}
-                      type="button"
-                      disabled={sendingReply}
-                      onClick={() => handleQuickReplySend(reply)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-left text-[11px] leading-snug text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-                    >
-                      {reply}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+          ) : (
+            <GroupMembersPanel thread={activeThread} team={chat.team} />
           )}
-
-          {/* Direct Message Contact Details */}
-          {selectedConv.type === 'team_dm' && selectedMeta.otherUser && (
-            <div className="border-b border-slate-100 p-4">
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Colleague Info
-              </p>
-              <dl className="space-y-1.5 text-xs">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-slate-500">Email:</dt>
-                  <dd className="truncate font-medium text-dark">
-                    {selectedMeta.otherUser.email}
-                  </dd>
-                </div>
-                {selectedMeta.otherUser.phone && (
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-slate-500">Phone:</dt>
-                    <dd className="font-medium text-dark">
-                      {selectedMeta.otherUser.phone}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          )}
-
-          {/* Shared Photos */}
-          <div className="p-4">
-            <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Shared Photos ({sharedMedia.length})
-            </p>
-            {sharedMedia.length === 0 ? (
-              <p className="text-xs text-slate-400">
-                Images sent in this chat will appear here.
-              </p>
-            ) : (
-              <div className="grid grid-cols-3 gap-1.5">
-                {sharedMedia.map((img) => (
-                  <button
-                    key={img.id || img.url}
-                    type="button"
-                    onClick={() => setLightboxImage(img)}
-                    className="aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition hover:opacity-90"
-                  >
-                    <img
-                      src={img.url}
-                      alt={img.name || 'Shared'}
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </aside>
       )}
 
-      <ChatImageLightbox
-        image={lightboxImage}
-        onClose={() => setLightboxImage(null)}
+      {groupModal && (
+        <GroupModal
+          team={chat.team}
+          myId={chat.myId}
+          group={groupModal.group}
+          onClose={() => setGroupModal(null)}
+          onSubmit={async (input) => {
+            if (groupModal.group) {
+              await chat.updateGroup(groupModal.group.id, input)
+              toast.success('গ্রুপ আপডেট হয়েছে।')
+            } else {
+              const group = await chat.createGroup(input)
+              toast.success('গ্রুপ তৈরি হয়েছে।')
+              setTab('team')
+              chat.open('thread', group.id)
+            }
+          }}
+        />
+      )}
+      {showDirect && (
+        <DirectChatModal
+          team={chat.team}
+          myId={chat.myId}
+          onClose={() => setShowDirect(false)}
+          onPick={async (userId) => {
+            setTab('team')
+            await chat.startDirect(userId)
+          }}
+        />
+      )}
+      <ConfirmModal
+        isOpen={Boolean(confirmDelete)}
+        title="গ্রুপ মুছবেন?"
+        message={`"${confirmDelete?.title || ''}" গ্রুপটি সবার তালিকা থেকে সরে যাবে।`}
+        confirmLabel="মুছে ফেলুন"
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={async () => {
+          const group = confirmDelete
+          setConfirmDelete(null)
+          try {
+            await chat.deleteGroup(group.id)
+            toast.success('গ্রুপ মুছে ফেলা হয়েছে।')
+          } catch (err) {
+            toast.error(err?.message || 'গ্রুপ মোছা যায়নি।')
+          }
+        }}
       />
+      <ChatImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
+    </div>
+  )
+}
+
+function EmptyPane({ text }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center bg-slate-50 px-6 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+        <FiMessageSquare size={24} />
+      </span>
+      <p className="mt-3 text-sm font-semibold text-slate-800">লাইভ চ্যাট</p>
+      <p className="mt-1 max-w-xs text-xs text-slate-500">{text}</p>
     </div>
   )
 }

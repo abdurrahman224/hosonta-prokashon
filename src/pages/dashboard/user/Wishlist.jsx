@@ -28,7 +28,10 @@ function Wishlist() {
     setLoadError('');
     refreshWishlist().catch(err => {
       if (active) {
-        setLoadError(err?.message || 'উইশলিস্ট লোড করা যায়নি।');
+        setLoadError(
+          (typeof err === 'string' ? err : err?.message) ||
+            'উইশলিস্ট লোড করা যায়নি।',
+        );
       }
     });
     return () => {
@@ -39,7 +42,10 @@ function Wishlist() {
   const handleRetry = () => {
     setLoadError('');
     refreshWishlist().catch(err => {
-      setLoadError(err?.message || 'উইশলিস্ট লোড করা যায়নি।');
+      setLoadError(
+        (typeof err === 'string' ? err : err?.message) ||
+          'উইশলিস্ট লোড করা যায়নি।',
+      );
     });
   };
 

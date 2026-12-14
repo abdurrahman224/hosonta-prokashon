@@ -14,15 +14,15 @@ import {
 import { Link } from 'react-router-dom';
 import Skeleton from '../../../components/common/Skeleton';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import { FEATURES, isFeatureEnabled } from '../../../config/features';
 import { useAuth } from '../../../features/auth/useAuth';
-import { useChat } from '../../../features/chat/useChat';
+import { useStaffChatSummary } from '../../../features/chat/useStaffChatSummary';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
-import { getTodayFollowUpStats } from '../../../utils/followUpStorage';
 
 export default function ModeratorDashboard() {
   const { currentUser } = useAuth();
-  const { totalStaffUnreadCount } = useChat();
+  const { supportUnread: totalStaffUnreadCount } = useStaffChatSummary();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,19 +37,29 @@ export default function ModeratorDashboard() {
   const [bookSubmissions, setBookSubmissions] = useState([]);
   const [manuscripts, setManuscripts] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [followUpStats, setFollowUpStats] = useState({
+    completed: 0,
+    dailyTarget: 0,
+    remaining: 0,
+  });
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError('');
     const currentYear = new Date().getFullYear();
 
-    const [dashboardRes, booksRes, manuscriptsRes, appsRes] =
+    const [dashboardRes, booksRes, manuscriptsRes, appsRes, followUpRes] =
       await Promise.allSettled([
         moderatorApi.getDashboardOverview(currentYear),
         booksApi.getBookSubmissions({ page: 1, limit: 20 }),
         moderatorApi.getManuscripts({ page: 1, limit: 20 }),
         moderatorApi.getAuthorApplications({ page: 1, limit: 20 }),
+        moderatorApi.getFollowUpStats(),
       ]);
+
+    if (followUpRes.status === 'fulfilled') {
+      setFollowUpStats(followUpRes.value);
+    }
 
     const errors = [];
 
@@ -132,10 +142,6 @@ export default function ModeratorDashboard() {
     [applications],
   );
 
-  const followUpStats = useMemo(
-    () => getTodayFollowUpStats(currentUser?.id),
-    [currentUser?.id],
-  );
 
   const pendingManuscriptsCount =
     queues.pendingManuscripts || pendingManuscriptsList.length;
@@ -179,6 +185,7 @@ export default function ModeratorDashboard() {
       note: `${queues.openInquiries} open inquiries`,
       icon: FiMessageCircle,
       to: '/dashboard/live-chat',
+      feature: 'messaging',
     },
     {
       label: "Today's Follow-Ups",
@@ -187,7 +194,7 @@ export default function ModeratorDashboard() {
       icon: FiPhoneCall,
       to: '/dashboard/follow-ups',
     },
-  ];
+  ].filter(card => isFeatureEnabled(card.feature));
 
   const queueItems = [
     {
@@ -219,8 +226,9 @@ export default function ModeratorDashboard() {
       count: queues.openInquiries,
       to: '/dashboard/live-chat',
       cta: 'Open Inquiries',
+      feature: 'messaging',
     },
-  ];
+  ].filter(item => isFeatureEnabled(item.feature));
 
   return (
     <div className="space-y-5">
@@ -248,13 +256,15 @@ export default function ModeratorDashboard() {
             <FiRefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             Refresh
           </button>
-          <Link
-            to="/dashboard/live-chat"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dark/15 bg-white px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-slate-50"
-          >
-            <FiMessageSquare size={14} />
-            Live Chat
-          </Link>
+          {FEATURES.messaging && (
+            <Link
+              to="/dashboard/live-chat"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-dark/15 bg-white px-3.5 py-2 text-xs font-semibold text-dark transition hover:bg-slate-50"
+            >
+              <FiMessageSquare size={14} />
+              Live Chat
+            </Link>
+          )}
           <Link
             to="/dashboard/follow-ups"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"

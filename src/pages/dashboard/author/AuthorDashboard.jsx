@@ -21,6 +21,8 @@ import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
+import { usePublishingTermsAgreed } from '../../../features/dashboard/author/usePublishingTerms';
+import PublishingTermsNotice from '../../../components/dashboard/author/PublishingTermsNotice';
 
 const formatTaka = value => `৳${Number(value || 0).toLocaleString('en-US')}`;
 
@@ -57,7 +59,8 @@ export default function AuthorDashboard() {
   const [myReviews, setMyReviews] = useState([]);
   const [monthlyTrend, setMonthlyTrend] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadErrors, setLoadErrors] = useState([]);
+  const termsAgreed = usePublishingTermsAgreed();
 
   useEffect(() => {
     let active = true;
@@ -72,14 +75,15 @@ export default function AuthorDashboard() {
     ])
       .then(results => {
         if (!active) return;
-        const errors = results
-          .filter(result => result.status === 'rejected')
-          .map(result => result.reason?.message || 'A dashboard request failed.');
-        if (results.every(result => result.status === 'rejected')) {
-          setLoadError(errors.join(' '));
-          return;
-        }
-        setLoadError(errors.join(' '));
+        // Index kept so the manuscripts error (2) can be hidden behind the
+        // terms notice: the server refuses manuscripts until terms are agreed.
+        const errors = results.flatMap((result, index) =>
+          result.status === 'rejected'
+            ? [{ index, message: result.reason?.message || 'A dashboard request failed.' }]
+            : [],
+        );
+        setLoadErrors(errors);
+        if (errors.length === results.length) return;
         if (results[0].status === 'fulfilled') {
           setDashboard(results[0].value?.data || null);
         }
@@ -188,6 +192,14 @@ export default function AuthorDashboard() {
     [myBooks],
   );
 
+  const loadErrorText = [
+    ...new Set(
+      loadErrors
+        .filter(error => !(termsAgreed === false && error.index === 2))
+        .map(error => error.message),
+    ),
+  ].join(' ');
+
   return (
     <div className="space-y-5">
       {/* Header Banner */}
@@ -219,12 +231,13 @@ export default function AuthorDashboard() {
         </div>
       </div>
 
-      {loadError && (
+      {termsAgreed === false && <PublishingTermsNotice />}
+      {loadErrorText && (
         <div
           role="alert"
           className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
-          {loadError}
+          {loadErrorText}
         </div>
       )}
       {isLoading && (

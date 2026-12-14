@@ -16,7 +16,6 @@ import {
   FiPrinter,
   FiSearch,
   FiShoppingBag,
-  FiShoppingCart,
   FiTrendingUp,
   FiTruck,
   FiUserPlus,
@@ -32,18 +31,10 @@ import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
+import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
-import { useData } from '../../../features/data/useData';
+import { moderatorApi } from '../../../features/dashboard/moderator/moderatorApi';
 import { getKpiTone } from '../../../utils/statCardTones';
-import {
-  assignDailyFollowUpBatch,
-  assignUserFollowUp,
-  getFollowUpAssignments,
-  getFollowUpLogs,
-  getFollowUpSettings,
-  getTodayFollowUpStats,
-  saveFollowUpSettings,
-} from '../../../utils/followUpStorage';
 
 /* ------------------------------------------------------------------ */
 /* Constants & Helpers                                                 */
@@ -87,8 +78,73 @@ const formatDate = (isoString) => {
   }
 };
 
+// PATCH /users/:id/role (super admin only) accepts every role.
 const USER_ROLE_OPTIONS = ['USER', 'AUTHOR', 'MODERATOR', 'WORKER', 'ADMIN', 'SUPER_ADMIN'];
+// POST /users (CreateStaffDTO) creates staff only; ADMIN needs a super admin.
+const STAFF_ROLE_OPTIONS = ['WORKER', 'MODERATOR', 'ADMIN'];
 const USER_STATUS_OPTIONS = ['ACTIVE', 'SUSPENDED'];
+const FOLLOW_UP_TARGET_SETTING = 'followup_daily_target';
+const MAX_BATCH_ASSIGN = 50;
+
+const FOLLOW_UP_STATUS_LABELS = {
+  PENDING: 'Pending',
+  INTERESTED: 'Interested',
+  HOT_LEAD: 'Hot Lead',
+  CALLBACK_REQUESTED: 'Callback Requested',
+  PLACED_ORDER: 'Placed Order',
+};
+
+const formatFollowUpStatus = (status) =>
+  FOLLOW_UP_STATUS_LABELS[String(status || '').toUpperCase()] || status || 'Pending';
+
+const isCustomerAccount = (user) => String(user?.role || 'USER').toUpperCase() === 'USER';
+
+// Follow-up records come from GET /follow-ups, /follow-ups/:id (customerFollowUp)
+// or /follow-ups/customers; all carry assignedToId and an optional assignedTo.
+function toFollowUpAssignment(record, staffUsers = []) {
+  if (!record) return null;
+  const assignedToId = record.assignedToId || record.assignedTo?.id || '';
+  const staff = staffUsers.find((s) => String(s.id) === String(assignedToId));
+  return {
+    id: record.id,
+    assignedToId,
+    assignedToName: record.assignedTo?.name || staff?.name || (assignedToId ? 'Staff member' : ''),
+    status: formatFollowUpStatus(record.status),
+    nextFollowUpAt: record.nextFollowUpAt || null,
+    logCount: Number(record._count?.logs ?? 0),
+  };
+}
+
+// GET /follow-ups/:customerId/history → [{ id, note, status, createdAt, actor }]
+function toFollowUpLog(log, staffUsers = []) {
+  const note = String(log.note || '');
+  const assignedMatch = note.match(/^Assigned to staff member (\S+)$/);
+  const assignedStaff = assignedMatch
+    ? staffUsers.find((s) => String(s.id) === assignedMatch[1])
+    : null;
+  return {
+    id: log.id,
+    outcome: assignedMatch
+      ? 'Assigned'
+      : log.status
+        ? formatFollowUpStatus(log.status)
+        : 'Note',
+    note: assignedMatch
+      ? `Assigned to ${assignedStaff?.name || 'a staff member'}`
+      : note,
+    createdAt: log.createdAt,
+    followedByName: log.actor?.name || '',
+    followedByRole: getRoleLabel(log.actor?.role),
+  };
+}
+
+// Orders embedded in GET /users/:id and /follow-ups/:id (most recent only).
+const toDisplayOrder = (order) => ({
+  ...order,
+  displayId: order.orderNo || order.id,
+  date: order.date || order.placedAt || order.createdAt,
+  items: Array.isArray(order.items) ? order.items : [],
+});
 
 const getRoleLabel = (role) => {
   const upper = String(role || 'USER').toUpperCase();
@@ -102,28 +158,6 @@ const getRoleLabel = (role) => {
 
 const toUserRouteParam = (name = '') =>
   encodeURIComponent(String(name).trim().replace(/\s+/g, '-'));
-
-function readWishlistIds(userId) {
-  try {
-    const stored = localStorage.getItem(`hosonta_wishlist_${userId}`);
-    return stored ? JSON.parse(stored) : [];
-  } catch {
-    return [];
-  }
-}
-
-function readCartItems(user) {
-  try {
-    const stored = localStorage.getItem(`hosonta_cart_${user.id}`);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore invalid cart json
-  }
-  return user.cart || [];
-}
 
 // Resolves book details (cover, title, author, price) from the books dataset
 function resolveOrderItem(item, allBooks = []) {
@@ -147,33 +181,41 @@ function resolveOrderItem(item, allBooks = []) {
   };
 }
 
-// Generates courier details and status
+// Courier details and status from the order's own fields (no invented tracking ids)
 function getCourierInfo(order) {
-  const isCounter = order.orderType === 'counter';
+  const deliveryStatus = String(order.deliveryStatus || '').toUpperCase();
+  const orderStatus = String(order.status || '').toLowerCase();
+  const isCounter =
+    String(order.orderType || '').toLowerCase() === 'counter' ||
+    deliveryStatus === 'COUNTER_HANDOVER';
   const courierName =
     order.courier ||
-    (isCounter ? 'Counter Delivery / Showroom' : 'Steadfast Courier');
+    order.courierName ||
+    (isCounter ? 'Counter Delivery / Showroom' : 'Courier not booked');
 
-  const consignmentId =
-    order.consignmentId ||
-    order.trackingCode ||
-    (isCounter
-      ? `CNT-${order.id.slice(-6)}`
-      : `STD-${order.id.replace(/[^\d]/g, '').slice(-8) || '84930215'}`);
+  const consignmentId = order.consignmentId || order.trackingCode || '—';
 
   let courierStatusText = 'Processing';
   let badgeColor = 'bg-amber-50 text-amber-700 ring-amber-200/60';
 
-  if (order.status === 'delivered') {
+  if (
+    deliveryStatus === 'DELIVERED' ||
+    deliveryStatus === 'COUNTER_HANDOVER' ||
+    orderStatus === 'delivered' ||
+    orderStatus === 'completed'
+  ) {
     courierStatusText = 'Delivered';
     badgeColor = 'bg-emerald-50 text-emerald-700 ring-emerald-200/60';
-  } else if (order.status === 'shipped') {
+  } else if (deliveryStatus === 'IN_TRANSIT' || orderStatus === 'shipped') {
     courierStatusText = 'In Transit - Out for Delivery';
     badgeColor = 'bg-blue-50 text-blue-700 ring-blue-200/60';
-  } else if (order.status === 'processing') {
+  } else if (deliveryStatus === 'READY_TO_SHIP' || orderStatus === 'processing') {
     courierStatusText = 'Parcel Packed & Booked';
     badgeColor = 'bg-indigo-50 text-indigo-700 ring-indigo-200/60';
-  } else if (order.status === 'cancelled') {
+  } else if (
+    ['FAILED', 'RETURNED'].includes(deliveryStatus) ||
+    ['cancelled', 'returned'].includes(orderStatus)
+  ) {
     courierStatusText = 'Cancelled / Returned';
     badgeColor = 'bg-rose-50 text-rose-700 ring-rose-200/60';
   } else {
@@ -267,11 +309,11 @@ function OrderDetailsInvoiceModal({ order, user, allBooks, onClose }) {
               Order Details & Invoice
             </span>
             <span className="font-mono text-xs font-semibold text-primary-hover bg-primary/10 px-2 py-0.5 rounded">
-              {order.id}
+              {order.displayId || order.id}
             </span>
             <button
               type="button"
-              onClick={() => handleCopy(order.id, 'Order ID')}
+              onClick={() => handleCopy(order.displayId || order.id, 'Order ID')}
               title="Copy"
               className="rounded p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200"
             >
@@ -630,7 +672,7 @@ function OrderDetailsInvoiceModal({ order, user, allBooks, onClose }) {
                     INVOICE / CASH MEMO
                   </span>
                   <p className="mt-2 text-xs text-slate-500">
-                    Invoice No: <strong className="text-slate-900 font-mono">{order.id}</strong>
+                    Invoice No: <strong className="text-slate-900 font-mono">{order.displayId || order.id}</strong>
                   </p>
                   <p className="text-xs text-slate-500">
                     Date: <strong className="text-slate-900">{formatDate(order.date)}</strong>
@@ -796,8 +838,7 @@ function OrderDetailsInvoiceModal({ order, user, allBooks, onClose }) {
 export function UserDetailsView({
   user,
   onBack,
-  allOrders = [],
-  allBooks,
+  allBooks = [],
   staffUsers = [],
   currentUser,
   onRefresh,
@@ -808,53 +849,72 @@ export function UserDetailsView({
   const [activeTab, setActiveTab] = useState('orders');
   const [selectedOrderForModal, setSelectedOrderForModal] = useState(null);
   const [followUpModalOpen, setFollowUpModalOpen] = useState(false);
+  const [followUpTick, setFollowUpTick] = useState(0);
+  const [followUpData, setFollowUpData] = useState({
+    userId: null,
+    logs: [],
+    record: null,
+  });
 
   const isActiveStatus = String(user.status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+  // Follow-ups exist only for customer accounts (the API rejects other roles).
+  const isCustomer = isCustomerAccount(user);
+  const canAssignFollowUp =
+    isCustomer && (Boolean(onAssignFollowUp) || ['admin', 'moderator'].includes(currentUser?.role));
 
-  // Prefer API-returned user.orders when present, otherwise fall back to store orders
-  const userOrders = useMemo(() => {
-    if (Array.isArray(user.orders) && user.orders.length > 0) return user.orders;
-    return allOrders.filter(
-      (o) =>
-        (o.userId && o.userId === user.id) ||
-        (o.phone && user.phone && o.phone === user.phone) ||
-        (o.customerName && user.name && o.customerName === user.name)
-    );
-  }, [allOrders, user]);
+  // Follow-up history and current assignment from the API
+  useEffect(() => {
+    if (!isCustomer || !user.id) return undefined;
+    let active = true;
+    Promise.allSettled([
+      moderatorApi.getFollowUpHistory(user.id),
+      moderatorApi.getFollowUpCustomer(user.id),
+    ]).then(([historyResult, customerResult]) => {
+      if (!active) return;
+      setFollowUpData({
+        userId: user.id,
+        logs:
+          historyResult.status === 'fulfilled' && Array.isArray(historyResult.value?.data)
+            ? historyResult.value.data
+            : [],
+        record:
+          customerResult.status === 'fulfilled'
+            ? customerResult.value?.data?.customerFollowUp || null
+            : null,
+      });
+      if (historyResult.status === 'rejected') {
+        toast.error(historyResult.reason?.message || 'Failed to load follow-up history.');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isCustomer, user.id, followUpTick]);
 
-  // Wishlist books
-  const userWishlistBooks = useMemo(() => {
-    const ids = user.wishlistIds || [];
-    return allBooks.filter((book) =>
-      ids.some((id) => String(id) === String(book.id))
-    );
-  }, [allBooks, user]);
+  const reloadFollowUps = () => {
+    setFollowUpTick((t) => t + 1);
+    onRefresh?.();
+  };
 
-  // Add to Cart books (with quantity)
-  const userCartBooks = useMemo(() => {
-    const items = user.cartItems || [];
-    return items
-      .map((item) => {
-        const matched = allBooks.find((b) => String(b.id) === String(item.bookId));
-        if (!matched) return null;
-        return {
-          ...matched,
-          cartQuantity: Number(item.quantity || 1),
-        };
-      })
-      .filter(Boolean);
-  }, [allBooks, user]);
+  // Recent orders returned by the API with this user (no local/seed fallback)
+  const userOrders = useMemo(
+    () => (Array.isArray(user.orders) ? user.orders.map(toDisplayOrder) : []),
+    [user.orders]
+  );
 
-  const retargetHint = useMemo(() => {
-    const titles = [
-      ...userCartBooks.map((b) => b.title),
-      ...userWishlistBooks.map((b) => b.title),
-    ];
-    return Array.from(new Set(titles)).slice(0, 3).join(', ');
-  }, [userCartBooks, userWishlistBooks]);
-
-  const userFollowUpLogs = user.followUpLogs || [];
-  const assignment = user.followUpAssignment || null;
+  const wishlistCount = Number(user.wishlistCount ?? user._count?.wishlist ?? 0);
+  const hasOwnFollowUpData = followUpData.userId === user.id;
+  const userFollowUpLogs = useMemo(
+    () =>
+      hasOwnFollowUpData
+        ? followUpData.logs.map((log) => toFollowUpLog(log, staffUsers))
+        : [],
+    [hasOwnFollowUpData, followUpData.logs, staffUsers]
+  );
+  const assignment =
+    (hasOwnFollowUpData && toFollowUpAssignment(followUpData.record, staffUsers)) ||
+    user.followUpAssignment ||
+    null;
 
   return (
     <div className="space-y-6">
@@ -981,13 +1041,15 @@ export function UserDetailsView({
 
           {/* Quick contact & follow-up actions */}
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 md:border-0 md:pt-0">
-            <button
-              type="button"
-              onClick={() => setFollowUpModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
-            >
-              <FiPhoneCall /> Follow Up
-            </button>
+            {isCustomer && (
+              <button
+                type="button"
+                onClick={() => setFollowUpModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover"
+              >
+                <FiPhoneCall /> Follow Up
+              </button>
+            )}
             {user.phone && (
               <a
                 href={`tel:${user.phone}`}
@@ -1050,28 +1112,32 @@ export function UserDetailsView({
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Add to Cart</span>
-            <FiShoppingCart className="text-base text-amber-600" />
+            <span className="text-xs font-semibold text-slate-500">Wishlist Saved</span>
+            <FiHeart className="text-base text-rose-600" />
           </div>
-          <p className="mt-2 text-xl font-bold text-slate-900">
-            {userCartBooks.length}
-          </p>
+          <p className="mt-2 text-xl font-bold text-slate-900">{wishlistCount}</p>
           <p className="mt-0.5 text-xs text-slate-500">Books ready to retarget</p>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">Wishlist Saved</span>
-            <FiHeart className="text-base text-rose-600" />
+            <span className="text-xs font-semibold text-slate-500">Follow-Ups</span>
+            <FiPhoneCall className="text-base text-amber-600" />
           </div>
           <p className="mt-2 text-xl font-bold text-slate-900">
-            {userWishlistBooks.length}
+            {userFollowUpLogs.length}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">Follow-ups: {userFollowUpLogs.length}</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {assignment?.assignedToName
+              ? `Assigned: ${assignment.assignedToName}`
+              : isCustomer
+                ? 'Unassigned'
+                : 'Not a customer account'}
+          </p>
         </div>
       </div>
 
-      {/* Tabs: Orders / Cart / Wishlist / Follow-Up History / Contact Info */}
+      {/* Tabs: Orders / Follow-Up History / Contact Info */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex overflow-x-auto border-b border-slate-200 bg-white px-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
@@ -1083,41 +1149,21 @@ export function UserDetailsView({
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            Order History ({userOrders.length})
+            Recent Orders ({userOrders.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('cart')}
-            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs sm:text-sm font-semibold transition ${
-              activeTab === 'cart'
-                ? 'border-primary text-dark font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Cart Books ({userCartBooks.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('wishlist')}
-            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs sm:text-sm font-semibold transition ${
-              activeTab === 'wishlist'
-                ? 'border-primary text-dark font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Wishlist Books ({userWishlistBooks.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('followup')}
-            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs sm:text-sm font-semibold transition ${
-              activeTab === 'followup'
-                ? 'border-primary text-dark font-bold'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Follow-Up History ({userFollowUpLogs.length})
-          </button>
+          {isCustomer && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('followup')}
+              className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs sm:text-sm font-semibold transition ${
+                activeTab === 'followup'
+                  ? 'border-primary text-dark font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Follow-Up History ({userFollowUpLogs.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('info')}
@@ -1170,7 +1216,7 @@ export function UserDetailsView({
                         >
                           <td className="py-3.5 pr-4 font-mono font-bold text-slate-900 group-hover:text-primary-hover">
                             <span className="flex items-center gap-1.5">
-                              <span>{order.id}</span>
+                              <span>{order.displayId || order.id}</span>
                               <FiExternalLink className="text-xs text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                             </span>
                           </td>
@@ -1227,91 +1273,6 @@ export function UserDetailsView({
           </div>
         )}
 
-        {/* Tab 1.5: Add to Cart Books (Same Card Design as Wishlist Books) */}
-        {activeTab === 'cart' && (
-          <div className="p-4 sm:p-5">
-            {userCartBooks.length === 0 ? (
-              <div className="py-12 text-center text-slate-400">
-                <FiShoppingCart className="mx-auto text-4xl text-slate-300" />
-                <p className="mt-2 text-sm font-medium">No books currently in cart.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {userCartBooks.map((book) => (
-                  <div
-                    key={book.id}
-                    className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 transition hover:shadow-md"
-                  >
-                    <div className="aspect-[3/4] w-full overflow-hidden rounded-lg bg-slate-100">
-                      <img
-                        src={book.cover || book.image}
-                        alt={book.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-1 flex-col">
-                      <p className="font-heading text-xs font-bold text-slate-900 line-clamp-1">
-                        {book.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 line-clamp-1">
-                        {book.author}
-                      </p>
-                      <div className="mt-auto flex items-center justify-between pt-1">
-                        <span className="font-heading text-xs font-bold text-slate-900">
-                          {formatCurrency(book.price)}
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-500">
-                          Qty: {book.cartQuantity}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Wishlist Tab */}
-        {activeTab === 'wishlist' && (
-          <div className="p-4 sm:p-5">
-            {userWishlistBooks.length === 0 ? (
-              <div className="py-12 text-center text-slate-400">
-                <FiHeart className="mx-auto text-4xl text-slate-300" />
-                <p className="mt-2 text-sm font-medium">No books saved in wishlist.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {userWishlistBooks.map((book) => (
-                  <div
-                    key={book.id}
-                    className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 transition hover:shadow-md"
-                  >
-                    <div className="aspect-[3/4] w-full overflow-hidden rounded-lg bg-slate-100">
-                      <img
-                        src={book.cover || book.image}
-                        alt={book.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-1 flex-col">
-                      <p className="font-heading text-xs font-bold text-slate-900 line-clamp-1">
-                        {book.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500 line-clamp-1">
-                        {book.author}
-                      </p>
-                      <p className="mt-auto pt-1 font-heading text-xs font-bold text-slate-900">
-                        {formatCurrency(book.price)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Tab 2.5: Follow-Up & Retargeting Call History */}
         {activeTab === 'followup' && (
           <div className="space-y-4 p-4 sm:p-5">
@@ -1328,25 +1289,27 @@ export function UserDetailsView({
                     Status: {assignment.status}
                   </span>
                 )}
-                {staffUsers.length > 0 &&
-                  (currentUser?.role === 'admin' || onAssignFollowUp) && (
+                {assignment?.nextFollowUpAt && (
+                  <span className="text-amber-700">
+                    Next: {formatDate(assignment.nextFollowUpAt)}
+                  </span>
+                )}
+                {staffUsers.length > 0 && canAssignFollowUp && (
                   <select
                     value={assignment?.assignedToId || ''}
                     onChange={async (e) => {
-                      const targetStaff = staffUsers.find((s) => s.id === e.target.value);
+                      const targetStaff = staffUsers.find(
+                        (s) => String(s.id) === e.target.value
+                      );
                       if (!targetStaff) return;
                       try {
+                        // POST /follow-ups/:customerId/assign
                         if (onAssignFollowUp) {
                           await onAssignFollowUp(user.id, targetStaff.id);
                         } else {
-                          assignUserFollowUp({
-                            userId: user.id,
-                            assignedToId: targetStaff.id,
-                            assignedToName: targetStaff.name,
-                            assignedToRole: targetStaff.role,
-                          });
-                          onRefresh?.();
+                          await moderatorApi.assignFollowUpCustomer(user.id, targetStaff.id);
                         }
+                        reloadFollowUps();
                         toast.success(`Assigned ${user.name} to ${targetStaff.name}.`);
                       } catch (error) {
                         toast.error(error.message || 'Failed to assign follow-up.');
@@ -1354,10 +1317,12 @@ export function UserDetailsView({
                     }}
                     className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
                   >
-                    <option value="">Assign Moderator / Staff...</option>
+                    <option value="" disabled>
+                      Assign Moderator / Staff...
+                    </option>
                     {staffUsers.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({s.role})
+                        {s.name} ({getRoleLabel(s.apiRole || s.role)})
                       </option>
                     ))}
                   </select>
@@ -1384,31 +1349,22 @@ export function UserDetailsView({
                   <div key={log.id} className="space-y-1.5 py-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-slate-700">
-                          {log.id}
-                        </span>
                         <span className="font-semibold text-emerald-700">
                           {log.outcome}
                         </span>
-                        <span className="text-slate-500">via {log.channel}</span>
                       </div>
                       <span className="text-[11px] text-slate-400">
-                        {formatDate(log.createdAt)} ·{' '}
-                        <strong className="text-slate-700">{log.followedByName}</strong> (
-                        {log.followedByRole})
+                        {formatDate(log.createdAt)}
+                        {log.followedByName && (
+                          <>
+                            {' · '}
+                            <strong className="text-slate-700">{log.followedByName}</strong> (
+                            {log.followedByRole})
+                          </>
+                        )}
                       </span>
                     </div>
-                    {log.retargetBooks && (
-                      <p className="text-[11px] font-semibold text-slate-700">
-                        Books: {log.retargetBooks}
-                      </p>
-                    )}
-                    <p className="text-slate-600">{log.note}</p>
-                    {log.nextFollowUpDate && (
-                      <p className="text-[11px] text-amber-700">
-                        Next Follow-Up: {formatDate(log.nextFollowUpDate)}
-                      </p>
-                    )}
+                    <p className="whitespace-pre-line text-slate-600">{log.note}</p>
                   </div>
                 ))}
               </div>
@@ -1505,14 +1461,18 @@ export function UserDetailsView({
       )}
 
       {/* Log Follow-Up / Retargeting Modal */}
-      <FollowUpModal
-        isOpen={followUpModalOpen}
-        user={user}
-        retargetBooksHint={retargetHint}
-        currentUser={currentUser}
-        onClose={() => setFollowUpModalOpen(false)}
-        onSaved={() => onRefresh?.()}
-      />
+      {isCustomer && (
+        <FollowUpModal
+          isOpen={followUpModalOpen}
+          user={user}
+          currentUser={currentUser}
+          onClose={() => setFollowUpModalOpen(false)}
+          onSaved={() => {
+            toast.success('Follow-up note saved.');
+            reloadFollowUps();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1537,7 +1497,6 @@ function UsersManagement() {
     changeUserRole,
     resetSelectedUser,
   } = useAdmin();
-  const { orders = [], books = [] } = useData();
   const { userName: routeUserName, id: routeUserId } = useParams();
   const navigate = useNavigate();
 
@@ -1558,82 +1517,108 @@ function UsersManagement() {
     role: 'WORKER',
   });
   const [isCreatingUser, setIsCreatingUser] = useState(false);
+  // POST /users returns temporaryPassword when no password was sent (no email provider).
+  const [createdCredentials, setCreatedCredentials] = useState(null);
 
-  // Follow-up assignment modal & quick call modal
+  // PATCH /users/:id/role is super-admin only; normalizeAuthUser keeps the API role in rawRole.
+  const isSuperAdmin = String(currentUser?.rawRole || '').toUpperCase() === 'SUPER_ADMIN';
+  const createRoleOptions = isSuperAdmin
+    ? STAFF_ROLE_OPTIONS
+    : STAFF_ROLE_OPTIONS.filter((role) => role !== 'ADMIN');
+  const canChangeRoleOf = (user) =>
+    isSuperAdmin && String(user?.id) !== String(currentUser?.id);
+
+  // Follow-up plan modal & quick call modal
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [planForm, setPlanForm] = useState({
+    dailyTarget: '',
+    assignedModeratorId: '',
+    batchSize: '0',
+  });
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [quickFollowUpUser, setQuickFollowUpUser] = useState(null);
+
+  // Follow-up data from the API
+  const [staffUsers, setStaffUsers] = useState([]);
+  const [followUpRecords, setFollowUpRecords] = useState([]);
+  const [followUpStats, setFollowUpStats] = useState(null);
 
   useEffect(() => {
     loadUsers({ page: 1, limit: 20 }).catch(() => {});
     loadUsersSummary().catch(() => {});
   }, [loadUsers, loadUsersSummary]);
 
-  const staffUsers = useMemo(
-    () =>
-      apiUsers.filter((u) =>
-        ['MODERATOR', 'WORKER', 'EMPLOYEE', 'ADMIN', 'SUPER_ADMIN'].includes(
-          String(u.role || '').toUpperCase()
-        )
-      ),
-    [apiUsers]
-  );
+  // GET /follow-ups/assignees → active workers & moderators that can take customers
+  useEffect(() => {
+    let active = true;
+    moderatorApi
+      .getFollowUpAssignees()
+      .then((rows) => {
+        if (active) setStaffUsers(rows);
+      })
+      .catch(() => {
+        if (active) setStaffUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const moderatorUsers = useMemo(
-    () =>
-      apiUsers.filter((u) =>
-        ['MODERATOR', 'ADMIN', 'SUPER_ADMIN'].includes(String(u.role || '').toUpperCase())
-      ),
-    [apiUsers]
-  );
-
-  const [followUpSettings, setFollowUpSettings] = useState(getFollowUpSettings);
-  const [planForm, setPlanForm] = useState(() => ({
-    dailyTarget: String(getFollowUpSettings().dailyTarget || 10),
-    assignedModeratorId:
-      getFollowUpSettings().assignedModeratorId ||
-      moderatorUsers[0]?.id ||
-      '',
-  }));
-
-  // Map real API users with follow-up & local cart/wishlist metadata
-  const processedUsers = useMemo(() => {
-    void refreshTick;
-    const assignments = getFollowUpAssignments();
-    const allLogs = getFollowUpLogs();
-
-    return apiUsers.map((user) => {
-      const orderCount = Number(user.orderCount ?? 0);
-      const totalSpent = Number(user.totalSpent ?? 0);
-      const deliveryRate = Number(user.deliveryRate ?? 0);
-      const localWishlist = readWishlistIds(user.id);
-      const wishlistCount = Number(user.wishlistCount ?? localWishlist.length ?? 0);
-      const cartItems = readCartItems(user);
-      const cartCount = cartItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
-      const followUpAssignment = assignments[user.id] || null;
-      const followUpLogs = allLogs.filter((l) => String(l.userId) === String(user.id));
-
-      return {
-        ...user,
-        avatar: user.avatarUrl || '',
-        phone: toEnDigits(user.phone || ''),
-        orderCount,
-        totalSpent,
-        deliveredCount: Math.round((orderCount * deliveryRate) / 100),
-        deliveryRate,
-        wishlistIds: localWishlist,
-        wishlistCount,
-        cartItems,
-        cartCount,
-        followUpAssignment,
-        followUpLogs,
-      };
+  // GET /follow-ups (latest 100 assignments) and GET /follow-ups/stats (daily target)
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      moderatorApi.getFollowUps({ page: 1, limit: 100 }),
+      moderatorApi.getFollowUpStats(),
+    ]).then(([recordsResult, statsResult]) => {
+      if (!active) return;
+      setFollowUpRecords(
+        recordsResult.status === 'fulfilled' && Array.isArray(recordsResult.value?.data)
+          ? recordsResult.value.data
+          : []
+      );
+      if (statsResult.status === 'fulfilled') setFollowUpStats(statsResult.value);
     });
-  }, [apiUsers, refreshTick]);
+    return () => {
+      active = false;
+    };
+  }, [refreshTick]);
 
-  const todayStats = useMemo(() => {
-    void refreshTick;
-    return getTodayFollowUpStats(followUpSettings.assignedModeratorId);
-  }, [followUpSettings.assignedModeratorId, refreshTick]);
+  const followUpByCustomer = useMemo(
+    () =>
+      new Map(
+        followUpRecords.map((record) => [
+          String(record.customerId || record.customer?.id || ''),
+          toFollowUpAssignment(record, staffUsers),
+        ])
+      ),
+    [followUpRecords, staffUsers]
+  );
+
+  // API users merged with their follow-up assignment
+  const processedUsers = useMemo(
+    () =>
+      apiUsers.map((user) => {
+        const orderCount = Number(user.orderCount ?? 0);
+        const totalSpent = Number(user.totalSpent ?? 0);
+        const deliveryRate = Number(user.deliveryRate ?? 0);
+
+        return {
+          ...user,
+          avatar: user.avatarUrl || '',
+          phone: toEnDigits(user.phone || ''),
+          orderCount,
+          totalSpent,
+          deliveredCount: Math.round((orderCount * deliveryRate) / 100),
+          deliveryRate,
+          wishlistCount: Number(user.wishlistCount ?? 0),
+          followUpAssignment: followUpByCustomer.get(String(user.id)) || null,
+        };
+      }),
+    [apiUsers, followUpByCustomer]
+  );
+
+  const dailyTarget = Number(followUpStats?.dailyTarget || 0);
 
   // Active view: match by route param or selectedUserId, merged with fresh GET /users/:id details
   const matchedListUser = useMemo(() => {
@@ -1746,11 +1731,27 @@ function UsersManagement() {
       toast.error('Please enter name, email, and phone number.');
       return;
     }
+    if (!createRoleOptions.includes(createForm.role)) {
+      toast.error('Choose a staff role you are allowed to create.');
+      return;
+    }
     setIsCreatingUser(true);
     try {
-      await addUser(createForm);
+      const created = await addUser(createForm);
       toast.success('User created successfully.');
       setCreateModalOpen(false);
+      if (!created?.temporaryPassword && created?.emailSent) {
+        toast.success(`Login details were emailed to ${created.email}.`);
+      }
+      if (created?.temporaryPassword) {
+        setCreatedCredentials({
+          name: created.name || createForm.name.trim(),
+          email: created.email || createForm.email.trim().toLowerCase(),
+          role: created.role || createForm.role,
+          temporaryPassword: created.temporaryPassword,
+          emailSent: Boolean(created.emailSent),
+        });
+      }
       setCreateForm({ name: '', email: '', phone: '', role: 'WORKER' });
       loadUsers({ page: 1, limit: 20 }).catch(() => {});
       loadUsersSummary().catch(() => {});
@@ -1780,64 +1781,92 @@ function UsersManagement() {
       <UserDetailsView
         user={activeUser}
         onBack={handleBackToList}
-        allOrders={orders}
-        allBooks={books}
         staffUsers={staffUsers}
         currentUser={currentUser}
         onRefresh={triggerRefresh}
         onStatusChange={handleStatusChange}
-        onRoleChange={handleRoleChange}
+        onRoleChange={canChangeRoleOf(activeUser) ? handleRoleChange : undefined}
       />
     );
   }
 
-  const handleSaveFollowUpPlan = (e) => {
-    e.preventDefault();
-    const targetMod =
-      staffUsers.find((u) => u.id === planForm.assignedModeratorId) || staffUsers[0];
-    const targetCount = Math.max(1, Number(planForm.dailyTarget) || 10);
-    if (!targetMod) {
-      toast.error('Please select a moderator.');
-      return;
-    }
-    const nextSettings = saveFollowUpSettings({
-      dailyTarget: targetCount,
-      assignedModeratorId: targetMod.id,
-      assignedModeratorName: targetMod.name,
+  const openPlanModal = () => {
+    setPlanForm({
+      dailyTarget: String(dailyTarget || ''),
+      assignedModeratorId:
+        staffUsers.find((s) => s.apiRole === 'MODERATOR')?.id || staffUsers[0]?.id || '',
+      batchSize: '0',
     });
-    const assignedCount = assignDailyFollowUpBatch({
-      users: processedUsers,
-      assignedToId: targetMod.id,
-      assignedToName: targetMod.name,
-      assignedToRole: targetMod.role,
-      dailyTarget: targetCount,
-    });
-    setFollowUpSettings(nextSettings);
-    setPlanModalOpen(false);
-    triggerRefresh();
-    toast.success(
-      `Assigned ${assignedCount} users (Target: ${targetCount}/day) to ${targetMod.name}.`
-    );
+    setPlanModalOpen(true);
   };
 
-  const quickHintBooks = quickFollowUpUser
-    ? Array.from(
-        new Set(
-          [
-            ...(quickFollowUpUser.cartItems || []).map((c) => {
-              const found = books.find((b) => String(b.id) === String(c.bookId));
-              return found?.title;
-            }),
-            ...(quickFollowUpUser.wishlistIds || []).map((id) => {
-              const found = books.find((b) => String(b.id) === String(id));
-              return found?.title;
-            }),
-          ].filter(Boolean)
-        )
-      )
-        .slice(0, 3)
-        .join(', ')
-    : '';
+  // Saves the shared daily target (Setting followup_daily_target, read by
+  // GET /follow-ups/stats) and optionally assigns a batch of unassigned
+  // customers to one staff member via POST /follow-ups/:customerId/assign.
+  const handleSaveFollowUpPlan = async (e) => {
+    e.preventDefault();
+    const targetCount = Math.floor(Number(planForm.dailyTarget));
+    const batchSize = Math.min(
+      MAX_BATCH_ASSIGN,
+      Math.max(0, Math.floor(Number(planForm.batchSize) || 0))
+    );
+    if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 200) {
+      toast.error('Daily target must be a whole number between 1 and 200.');
+      return;
+    }
+    const targetStaff = staffUsers.find(
+      (s) => String(s.id) === String(planForm.assignedModeratorId)
+    );
+    if (batchSize > 0 && !targetStaff) {
+      toast.error('Select a staff member to assign customers to.');
+      return;
+    }
+
+    setIsSavingPlan(true);
+    try {
+      if (targetCount !== dailyTarget) {
+        await adminApi.updateSetting(FOLLOW_UP_TARGET_SETTING, targetCount);
+      }
+
+      let assignedCount = 0;
+      let failedCount = 0;
+      if (batchSize > 0) {
+        const response = await moderatorApi.getFollowUpCustomers({ page: 1, limit: 100 });
+        const candidates = (Array.isArray(response?.data) ? response.data : [])
+          .filter((customer) => !customer.customerFollowUp?.assignedToId)
+          // Retarget customers with saved wishlist books first, then repeat buyers.
+          .sort(
+            (a, b) =>
+              Number(b._count?.wishlist ?? 0) - Number(a._count?.wishlist ?? 0) ||
+              Number(b._count?.orders ?? 0) - Number(a._count?.orders ?? 0)
+          )
+          .slice(0, batchSize);
+        for (const customer of candidates) {
+          try {
+            await moderatorApi.assignFollowUpCustomer(customer.id, targetStaff.id);
+            assignedCount += 1;
+          } catch {
+            failedCount += 1;
+          }
+        }
+      }
+
+      setPlanModalOpen(false);
+      triggerRefresh();
+      if (batchSize > 0) {
+        const failedText = failedCount ? `, ${failedCount} failed` : '';
+        toast.success(
+          `Target saved (${targetCount}/day). Assigned ${assignedCount} customers to ${targetStaff.name}${failedText}.`
+        );
+      } else {
+        toast.success(`Daily follow-up target saved (${targetCount}/day).`);
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save follow-up plan.');
+    } finally {
+      setIsSavingPlan(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -1845,27 +1874,27 @@ function UsersManagement() {
         title="Users Management"
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-500">
-              Daily Plan: <strong className="text-slate-900">{todayStats.uniqueUsersToday}/{followUpSettings.dailyTarget}</strong> · {followUpSettings.assignedModeratorName}
-            </span>
+            {followUpStats && (
+              <span className="text-xs text-slate-500">
+                Daily target:{' '}
+                <strong className="text-slate-900">{dailyTarget} calls/staff</strong> · Your calls
+                today:{' '}
+                <strong className="text-slate-900">
+                  {followUpStats.completed}/{dailyTarget}
+                </strong>
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setCreateModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-dark hover:bg-slate-50"
             >
               <FiUserPlus size={14} />
-              <span>Add User</span>
+              <span>Add Staff</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setPlanForm({
-                  dailyTarget: String(followUpSettings.dailyTarget || 10),
-                  assignedModeratorId:
-                    followUpSettings.assignedModeratorId || moderatorUsers[0]?.id || '',
-                });
-                setPlanModalOpen(true);
-              }}
+              onClick={openPlanModal}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
             >
               <FiPhoneCall size={14} />
@@ -2001,7 +2030,7 @@ function UsersManagement() {
                 <th className="px-5 py-3.5 text-center">Delivery Rate</th>
                 <th className="px-5 py-3.5 text-center">Orders</th>
                 <th className="px-5 py-3.5 text-right">Total Spent</th>
-                <th className="px-5 py-3.5 text-center">Cart / Wish</th>
+                <th className="px-5 py-3.5 text-center">Wishlist</th>
                 <th className="px-5 py-3.5">Follow-Up</th>
                 <th className="px-5 py-3.5 text-center">Status</th>
                 <th className="px-5 py-3.5 text-right">Action</th>
@@ -2034,7 +2063,9 @@ function UsersManagement() {
                         )}
                         <span
                           className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border border-white ${
-                            user.status === 'active' ? 'bg-emerald-500' : 'bg-rose-500'
+                            String(user.status || 'ACTIVE').toUpperCase() === 'ACTIVE'
+                              ? 'bg-emerald-500'
+                              : 'bg-rose-500'
                           }`}
                         />
                       </div>
@@ -2042,20 +2073,26 @@ function UsersManagement() {
                         <p className="truncate text-sm font-bold text-slate-900 group-hover:text-primary-hover transition-colors">
                           {user.name}
                         </p>
-                        <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
-                          <select
-                            value={String(user.role || 'USER').toUpperCase()}
-                            onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                            aria-label={`Change role for ${user.name}`}
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 outline-none focus:border-primary"
-                          >
-                            {USER_ROLE_OPTIONS.map((roleOpt) => (
-                              <option key={roleOpt} value={roleOpt}>
-                                {roleOpt}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        {canChangeRoleOf(user) ? (
+                          <div onClick={(e) => e.stopPropagation()} className="mt-0.5">
+                            <select
+                              value={String(user.role || 'USER').toUpperCase()}
+                              onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                              aria-label={`Change role for ${user.name}`}
+                              className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 outline-none focus:border-primary"
+                            >
+                              {USER_ROLE_OPTIONS.map((roleOpt) => (
+                                <option key={roleOpt} value={roleOpt}>
+                                  {roleOpt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            {getRoleLabel(user.role)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -2064,6 +2101,14 @@ function UsersManagement() {
                   <td className="px-5 py-3.5">
                     <p className="truncate text-xs font-medium text-slate-700">
                       {user.email}
+                      {user.emailVerified === false && user.emailVerificationRequired && (
+                        <span
+                          className="ml-1.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700"
+                          title="This user has not confirmed their email address yet"
+                        >
+                          Unverified
+                        </span>
+                      )}
                     </p>
                     <p className="truncate text-xs text-slate-500 font-mono">
                       {user.phone}
@@ -2114,23 +2159,22 @@ function UsersManagement() {
                     </p>
                   </td>
 
-                  {/* Cart & Wishlist count */}
+                  {/* Wishlist count (GET /users wishlistCount) */}
                   <td className="whitespace-nowrap px-5 py-3.5 text-center">
-                    <div className="inline-flex items-center gap-3 text-xs font-semibold">
-                      <span className="inline-flex items-center gap-1 text-amber-700" title="Cart Books">
-                        <FiShoppingCart size={13} />
-                        <span>{user.cartCount}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-rose-600" title="Wishlist Books">
-                        <FiHeart size={13} />
-                        <span>{user.wishlistCount}</span>
-                      </span>
-                    </div>
+                    <span
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600"
+                      title="Wishlist Books"
+                    >
+                      <FiHeart size={13} />
+                      <span>{user.wishlistCount}</span>
+                    </span>
                   </td>
 
                   {/* Assigned Moderator & Follow-Up Status */}
                   <td className="whitespace-nowrap px-5 py-3.5 text-xs">
-                    {user.followUpAssignment ? (
+                    {!isCustomerAccount(user) ? (
+                      <span className="text-slate-300">—</span>
+                    ) : user.followUpAssignment?.assignedToId ? (
                       <div>
                         <p className="font-semibold text-slate-800">
                           {user.followUpAssignment.assignedToName}
@@ -2170,18 +2214,20 @@ function UsersManagement() {
                   {/* Action */}
                   <td className="whitespace-nowrap px-5 py-3.5 text-right">
                     <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setQuickFollowUpUser(user);
-                        }}
-                        title="Follow Up / Log Call"
-                        aria-label="Follow Up / Log Call"
-                        className="p-1 text-emerald-600 hover:text-emerald-800 transition"
-                      >
-                        <FiPhoneCall size={15} />
-                      </button>
+                      {isCustomerAccount(user) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setQuickFollowUpUser(user);
+                          }}
+                          title="Follow Up / Log Call"
+                          aria-label="Follow Up / Log Call"
+                          className="p-1 text-emerald-600 hover:text-emerald-800 transition"
+                        >
+                          <FiPhoneCall size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2235,7 +2281,7 @@ function UsersManagement() {
             className="w-full max-w-md rounded-xl bg-white p-5 sm:p-6 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-base font-bold text-slate-900">Add New User</h3>
+              <h3 className="text-base font-bold text-slate-900">Add Staff Member</h3>
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
@@ -2286,12 +2332,16 @@ function UsersManagement() {
                   onChange={(e) => setCreateForm((p) => ({ ...p, role: e.target.value }))}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
                 >
-                  {USER_ROLE_OPTIONS.map((roleOpt) => (
+                  {createRoleOptions.map((roleOpt) => (
                     <option key={roleOpt} value={roleOpt}>
-                      {roleOpt}
+                      {getRoleLabel(roleOpt)}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Staff accounts only. A temporary password is generated and shown once
+                  after creation.
+                </p>
               </div>
               <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <button
@@ -2340,43 +2390,72 @@ function UsersManagement() {
             <form onSubmit={handleSaveFollowUpPlan} className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="mb-1 block font-semibold text-slate-700">
-                  Assign Moderator / Staff *
-                </label>
-                <select
-                  required
-                  value={planForm.assignedModeratorId}
-                  onChange={(e) =>
-                    setPlanForm((p) => ({ ...p, assignedModeratorId: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
-                >
-                  {staffUsers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-semibold text-slate-700">
-                  Daily Follow-Up Target (Users per day) *
+                  Daily Follow-Up Target (calls per staff member per day) *
                 </label>
                 <input
                   type="number"
                   min="1"
                   max="200"
+                  step="1"
                   required
                   value={planForm.dailyTarget}
                   onChange={(e) =>
                     setPlanForm((p) => ({ ...p, dailyTarget: e.target.value }))
                   }
-                  placeholder="e.g. 10"
+                  placeholder="e.g. 20"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Prioritizes users with Cart and Wishlist books for retargeting.
+                  Shared by every worker and moderator on their dashboard.
                 </p>
+              </div>
+
+              <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3 space-y-3">
+                <p className="font-semibold text-slate-700">
+                  Assign unassigned customers (optional)
+                </p>
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-700">
+                    Moderator / Staff
+                  </label>
+                  <select
+                    value={planForm.assignedModeratorId}
+                    onChange={(e) =>
+                      setPlanForm((p) => ({ ...p, assignedModeratorId: e.target.value }))
+                    }
+                    disabled={staffUsers.length === 0}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary disabled:opacity-60"
+                  >
+                    {staffUsers.length === 0 && (
+                      <option value="">No active workers or moderators</option>
+                    )}
+                    {staffUsers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({getRoleLabel(s.apiRole || s.role)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-700">
+                    Number of customers to assign now
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={MAX_BATCH_ASSIGN}
+                    step="1"
+                    value={planForm.batchSize}
+                    onChange={(e) =>
+                      setPlanForm((p) => ({ ...p, batchSize: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-primary"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    0 skips assignment. Customers with wishlist books are picked first
+                    (max {MAX_BATCH_ASSIGN}).
+                  </p>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
@@ -2389,12 +2468,89 @@ function UsersManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-primary px-4 py-2 font-bold text-dark hover:bg-primary-hover"
+                  disabled={isSavingPlan}
+                  className="rounded-lg bg-primary px-4 py-2 font-bold text-dark hover:bg-primary-hover disabled:opacity-60"
                 >
-                  Save & Assign Batch
+                  {isSavingPlan ? 'Saving...' : 'Save Plan'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Temporary password returned by POST /users (shown once) */}
+      {createdCredentials && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="created-staff-title"
+            className="w-full max-w-md rounded-xl bg-white p-5 sm:p-6 shadow-xl"
+          >
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+              <FiCheckCircle className="text-emerald-600" size={18} />
+              <h3 id="created-staff-title" className="text-base font-bold text-slate-900">
+                Staff account created
+              </h3>
+            </div>
+            <div className="mt-4 space-y-3 text-xs text-slate-600">
+              <p>
+                Share these sign-in details with{' '}
+                <strong className="text-slate-900">{createdCredentials.name}</strong> (
+                {getRoleLabel(createdCredentials.role)}). The password is shown only once;
+                ask them to change it after signing in.
+              </p>
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Email</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {createdCredentials.email}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Temporary password</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="font-mono font-semibold text-slate-900">
+                      {createdCredentials.temporaryPassword}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard
+                          ?.writeText(createdCredentials.temporaryPassword)
+                          .then(() => toast.success('Password copied.'))
+                          .catch(() => toast.error('Copy failed. Select the text instead.'));
+                      }}
+                      title="Copy password"
+                      aria-label="Copy password"
+                      className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                    >
+                      <FiCopy size={13} />
+                    </button>
+                  </span>
+                </div>
+              </div>
+              {createdCredentials.emailSent ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+                  These details were also emailed to {createdCredentials.email}.
+                </p>
+              ) : (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                  The welcome email was not sent (email service not set up or failed) — share
+                  these details yourself.
+                </p>
+              )}
+            </div>
+            <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setCreatedCredentials(null)}
+                className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2403,7 +2559,6 @@ function UsersManagement() {
       <FollowUpModal
         isOpen={Boolean(quickFollowUpUser)}
         user={quickFollowUpUser}
-        retargetBooksHint={quickHintBooks}
         currentUser={currentUser}
         onClose={() => setQuickFollowUpUser(null)}
         onSaved={() => {

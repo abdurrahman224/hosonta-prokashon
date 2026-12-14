@@ -100,7 +100,7 @@ export default function CashMemoModal({ order, onClose }) {
             </div>
             <div className="text-right">
               <p>
-                <strong>Memo No:</strong> {order.orderNumber || order.id}
+                <strong>Memo No:</strong> {order.orderNo || order.orderNumber || order.id}
               </p>
               <p>
                 <strong>Date:</strong> {formattedDate}

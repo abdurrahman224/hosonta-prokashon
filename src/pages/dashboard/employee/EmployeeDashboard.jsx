@@ -67,7 +67,7 @@ function normalizeCounterOrder(raw) {
 
   return {
     id: raw.id,
-    memoNo: raw.memoNo || raw.orderNumber || raw.code || raw.id,
+    memoNo: raw.memoNo || raw.orderNo || raw.orderNumber || raw.code || raw.id,
     shopName: raw.shop?.name || raw.shopName || raw.customerName || 'Wholesale Shop',
     phone: raw.shop?.phone || raw.phone || raw.repPhone || '',
     date: String(raw.createdAt || raw.orderDate || raw.date || '').slice(0, 10),
@@ -96,7 +96,7 @@ function normalizeOnlineOrder(raw) {
 
   return {
     id: raw.id,
-    orderNumber: raw.orderNumber || raw.code || raw.id,
+    orderNumber: raw.orderNo || raw.orderNumber || raw.code || raw.id,
     customerName:
       addrObj?.fullName ||
       raw.customerName ||
@@ -106,7 +106,7 @@ function normalizeOnlineOrder(raw) {
     address: addressText || addrObj?.district || 'Dhaka',
     date: String(raw.placedAt || raw.createdAt || raw.date || '').slice(0, 10),
     total: Number(raw.totalAmount ?? raw.payableAmount ?? raw.total ?? 0),
-    status: normalizeOnlineOrderStatus(raw.status),
+    status: normalizeOnlineOrderStatus(raw.orderStatus ?? raw.status),
   };
 }
 
@@ -146,8 +146,13 @@ export default function EmployeeDashboard() {
         employeeApi.getMyAttendance({ page: 1, limit: 20 }),
         employeeApi.getMyActivities({ page: 1, limit: 20 }),
         counterSalesApi.getCounterOrders({ page: 1, limit: 50, tab: 'all' }),
-        ordersApi.getAdminOrders({ page: 1, limit: 50, sort: 'placedAt' }),
-        ordersApi.getAdminOrderStats(),
+        ordersApi.getAdminOrders({
+          page: 1,
+          limit: 50,
+          sort: 'placedAt',
+          channel: 'WEBSITE',
+        }),
+        ordersApi.getAdminOrderStats({ channel: 'WEBSITE' }),
         stockApi.getStockAlerts(),
       ]);
 

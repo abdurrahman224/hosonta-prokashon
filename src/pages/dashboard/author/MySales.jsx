@@ -18,7 +18,14 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import DataTable from '../../../components/dashboard/DataTable';
 import PaymentRequestModal from '../../../components/dashboard/PaymentRequestModal';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
-import { getCommittedAmount, MIN_WITHDRAWAL } from '../../../utils/paymentStorage';
+import { useMinWithdrawal } from '../../../hooks/useMinWithdrawal';
+
+// Amount already requested (pending/approved) or paid out.
+function getCommittedAmount(requests) {
+  return requests
+    .filter(request => ['Pending', 'Approved', 'Paid'].includes(request.status))
+    .reduce((sum, request) => sum + Number(request.amount || 0), 0);
+}
 
 const STATUS_STYLES = {
   Pending: 'bg-amber-50 text-amber-700',
@@ -86,6 +93,7 @@ export default function MySales() {
   const [monthlySales, setMonthlySales] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const minWithdrawal = useMinWithdrawal();
   const salesRows = useMemo(
     () => bookAnalytics.map(entry => {
         const book = entry.book && typeof entry.book === 'object' ? entry.book : entry;
@@ -453,7 +461,7 @@ export default function MySales() {
               <span className="font-semibold text-slate-900">
                 {formatMoney(availableBalance)}
               </span>
-              . Minimum withdrawal is {formatMoney(MIN_WITHDRAWAL)}.
+              . Minimum withdrawal is {formatMoney(minWithdrawal)}.
             </p>
           </div>
         </div>

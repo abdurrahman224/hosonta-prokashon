@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FiArrowRight, FiCheckCircle, FiMail, FiXCircle } from 'react-icons/fi'
+import toast from 'react-hot-toast'
+import { FiArrowRight, FiCheckCircle, FiMail, FiRefreshCw, FiXCircle } from 'react-icons/fi'
 import { Link, useSearchParams } from 'react-router-dom'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import SEO from '../../components/common/SEO'
+import { authApi } from '../../features/auth/authApi'
 import { useAuth } from '../../features/auth/useAuth'
 
+const SUCCESS_TEXT = 'আপনার ইমেইল সফলভাবে যাচাই করা হয়েছে। ধন্যবাদ!'
+const FAILED_TEXT =
+  'লিংকটি কাজ করছে না — হয়তো মেয়াদ (২৪ ঘণ্টা) শেষ হয়েছে বা আগেই ব্যবহার করা হয়েছে। লগইন করে নতুন লিংক চাইতে পারেন।'
+
 function VerifyEmail() {
-  const { verifyEmail } = useAuth()
+  const { verifyEmail, currentUser } = useAuth()
+  const [resending, setResending] = useState(false)
   const [searchParams] = useSearchParams()
   const urlToken = searchParams.get('token') || ''
   const [manualToken, setManualToken] = useState(urlToken)
@@ -27,10 +34,10 @@ function VerifyEmail() {
       const result = await verifyEmail(cleanToken)
       if (result.success) {
         setStatus('success')
-        setMessage(result.message || 'আপনার ইমেইল সফলভাবে ভেরিফাই হয়েছে।')
+        setMessage(SUCCESS_TEXT)
       } else {
         setStatus('error')
-        setMessage(result.message || 'ইমেইল ভেরিফিকেশন ব্যর্থ হয়েছে।')
+        setMessage(FAILED_TEXT)
       }
     },
     [verifyEmail],
@@ -42,13 +49,32 @@ function VerifyEmail() {
     verifyEmail(urlToken).then((result) => {
       if (result.success) {
         setStatus('success')
-        setMessage(result.message || 'আপনার ইমেইল সফলভাবে ভেরিফাই হয়েছে।')
+        setMessage(SUCCESS_TEXT)
       } else {
         setStatus('error')
-        setMessage(result.message || 'ইমেইল ভেরিফিকেশন ব্যর্থ হয়েছে।')
+        setMessage(FAILED_TEXT)
       }
     })
   }, [urlToken, verifyEmail])
+
+  const handleResend = async () => {
+    setResending(true)
+    try {
+      const res = await authApi.resendVerification()
+      if (res?.data?.alreadyVerified) {
+        setStatus('success')
+        setMessage('আপনার ইমেইল আগেই যাচাই করা হয়েছে।')
+      } else if (res?.data?.sent) {
+        toast.success(`${currentUser?.email || 'আপনার ইমেইলে'} নতুন লিংক পাঠানো হয়েছে।`)
+      } else {
+        toast.error('এই মুহূর্তে ইমেইল পাঠানো যায়নি। পরে আবার চেষ্টা করুন।')
+      }
+    } catch (error) {
+      toast.error(error.message || 'লিংক পাঠানো যায়নি।')
+    } finally {
+      setResending(false)
+    }
+  }
 
   const handleManualSubmit = (event) => {
     event.preventDefault()
@@ -79,10 +105,10 @@ function VerifyEmail() {
               {message}
             </p>
             <Link
-              to="/login"
+              to={currentUser ? '/dashboard' : '/login'}
               className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 font-semibold text-dark transition hover:bg-primary-hover"
             >
-              লগইন করুন <FiArrowRight />
+              {currentUser ? 'ড্যাশবোর্ডে যান' : 'লগইন করুন'} <FiArrowRight />
             </Link>
           </div>
         )}
@@ -94,6 +120,17 @@ function VerifyEmail() {
                 <FiXCircle className="mt-1 shrink-0 text-base" />
                 <span>{message}</span>
               </div>
+            )}
+            {status === 'error' && currentUser && (
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-primary bg-white px-6 py-3 font-semibold text-dark transition hover:bg-primary/10 disabled:opacity-60"
+              >
+                <FiRefreshCw className={resending ? 'animate-spin' : ''} />
+                {resending ? 'পাঠানো হচ্ছে…' : 'নতুন যাচাই লিংক পাঠান'}
+              </button>
             )}
             <form onSubmit={handleManualSubmit} className="space-y-4">
               <label className="block">

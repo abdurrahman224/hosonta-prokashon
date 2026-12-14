@@ -12,7 +12,9 @@ import toast from 'react-hot-toast';
 import { Link, useNavigate } from 'react-router-dom';
 import Pagination from '../../../components/common/Pagination';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import { useAuth } from '../../../features/auth/useAuth';
 import { userApi } from '../../../features/dashboard/user/userApi';
+import { hasPermission, PERMISSIONS } from '../../../utils/roles';
 import { getBookPath } from '../../../utils/bookSlug';
 
 const statusTabs = [
@@ -46,6 +48,9 @@ const formatDate = value => {
 
 function MyOrders() {
   const navigate = useNavigate();
+  const { currentUser } = useAuth();
+  // Authors can buy books but reviews are written from reader accounts.
+  const canReview = hasPermission(currentUser?.role, PERMISSIONS.REVIEW_WRITE);
   const [orders, setOrders] = useState([]);
   const [meta, setMeta] = useState(null);
   const [page, setPage] = useState(1);
@@ -67,7 +72,9 @@ function MyOrders() {
       const [ordersRes, issuesRes, reviewsRes] = await Promise.all([
         userApi.getMyOrders({ page: targetPage, limit: 20 }),
         userApi.getMyOrderIssues({ page: 1, limit: 50 }).catch(() => ({ data: [] })),
-        userApi.getMyReviews({ page: 1, limit: 50, tab: 'all' }).catch(() => ({ data: [] })),
+        canReview
+          ? userApi.getMyReviews({ page: 1, limit: 50, tab: 'all' }).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
       ]);
 
       setOrders(Array.isArray(ordersRes?.data) ? ordersRes.data : []);
@@ -90,7 +97,7 @@ function MyOrders() {
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [canReview, page]);
 
   useEffect(() => {
     fetchOrdersAndIssues(page);
@@ -371,7 +378,7 @@ function MyOrders() {
                             <p className="text-xs font-bold text-dark">
                               ৳{item.price}
                             </p>
-                            {order.status === 'delivered' && (
+                            {canReview && order.status === 'delivered' && (
                               <button
                                 type="button"
                                 onClick={() => navigate(`${bookPath}#reviews`)}

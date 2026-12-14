@@ -123,7 +123,20 @@ export const authorApi = {
     return apiRequest('/authors/me', { method: 'GET' })
   },
   updateMyAuthorProfile(payload) {
-    return apiRequest('/authors/me', { method: 'PATCH', body: payload })
+    // Links are validated with @IsUrl (protocol required): send null when empty
+    // and add https:// when the author typed a bare domain.
+    const normalizeLink = (value) => {
+      const trimmed = value.trim()
+      if (!trimmed) return null
+      return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    }
+    const body = Object.fromEntries(
+      Object.entries(payload || {}).map(([key, value]) => [
+        key,
+        typeof value === 'string' && key.endsWith('Url') ? normalizeLink(value) : value,
+      ]),
+    )
+    return apiRequest('/authors/me', { method: 'PATCH', body })
   },
   agreeToPublishingTerms() {
     return apiRequest('/authors/me/agree-terms', { method: 'POST' })

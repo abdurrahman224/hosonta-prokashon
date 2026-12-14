@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { getAccessToken } from '../../services/apiClient'
 import { selectCurrentUser } from '../auth/authSlice'
+import { isCustomerRole } from '../../utils/roles'
 import {
   addToWishlistThunk,
   fetchWishlistThunk,
@@ -19,12 +20,18 @@ export function useWishlist() {
   const wishlistBooks = useSelector(selectWishlistBooks)
   const wishlistStatus = useSelector(selectWishlistStatus)
   const loadedForUser = useSelector(selectWishlistLoadedForUser)
-  const canUseWishlist = currentUser?.role === 'user'
+  const canUseWishlist = isCustomerRole(currentUser?.role)
 
-  const refreshWishlist = useCallback(
-    () => dispatch(fetchWishlistThunk()).unwrap(),
-    [dispatch],
-  )
+  // A fetch already in flight makes this one skip (the thunk's condition);
+  // that is not an error, the running fetch fills the list.
+  const refreshWishlist = useCallback(async () => {
+    try {
+      return await dispatch(fetchWishlistThunk()).unwrap()
+    } catch (error) {
+      if (error?.name === 'ConditionError') return undefined
+      throw error
+    }
+  }, [dispatch])
 
   useEffect(() => {
     const token = getAccessToken()
@@ -42,7 +49,7 @@ export function useWishlist() {
       if (!canUseWishlist) {
         return {
           success: false,
-          message: 'উইশলিস্ট শুধু পাঠক অ্যাকাউন্টে ব্যবহার করা যায়।',
+          message: 'উইশলিস্ট শুধু পাঠক ও লেখক অ্যাকাউন্টে ব্যবহার করা যায়।',
         }
       }
       const exists = wishlist.some((id) => String(id) === String(bookId))

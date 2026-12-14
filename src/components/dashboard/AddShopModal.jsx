@@ -19,7 +19,9 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
     area: shop?.area || '',
     address: shop?.address || '',
     commissionRate: shop?.commissionRate ?? shop?.defaultCommission ?? 0,
-    status: String(shop?.status || 'ACTIVE').toUpperCase(),
+    // Backend uses UserStatus (ACTIVE | SUSPENDED); the form labels SUSPENDED 'Inactive'.
+    status:
+      String(shop?.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
   })
 
   if (!isOpen) return null
@@ -53,10 +55,16 @@ export default function AddShopModal({ isOpen, onClose, onCreated, shop = null }
       if (isEditing) {
         const res = await counterSalesApi.updateShop(shop.id, {
           ...baseBody,
-          status: form.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+          status: form.status === 'INACTIVE' ? 'SUSPENDED' : 'ACTIVE',
         })
         toast.success('Wholesale account updated!')
-        onCreated?.(res?.data || { ...shop, ...baseBody, status: form.status })
+        onCreated?.(
+          res?.data || {
+            ...shop,
+            ...baseBody,
+            status: form.status === 'INACTIVE' ? 'SUSPENDED' : 'ACTIVE',
+          },
+        )
       } else {
         const res = await counterSalesApi.createShop(baseBody)
         toast.success('Wholesale account added successfully!')

@@ -24,11 +24,16 @@ export function getBookPricing(book) {
     book?.discountPercent !== undefined
 
   if (hasExplicitPricing) {
-    const discountPercent = parseBookNumber(book?.discountPercent)
+    const givenPercent = parseBookNumber(book?.discountPercent)
     const sellingPrice =
       book?.salePrice !== undefined && book?.salePrice !== null && book?.salePrice !== ''
         ? parseBookNumber(book.salePrice)
-        : Math.max(0, Math.round(originalPrice * (1 - discountPercent / 100)))
+        : Math.max(0, Math.round(originalPrice * (1 - givenPercent / 100)))
+    // Some APIs (wishlist, cart) send only price + salePrice: derive the percent.
+    const discountPercent =
+      givenPercent > 0 || originalPrice <= 0 || sellingPrice >= originalPrice
+        ? givenPercent
+        : Math.round((1 - sellingPrice / originalPrice) * 100)
 
     return {
       originalPrice,

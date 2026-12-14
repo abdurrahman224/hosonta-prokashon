@@ -66,7 +66,7 @@ function Register() {
       return
     }
 
-    toast.success('রেজিস্ট্রেশন সম্পন্ন হয়েছে। আপনার ইমেইল ভেরিফাই করে লগইন করুন।')
+    toast.success('রেজিস্ট্রেশন সম্পন্ন হয়েছে। এখন লগইন করুন।')
     navigate('/login', { replace: true })
   }
 

@@ -26,20 +26,9 @@ import { useAuth } from '../../../features/auth/useAuth';
 import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { useModerator } from '../../../features/dashboard/moderator/useModerator';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
-import { getStoredBooks, saveStoredBooks } from '../../../utils/authorStorage';
+import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { PERMISSIONS, ROLES } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
-
-function toNumber(value) {
-  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-  return (
-    Number(
-      String(value || '')
-        .replace(/[০-৯]/g, digit => bengaliDigits.indexOf(digit).toString())
-        .replace(/[^\d]/g, ''),
-    ) || 0
-  );
-}
 
 const formatDate = iso =>
   new Date(iso).toLocaleDateString('en-GB', {
@@ -62,6 +51,16 @@ const formatCurrency = value => {
 };
 
 const formatTaka = formatCurrency;
+
+// Admin payout transitions allowed by PATCH /payouts/:id. Other statuses are final.
+const PAYOUT_NEXT_STATUSES = {
+  Pending: ['Approved', 'Rejected'],
+  Approved: ['Paid', 'Rejected'],
+};
+
+function payoutStatusOptions(currentStatus) {
+  return [currentStatus, ...(PAYOUT_NEXT_STATUSES[currentStatus] || [])];
+}
 
 function CopyableAccountNumber({ account, className = '' }) {
   const [copied, setCopied] = useState(false);
@@ -271,99 +270,70 @@ export default function AuthorManagement() {
     return requests;
   }, []);
 
-  const [booksList, setBooksList] = useState(getStoredBooks);
-  const reloadBooks = () => setBooksList(getStoredBooks());
+  // Check admin/finance permissions
+  const canViewPayouts =
+    can(PERMISSIONS.MANAGE_USERS) || currentUser?.role === ROLES.ADMIN;
+
+  // Per-book royalty rows from GET /admin/royalties/books (real sales).
+  const [royaltyBooks, setRoyaltyBooks] = useState([]);
+  const [royaltyTotals, setRoyaltyTotals] = useState({ totalRoyalty: 0 });
+  const reloadBooks = useCallback(async () => {
+    if (!canViewPayouts) return;
+    try {
+      const response = await adminApi.getBookRoyalties({ page: 1, limit: 100 });
+      setRoyaltyBooks(Array.isArray(response?.data) ? response.data : []);
+      setRoyaltyTotals({ totalRoyalty: Number(response?.meta?.totalRoyalty || 0) });
+    } catch (error) {
+      toast.error(error.message || 'Failed to load book royalties.');
+    }
+  }, [canViewPayouts]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(reloadBooks, 0);
+    return () => window.clearTimeout(timer);
+  }, [reloadBooks]);
 
   // Book royalty editing dialog state & author detail tab
   const [editingBookRoyalty, setEditingBookRoyalty] = useState(null);
   const [authorDetailTab, setAuthorDetailTab] = useState('books'); // 'books' | 'payouts'
 
-  // Author Book Commissions Calculation
-  const authorCommissions = useMemo(() => {
-    return booksList
-      .filter(b => b.status === 'published' || !b.status)
-      .map((book, index) => {
-        const units = Number(book.soldCopies) || Math.max(240 - index * 25, 35);
-        const price = toNumber(book.price || 250);
-        const royaltyType = book.royaltyType || 'percentage'; // 'percentage' | 'fixed'
-        const commissionPercent =
-          book.royaltyPercent !== undefined
-            ? Number(book.royaltyPercent)
-            : 15 + (index % 3) * 5;
-        const commissionPerCopy =
-          royaltyType === 'percentage'
-            ? Number(((price * commissionPercent) / 100).toFixed(2))
-            : 0;
-        const fixedAmount =
-          royaltyType === 'fixed'
-            ? Number(
-                book.royaltyFixedAmount !== undefined
-                  ? book.royaltyFixedAmount
-                  : book.royaltyPerCopy || 0,
-              )
-            : 0;
-        const authorCommission =
-          royaltyType === 'fixed'
-            ? fixedAmount
-            : Number((units * commissionPerCopy).toFixed(2));
-        const totalSales = units * price;
-
+  // Royalty is earned per sold copy: unit price x royaltyRate% (see royalty.service).
+  const authorCommissions = useMemo(
+    () =>
+      royaltyBooks.map(book => {
+        const price = Number(book.salePrice ?? book.price ?? 0);
+        const commissionPercent = Number(book.royaltyRate || 0);
         return {
           id: book.id,
           title: book.title,
-          cover: book.cover || book.coverImage,
-          author: book.author || 'Author',
-          authorId: book.authorId,
-          category: book.category || 'General',
+          cover: book.coverImageUrl || '',
+          author: book.author?.name || 'Author',
+          authorId: book.author?.id || null,
+          category: book.category?.nameBn || book.category?.nameEn || 'General',
+          status: book.status,
           price,
-          units,
-          royaltyType,
-          commissionPercent,
-          commissionPerCopy,
-          fixedAmount,
-          authorCommission,
-          totalSales,
-        };
-      });
-  }, [booksList]);
-
-  const handleUpdateBookRoyalty = ({
-    bookId,
-    type,
-    price,
-    percent,
-    fixedAmount,
-  }) => {
-    const royaltyType = type === 'fixed' ? 'fixed' : 'percentage';
-    const numericPrice = Math.max(0, Number(price) || 0);
-    const numericPercent = Math.min(100, Math.max(0, Number(percent) || 0));
-    const numericFixed = Math.max(0, Number(fixedAmount) || 0);
-    const perCopy = Number(((numericPrice * numericPercent) / 100).toFixed(2));
-
-    const currentBooks = getStoredBooks();
-    const updated = currentBooks.map(b => {
-      if (String(b.id) === String(bookId)) {
-        if (royaltyType === 'fixed') {
-          return {
-            ...b,
-            royaltyType: 'fixed',
-            royaltyFixedAmount: numericFixed,
-          };
-        }
-        return {
-          ...b,
-          price: numericPrice,
+          units: Number(book.copiesSold || 0),
           royaltyType: 'percentage',
-          royaltyPercent: numericPercent,
-          royaltyPerCopy: perCopy,
+          commissionPercent,
+          commissionPerCopy: Number(((price * commissionPercent) / 100).toFixed(2)),
+          fixedAmount: 0,
+          authorCommission: Number(book.authorCommission || 0),
+          totalSales: Number(book.totalSales || 0),
         };
-      }
-      return b;
-    });
-    saveStoredBooks(updated);
-    reloadBooks();
-    setEditingBookRoyalty(null);
-    toast.success('Book royalty rate updated successfully.');
+      }),
+    [royaltyBooks],
+  );
+
+  const handleUpdateBookRoyalty = async ({ bookId, percent }) => {
+    const royaltyRate = Math.min(100, Math.max(0, Number(percent) || 0));
+    try {
+      await booksApi.updateBook(bookId, { royaltyRate });
+      await reloadBooks();
+      setEditingBookRoyalty(null);
+      toast.success('Book royalty rate updated successfully.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to update royalty rate.');
+    }
   };
 
   // Authors with real API Royalty Earnings & Payable Dues
@@ -447,17 +417,15 @@ export default function AuthorManagement() {
       .filter(r => ['paid', 'completed'].includes(r.status?.toLowerCase()))
       .reduce((sum, r) => sum + r.amount, 0);
 
-    const totalRoyalties = authorCommissions.reduce(
-      (sum, item) => sum + item.authorCommission,
-      0,
-    );
+    // Server total covers every book, not only the rows loaded on this page.
+    const totalRoyalties = royaltyTotals.totalRoyalty;
 
     return {
       pendingTotal,
       paidTotal,
       totalRoyalties,
     };
-  }, [payoutRequests, authorCommissions]);
+  }, [payoutRequests, royaltyTotals]);
 
   // Filtered payout requests by tab
   const filteredPayoutRequests = useMemo(() => {
@@ -538,10 +506,6 @@ export default function AuthorManagement() {
     [authorCommissions],
   );
 
-  // Check admin/finance permissions
-  const canViewPayouts =
-    can(PERMISSIONS.MANAGE_USERS) || currentUser?.role === ROLES.ADMIN;
-
   useEffect(() => {
     if (canViewPayouts) {
       reloadPayouts().catch(error => {
@@ -608,67 +572,21 @@ export default function AuthorManagement() {
               </div>
             </div>
 
-            {/* Model Type Selector: Percentage vs Fixed */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                Royalty Model / Type
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditingBookRoyalty(prev => ({
-                      ...prev,
-                      type: 'percentage',
-                    }))
-                  }
-                  className={`rounded-lg px-2 py-2 text-xs font-semibold transition-all ${
-                    !isFixed
-                      ? 'bg-primary text-dark shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Percentage (%)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditingBookRoyalty(prev => ({
-                      ...prev,
-                      type: 'fixed',
-                    }))
-                  }
-                  className={`rounded-lg px-2 py-2 text-xs font-semibold transition-all ${
-                    isFixed
-                      ? 'bg-primary text-dark shadow-2xs font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Fixed Amount (৳)
-                </button>
-              </div>
-            </div>
-
             <div className="space-y-3">
               {!isFixed ? (
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-700">
-                        Book Price (৳)
+                        Sale Price (৳)
                       </label>
                       <div className="relative">
+                        {/* Price is managed on the book itself; only the rate is saved here. */}
                         <input
                           type="number"
-                          min="0"
+                          readOnly
                           value={editingBookRoyalty.price}
-                          onChange={e =>
-                            setEditingBookRoyalty(prev => ({
-                              ...prev,
-                              price: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
-                            }))
-                          }
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 pr-8 text-sm text-slate-900 outline-none focus:border-primary"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-sm text-slate-500 outline-none"
                         />
                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
                           ৳
@@ -1310,9 +1228,9 @@ export default function AuthorManagement() {
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
             >
               <option value="APPROVED">APPROVED</option>
-              <option value="PENDING">PENDING</option>
               <option value="REJECTED">REJECTED</option>
-              <option value="SUSPENDED">SUSPENDED</option>
+              {/* Shown only for authors still awaiting a decision; the API cannot set it. */}
+              <option value="PENDING" disabled>PENDING</option>
             </select>
           </div>
         </div>
@@ -1698,21 +1616,22 @@ export default function AuthorManagement() {
                               return (
                                 <select
                                   value={currentStatus}
+                                  disabled={!PAYOUT_NEXT_STATUSES[currentStatus]}
                                   onChange={e =>
                                     handlePayoutStatusChange(
                                       request.id,
                                       e.target.value,
                                     )
                                   }
-                                  className={`h-7 rounded-lg border px-2 py-0.5 text-xs font-semibold cursor-pointer outline-none transition ${getPayoutStatusSelectClass(
+                                  className={`h-7 rounded-lg border px-2 py-0.5 text-xs font-semibold cursor-pointer outline-none transition disabled:cursor-default ${getPayoutStatusSelectClass(
                                     currentStatus,
                                   )}`}
                                 >
-                                  <option value="Pending">Pending</option>
-                                  <option value="Approved">Approved</option>
-                                  <option value="Paid">Paid</option>
-                                  <option value="Rejected">Rejected</option>
-                                  <option value="Cancelled">Cancelled</option>
+                                  {payoutStatusOptions(currentStatus).map(option => (
+                                    <option key={option} value={option}>
+                                      {option}
+                                    </option>
+                                  ))}
                                 </select>
                               );
                             })()}
@@ -2070,9 +1989,9 @@ export default function AuthorManagement() {
                         className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-primary"
                       >
                         <option value="APPROVED">APPROVED</option>
-                        <option value="PENDING">PENDING</option>
                         <option value="REJECTED">REJECTED</option>
-                        <option value="SUSPENDED">SUSPENDED</option>
+                        {/* Shown only for authors still awaiting a decision; the API cannot set it. */}
+                        <option value="PENDING" disabled>PENDING</option>
                       </select>
                     </div>
                   ) : (
@@ -2331,16 +2250,17 @@ export default function AuthorManagement() {
                   return (
                     <select
                       value={currentStatus}
+                      disabled={!PAYOUT_NEXT_STATUSES[currentStatus]}
                       onChange={e => handlePayoutStatusChange(request.id, e.target.value)}
-                      className={`h-7 rounded-lg border px-2 py-0.5 text-xs font-semibold cursor-pointer outline-none transition ${getPayoutStatusSelectClass(
+                      className={`h-7 rounded-lg border px-2 py-0.5 text-xs font-semibold cursor-pointer outline-none transition disabled:cursor-default ${getPayoutStatusSelectClass(
                         currentStatus
                       )}`}
                     >
-                      <option value="Pending">Pending</option>
-                      <option value="Approved">Approved</option>
-                      <option value="Paid">Paid</option>
-                      <option value="Rejected">Rejected</option>
-                      <option value="Cancelled">Cancelled</option>
+                      {payoutStatusOptions(currentStatus).map(option => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
                     </select>
                   );
                 },

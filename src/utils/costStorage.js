@@ -12,6 +12,7 @@ export const COST_TYPES = [
   'Editing',
   'Printing',
   'Paper',
+  'Transport',
   'Other',
 ];
 

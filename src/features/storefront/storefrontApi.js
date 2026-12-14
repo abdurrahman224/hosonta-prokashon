@@ -105,7 +105,8 @@ export function extractAuthorsFromBooks(bookList = []) {
   const map = new Map()
   bookList.forEach((book) => {
     const name = String(book.authorName || book.author || '').trim()
-    const id = String(book.authorId || name || '').trim()
+    const profileId = String(book.authorId || '').trim()
+    const id = profileId || name
     if (!id || !name) return
     const existing = map.get(id)
     if (existing) {
@@ -117,6 +118,7 @@ export function extractAuthorsFromBooks(bookList = []) {
     }
     map.set(id, {
       id,
+      hasProfile: Boolean(profileId),
       name,
       slug: book.authorObj?.slug || '',
       bio: book.authorObj?.bio || '',

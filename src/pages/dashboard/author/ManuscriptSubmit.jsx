@@ -5,6 +5,8 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import { useAuth } from '../../../features/auth/useAuth';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
+import { usePublishingTermsAgreed } from '../../../features/dashboard/author/usePublishingTerms';
+import PublishingTermsNotice from '../../../components/dashboard/author/PublishingTermsNotice';
 import {
   getUploadedFileUrl,
   uploadsApi,
@@ -21,6 +23,9 @@ const categories = [
 
 const countWords = text => text.trim().split(/\s+/).filter(Boolean).length;
 
+// Matches CreateManuscriptDTO / ResubmitManuscriptDTO textContent @MinLength(500).
+const MIN_TEXT_LENGTH = 500;
+
 function ManuscriptSubmit() {
   const { currentUser } = useAuth();
   const [form, setForm] = useState({ title: '', type: '', text: '' });
@@ -36,8 +41,15 @@ function ManuscriptSubmit() {
   const myManuscripts = manuscripts;
   const isPending = currentUser?.status === 'pending';
   const wordCount = countWords(form.text);
+  const termsAgreed = usePublishingTermsAgreed();
 
   useEffect(() => {
+    // The server refuses manuscripts until the terms are agreed; the notice
+    // below explains that instead of an error toast.
+    if (termsAgreed === false) {
+      setLoadingManuscripts(false);
+      return undefined;
+    }
     let active = true;
     authorApi
       .getMyManuscripts()
@@ -53,7 +65,7 @@ function ManuscriptSubmit() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [termsAgreed]);
 
   const switchMode = nextMode => {
     if (nextMode === mode) return;
@@ -94,6 +106,8 @@ function ManuscriptSubmit() {
     if (mode === 'file' && !file) nextErrors.file = 'Select a file to upload.';
     if (mode === 'text' && !form.text.trim())
       nextErrors.text = 'Write some text.';
+    else if (mode === 'text' && form.text.trim().length < MIN_TEXT_LENGTH)
+      nextErrors.text = `Text submissions need at least ${MIN_TEXT_LENGTH} characters (currently ${form.text.trim().length}).`;
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -105,17 +119,20 @@ function ManuscriptSubmit() {
         mode === 'file'
           ? getUploadedFileUrl(await uploadsApi.uploadManuscript(file))
           : '';
-      const payload = {
-        title: form.title.trim(),
-        genre: form.type,
+      // Resubmission only replaces the content; title and genre are fixed after the first submit.
+      const contentPayload = {
         submitType: mode === 'file' ? 'FILE' : 'TEXT',
         ...(fileUrl ? { fileUrl } : {}),
         ...(trimmedText ? { textContent: trimmedText } : {}),
       };
 
       const response = editingManuscript
-        ? await authorApi.resubmitManuscript(editingManuscript.id, payload)
-        : await authorApi.submitManuscript(payload);
+        ? await authorApi.resubmitManuscript(editingManuscript.id, contentPayload)
+        : await authorApi.submitManuscript({
+            title: form.title.trim(),
+            genre: form.type,
+            ...contentPayload,
+          });
       if (response?.data && editingManuscript) {
         setManuscripts(previous =>
           previous.map(manuscript =>
@@ -178,6 +195,11 @@ function ManuscriptSubmit() {
         description="Submit your new manuscript for review."
       />
       {isPending && <PendingBanner />}
+      {termsAgreed === false && (
+        <div className="mb-5">
+          <PublishingTermsNotice />
+        </div>
+      )}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <form
           onSubmit={handleSubmit}

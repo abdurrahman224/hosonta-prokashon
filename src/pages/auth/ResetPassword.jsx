@@ -90,7 +90,7 @@ function ResetPassword() {
                 type={showPassword ? 'text' : 'password'}
                 value={form.newPassword}
                 onChange={(event) => setForm({ ...form, newPassword: event.target.value })}
-                placeholder="কমপক্ষে ৬ অক্ষর"
+                placeholder="কমপক্ষে ৮ অক্ষর (অক্ষর ও সংখ্যা)"
                 className="w-full rounded-lg border border-dark/10 bg-cream px-4 py-3 pr-11 text-dark outline-none transition placeholder:text-dark-light focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <button

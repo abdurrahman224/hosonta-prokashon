@@ -6,6 +6,7 @@ export const ordersApi = {
     page = 1,
     limit = 20,
     sort = 'placedAt',
+    channel = '',
     orderStatus = '',
     deliveryStatus = '',
     paymentStatus = '',
@@ -15,6 +16,7 @@ export const ordersApi = {
     params.set('page', String(page))
     params.set('limit', String(limit))
     if (sort) params.set('sort', String(sort))
+    if (channel) params.set('channel', String(channel))
     if (orderStatus) params.set('orderStatus', String(orderStatus))
     if (deliveryStatus) params.set('deliveryStatus', String(deliveryStatus))
     if (paymentStatus) params.set('paymentStatus', String(paymentStatus))
@@ -22,8 +24,9 @@ export const ordersApi = {
     return apiRequest(`/admin/orders?${params.toString()}`, { method: 'GET' })
   },
 
-  getAdminOrderStats() {
-    return apiRequest('/admin/orders/stats', { method: 'GET' })
+  getAdminOrderStats({ channel = '' } = {}) {
+    const query = channel ? `?channel=${encodeURIComponent(channel)}` : ''
+    return apiRequest(`/admin/orders/stats${query}`, { method: 'GET' })
   },
 
   getAdminOrderById(id) {

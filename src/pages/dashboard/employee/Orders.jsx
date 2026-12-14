@@ -30,9 +30,12 @@ import {
 import Pagination from '../../../components/common/Pagination';
 import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
+import CourierDispatchPanel from '../../../components/dashboard/courier/CourierDispatchPanel';
+import BulkCourierDialog from '../../../components/dashboard/courier/BulkCourierDialog';
 import { useAuth } from '../../../features/auth/useAuth';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
+import { courierApi } from '../../../features/dashboard/courier/courierApi';
 import { formatCurrency, toEnglishDigits } from '../../../utils/format';
 import { getKpiTone } from '../../../utils/statCardTones';
 import { PUBLISHER } from './counterOrders/invoiceUtils';
@@ -304,7 +307,8 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     };
   });
 
-  const orderStatus = normalizeOrderStatus(rawOrder.status);
+  // The list API sends orderStatus; the detail API may send status.
+  const orderStatus = normalizeOrderStatus(rawOrder.orderStatus ?? rawOrder.status);
   const deliveryStatus = normalizeDeliveryStatus(rawOrder.deliveryStatus, orderStatus);
 
   const computedSubtotal = items.reduce(
@@ -365,6 +369,7 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     addrObj?.fullName ||
     rawOrder.customerName ||
     rawOrder.user?.name ||
+    rawOrder.shopName ||
     'Customer';
   const phone = addrObj?.phone || rawOrder.phone || rawOrder.user?.phone || '';
   const email = rawOrder.email || rawOrder.user?.email || '';
@@ -407,7 +412,8 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     by: t.actor?.name || t.by || t.staffName || '',
   }));
 
-  const displayId = rawOrder.orderNumber || rawOrder.code || rawOrder.id;
+  const displayId =
+    rawOrder.orderNo || rawOrder.orderNumber || rawOrder.code || rawOrder.id;
 
   const row = {
     id: rawOrder.id,
@@ -450,8 +456,11 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     cod,
     payments: paymentsList,
     timeline,
-    uniqueBooks: items.length,
-    copies: items.reduce((s, i) => s + num(i.quantity), 0),
+    // List rows carry only counts; a detail fetch carries the items.
+    uniqueBooks: items.length || num(rawOrder.itemCount),
+    copies: items.length
+      ? items.reduce((s, i) => s + num(i.quantity), 0)
+      : num(rawOrder.copiesCount),
     day,
     ts: new Date(placedAt).getTime() || 0,
     deliveredDay: rawOrder.deliveredAt
@@ -776,6 +785,7 @@ function OrderDetailsModal({
   couriers,
   staffOptions,
   api,
+  isAdmin,
   onClose,
 }) {
   const [detailRow, setDetailRow] = useState(row);
@@ -1317,7 +1327,23 @@ function OrderDetailsModal({
                 </ol>
               </div>
 
-              {/* Right: Courier & Staff Assignment */}
+              {/* Right: Courier API parcel + manual Courier & Staff Assignment */}
+              <div className="space-y-3">
+              <CourierDispatchPanel
+                row={activeRow}
+                isAdmin={isAdmin}
+                onOrderUpdated={(raw) => {
+                  const updated = api.applyServerOrder(raw);
+                  if (updated) {
+                    setDetailRow(updated);
+                    setCourierForm({
+                      courierId: updated.courierId || '',
+                      trackingNo: updated.tracking || '',
+                    });
+                    setDeliveryStatusDraft(updated.deliveryStatus);
+                  }
+                }}
+              />
               <form
                 onSubmit={handleSaveCourier}
                 className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-xs"
@@ -1377,6 +1403,7 @@ function OrderDetailsModal({
                   </Field>
                 </div>
               </form>
+              </div>
             </div>
           </Section>
         </div>
@@ -1546,14 +1573,20 @@ function Orders() {
   const [detailId, setDetailId] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [bulkDef, setBulkDef] = useState(null);
+  const [bulkCourierOpen, setBulkCourierOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const [ordersRes, statsRes, couriersRes, issuesRes, booksRes, usersRes] =
         await Promise.allSettled([
-          ordersApi.getAdminOrders({ page: 1, limit: 100, sort: 'placedAt' }),
-          ordersApi.getAdminOrderStats(),
+          ordersApi.getAdminOrders({
+            page: 1,
+            limit: 100,
+            sort: 'placedAt',
+            channel: 'WEBSITE',
+          }),
+          ordersApi.getAdminOrderStats({ channel: 'WEBSITE' }),
           ordersApi.getCouriers(),
           ordersApi.getOrderIssues({ page: 1, limit: 50 }),
           booksApi.getBooks({ page: 1, limit: 100 }),
@@ -1618,6 +1651,32 @@ function Orders() {
     }
   }, []);
 
+  const [syncingCouriers, setSyncingCouriers] = useState(false);
+  const syncCourierParcels = useCallback(async () => {
+    setSyncingCouriers(true);
+    try {
+      const res = await courierApi.syncOpenShipments();
+      const { checked = 0, updated = 0, failed = [], hasMore } = res?.data || {};
+      if (!checked) {
+        toast.success('No open courier parcels to sync.');
+      } else {
+        toast.success(
+          `Checked ${checked} parcel${checked > 1 ? 's' : ''}, ${updated} updated${
+            hasMore ? '. Click again for more.' : '.'
+          }`,
+        );
+        if (updated) await loadAll();
+      }
+      if (failed.length) {
+        toast.error(`${failed.length} could not be checked: ${failed[0].message}`);
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Could not sync courier parcels');
+    } finally {
+      setSyncingCouriers(false);
+    }
+  }, [loadAll]);
+
   const today = todayLocal();
 
   const rows = useMemo(
@@ -1659,6 +1718,14 @@ function Orders() {
   const api = useMemo(
     () => ({
       normalizeSingleOrder: (raw) => buildRow(raw, books, pinnedIds, printedIds),
+
+      // Courier API booking/sync returns the updated order from the server.
+      applyServerOrder: (raw) => {
+        if (!raw?.id) return null;
+        upsertOrderInState(raw);
+        refreshCouriers();
+        return buildRow(raw, books, pinnedIds, printedIds);
+      },
       askConfirm: setConfirm,
 
       moveOrder: async (row, to, note = '') => {
@@ -1803,7 +1870,7 @@ function Orders() {
         openPrint(list.map(labelHtml).join(''), 'Shipping labels');
       },
     }),
-    [books, loadAll, markPrinted, pinnedIds, printedIds, upsertOrderInState],
+    [books, loadAll, markPrinted, pinnedIds, printedIds, refreshCouriers, upsertOrderInState],
   );
 
   /* ----- summary cards ----- */
@@ -2337,6 +2404,16 @@ function Orders() {
             </div>
             <button
               type="button"
+              onClick={syncCourierParcels}
+              disabled={syncingCouriers}
+              className={btnOutline}
+              title="Pull the latest status of open Steadfast / Pathao parcels"
+            >
+              <FiTruck size={14} className={syncingCouriers ? 'animate-pulse' : ''} />
+              <span>{syncingCouriers ? 'Syncing…' : 'Sync Courier'}</span>
+            </button>
+            <button
+              type="button"
               onClick={loadAll}
               disabled={loading}
               className={btnOutline}
@@ -2627,6 +2704,17 @@ function Orders() {
                                 {def.label}
                               </button>
                             ))}
+                            <div className="my-1 border-t border-slate-100" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBulkMenu(false);
+                                setBulkCourierOpen(true);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-blue-700 hover:bg-blue-50"
+                            >
+                              <FiTruck size={14} /> Send to courier (API)
+                            </button>
                             <div className="my-1 border-t border-slate-100" />
                             <button
                               type="button"
@@ -3043,7 +3131,21 @@ function Orders() {
           couriers={couriers}
           staffOptions={staffOptions}
           api={api}
+          isAdmin={canLoadStaff}
           onClose={() => setDetailId(null)}
+        />
+      )}
+
+      {bulkCourierOpen && (
+        <BulkCourierDialog
+          rows={selectedRows}
+          onClose={() => setBulkCourierOpen(false)}
+          onDone={() => {
+            setBulkCourierOpen(false);
+            setSelected(new Set());
+            refreshCouriers();
+            loadAll();
+          }}
         />
       )}
 

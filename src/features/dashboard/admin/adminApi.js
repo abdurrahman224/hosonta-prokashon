@@ -33,16 +33,18 @@ function getPayoutRows(response) {
         : []
 
   return rows.map((payout) => {
-    const author = payout.author || payout.user || {}
+    // Backend shape: author: { id (author profile id), user: { id, name, email } }
+    const author = payout.author || {}
+    const authorUser = author.user || payout.user || {}
     const rawStatus = String(payout.status || 'PENDING').toLowerCase()
     const status = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)
 
     return {
       ...payout,
       id: String(payout.id),
-      userId: String(payout.userId || author.id || ''),
-      authorName: payout.authorName || author.name || 'Author',
-      authorEmail: payout.authorEmail || author.email || '',
+      userId: String(author.id || payout.userId || ''),
+      authorName: payout.authorName || authorUser.name || author.name || 'Author',
+      authorEmail: payout.authorEmail || authorUser.email || author.email || '',
       method: payout.method || payout.paymentMethod || '',
       account: payout.account || payout.accountNo || payout.accountNumber || '',
       requestedAt: payout.requestedAt || payout.createdAt || '',
@@ -141,8 +143,9 @@ export const adminApi = {
     ),
   updatePayout: ({ id, status, adminNote = '' }) => {
     const normalizedStatus = String(status || '').toUpperCase()
-    if (!['PAID', 'REJECTED'].includes(normalizedStatus)) {
-      throw new Error('Payout status must be PAID or REJECTED.')
+    // Backend flow: PENDING -> APPROVED | REJECTED, APPROVED -> PAID | REJECTED.
+    if (!['APPROVED', 'PAID', 'REJECTED'].includes(normalizedStatus)) {
+      throw new Error('Payout status must be APPROVED, PAID or REJECTED.')
     }
     return apiRequest(`/payouts/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -153,6 +156,14 @@ export const adminApi = {
           : {}),
       },
     })
+  },
+
+  // Per-book royalty breakdown (copies sold, royalty earned). Totals are in `meta`.
+  getBookRoyalties: ({ page = 1, limit = 100, authorId, search } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    if (authorId) params.set('authorId', String(authorId))
+    if (search) params.set('search', String(search))
+    return apiRequest(`/admin/royalties/books?${params.toString()}`, { method: 'GET' })
   },
 
   // Settings

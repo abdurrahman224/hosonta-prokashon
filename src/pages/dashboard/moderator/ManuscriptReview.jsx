@@ -105,6 +105,7 @@ function StatusPill({ status }) {
 function ManuscriptModal({
   manuscript,
   canReview,
+  canConvert,
   editors,
   editorsLoading,
   editorsError,
@@ -113,9 +114,21 @@ function ManuscriptModal({
 }) {
   const [feedback, setFeedback] = useState(manuscript?.feedback || '');
   const [busy, setBusy] = useState(false);
-  const [editorId, setEditorId] = useState(
-    String(manuscript?.editorId || manuscript?.assignedEditor?.id || ''),
+  const currentEditorId = String(
+    manuscript?.editorId || manuscript?.assignedEditor?.id || '',
   );
+  const [editorId, setEditorId] = useState(currentEditorId);
+  // Keep the current editor selectable even if they are not in the loaded list.
+  const editorOptions =
+    currentEditorId && !editors.some(editor => String(editor.id) === currentEditorId)
+      ? [
+          {
+            id: currentEditorId,
+            name: manuscript?.editorName || manuscript?.editor?.name || 'Current editor',
+          },
+          ...editors,
+        ]
+      : editors;
   const [categories, setCategories] = useState([]);
   const [publishers, setPublishers] = useState([]);
   const [categoryId, setCategoryId] = useState('');
@@ -131,7 +144,8 @@ function ManuscriptModal({
   }, [onClose]);
 
   useEffect(() => {
-    if (String(manuscript?.status || '').toUpperCase() !== 'APPROVED') return;
+    // GET /publishers is STAFF-only and convert-to-book is ADMIN-only.
+    if (!canConvert || String(manuscript?.status || '').toUpperCase() !== 'APPROVED') return;
     let active = true;
     Promise.all([
       booksApi.getCategories(),
@@ -150,7 +164,7 @@ function ManuscriptModal({
     return () => {
       active = false;
     };
-  }, [manuscript?.status]);
+  }, [canConvert, manuscript?.status]);
 
   if (!manuscript) return null;
 
@@ -206,10 +220,15 @@ function ManuscriptModal({
   };
 
   const handleAssignEditor = async () => {
+    // PATCH /manuscripts/:id/assign requires an editor; unassigning is not supported.
+    if (!editorId) {
+      toast.error('Select an editor to assign.');
+      return;
+    }
     setBusy(true);
     try {
-      await moderatorApi.assignManuscript(manuscript.id, editorId || null);
-      toast.success(editorId ? 'Manuscript assigned.' : 'Manuscript unassigned.');
+      await moderatorApi.assignManuscript(manuscript.id, editorId);
+      toast.success('Manuscript assigned.');
       onDecisionUpdated();
     } catch (error) {
       toast.error(error.message || 'Failed to update manuscript assignment.');
@@ -469,8 +488,10 @@ function ManuscriptModal({
                         onChange={event => setEditorId(event.target.value)}
                         className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
                       >
-                        <option value="">Unassigned</option>
-                        {editors.map(editor => (
+                        <option value="" disabled>
+                          {currentEditorId ? 'Select editor' : 'Unassigned — select editor'}
+                        </option>
+                        {editorOptions.map(editor => (
                           <option key={editor.id} value={editor.id}>
                             {editor.name}
                           </option>
@@ -487,7 +508,7 @@ function ManuscriptModal({
                     )}
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !editorId || editorId === currentEditorId}
                       onClick={handleAssignEditor}
                       className="mt-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
@@ -495,7 +516,7 @@ function ManuscriptModal({
                     </button>
                   </div>
 
-                  {String(manuscript.status).toUpperCase() === 'APPROVED' && (
+                  {canConvert && String(manuscript.status).toUpperCase() === 'APPROVED' && (
                     <div className="mb-4 space-y-2 border-b border-slate-100 pb-4">
                       <p className="text-xs font-semibold text-slate-700">
                         Convert to book
@@ -622,8 +643,10 @@ function SortButton({ field, sort, onToggle, children }) {
 }
 
 function ManuscriptReview() {
-  const { can } = useAuth();
+  const { can, currentUser } = useAuth();
   const canReview = can(PERMISSIONS.MANUSCRIPTS_REVIEW);
+  // Super admins are normalized to 'admin'; convert-to-book is ADMIN_ROLES only.
+  const isAdmin = currentUser?.role === 'admin';
 
   const [editors, setEditors] = useState([]);
   const [editorsLoading, setEditorsLoading] = useState(canReview);
@@ -642,23 +665,49 @@ function ManuscriptReview() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sort, setSort] = useState({ key: 'submittedAt', dir: 'desc' });
 
+  // Editors: GET /employees is admin-only, so moderators use
+  // GET /follow-ups/assignees (active workers & moderators) instead.
   useEffect(() => {
     if (!canReview) return undefined;
     let active = true;
-    moderatorApi
-      .getEmployees({ page: 1, limit: 100 })
-      .then(response => {
-        if (active) {
-          setEditors(
-            response.data.filter(
-              editor => String(editor.status || 'ACTIVE').toUpperCase() === 'ACTIVE',
-            ),
-          );
+    Promise.allSettled([
+      isAdmin
+        ? moderatorApi.getEmployees({ page: 1, limit: 100 })
+        : Promise.resolve({ data: [] }),
+      moderatorApi.getFollowUpAssignees(),
+    ])
+      .then(([employeesResult, assigneesResult]) => {
+        if (!active) return;
+        const byId = new Map();
+        if (employeesResult.status === 'fulfilled') {
+          employeesResult.value.data
+            .filter(editor => String(editor.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+            .forEach(editor => byId.set(String(editor.id), editor));
         }
-      })
-      .catch(error => {
-        if (active) {
-          setEditorsError(error.message || 'Failed to load editors.');
+        if (assigneesResult.status === 'fulfilled') {
+          assigneesResult.value.forEach(staff => {
+            if (!byId.has(String(staff.id))) {
+              byId.set(String(staff.id), {
+                id: staff.id,
+                name: staff.name,
+                role: staff.apiRole || staff.role,
+                status: 'ACTIVE',
+              });
+            }
+          });
+        }
+        setEditors(
+          Array.from(byId.values()).sort((a, b) =>
+            String(a.name || '').localeCompare(String(b.name || '')),
+          ),
+        );
+        if (
+          employeesResult.status === 'rejected' &&
+          assigneesResult.status === 'rejected'
+        ) {
+          setEditorsError(
+            assigneesResult.reason?.message || 'Failed to load editors.',
+          );
         }
       })
       .finally(() => {
@@ -667,7 +716,7 @@ function ManuscriptReview() {
     return () => {
       active = false;
     };
-  }, [canReview]);
+  }, [canReview, isAdmin]);
 
   const loadManuscripts = useCallback(
     async (targetPage = page, targetLimit = limit) => {
@@ -1158,6 +1207,7 @@ function ManuscriptReview() {
           key={selectedManuscript.id}
           manuscript={selectedManuscript}
           canReview={canReview}
+          canConvert={isAdmin}
           editors={editors}
           editorsLoading={editorsLoading}
           editorsError={editorsError}

@@ -3,8 +3,6 @@ import {
   FiActivity,
   FiCheckCircle,
   FiClock,
-  FiCreditCard,
-  FiDollarSign,
   FiGlobe,
   FiLock,
   FiLogIn,
@@ -17,7 +15,6 @@ import toast from 'react-hot-toast';
 import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { useAuth } from '../../../features/auth/useAuth';
-import { getAllCosts } from '../../../features/dashboard/admin/costsApi';
 import {
   calculateEmployeeTenure,
   employeeApi,
@@ -26,6 +23,7 @@ import {
   formatShiftTime12h,
 } from '../../../features/dashboard/employee/employeeApi';
 import { userApi } from '../../../features/dashboard/user/userApi';
+import { isStrongBackendPassword, PASSWORD_RULE_MESSAGE } from '../../auth/authValidation';
 
 const formatCurrency = (value) =>
   `৳${Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
@@ -61,7 +59,6 @@ function EmployeeProfile() {
   const [hrProfile, setHrProfile] = useState(null);
   const [attendanceLogs, setAttendanceLogs] = useState([]);
   const [activities, setActivities] = useState([]);
-  const [salaryRecords, setSalaryRecords] = useState([]);
 
   const [activityForm, setActivityForm] = useState({
     title: '',
@@ -79,12 +76,12 @@ function EmployeeProfile() {
   const loadProfileData = useCallback(async () => {
     setLoading(true);
     try {
-      const [meRes, empRes, attRes, actRes, costsRes] = await Promise.allSettled([
+      // Salary records live under /costs, which is admin-only, so they are not loaded here.
+      const [meRes, empRes, attRes, actRes] = await Promise.allSettled([
         userApi.getMyProfile(),
         employeeApi.getMyEmployeeProfile(),
         employeeApi.getMyAttendance({ page: 1, limit: 20 }),
         employeeApi.getMyActivities({ page: 1, limit: 20 }),
-        getAllCosts(),
       ]);
 
       let resolvedEmp = null;
@@ -113,51 +110,31 @@ function EmployeeProfile() {
       if (actRes.status === 'fulfilled') {
         setActivities(Array.isArray(actRes.value?.data) ? actRes.value.data : []);
       }
-
-      if (costsRes.status === 'fulfilled' && Array.isArray(costsRes.value)) {
-        const myId = resolvedEmp?.id || resolvedUser?.id || currentUser?.id;
-        const myEmail = String(
-          resolvedEmp?.email || resolvedUser?.email || currentUser?.email || '',
-        ).toLowerCase();
-        const myName = String(
-          resolvedEmp?.name || resolvedUser?.name || currentUser?.name || '',
-        ).toLowerCase();
-
-        const matchedSalaries = costsRes.value.filter((item) => {
-          const typeUpper = String(item.type || item.category || '').toUpperCase();
-          if (typeUpper !== 'SALARY') return false;
-          const empIdMatch = item.employeeId && myId && String(item.employeeId) === String(myId);
-          const emailMatch =
-            item.employee?.email && myEmail && String(item.employee.email).toLowerCase() === myEmail;
-          const nameMatch =
-            item.employee?.name && myName && String(item.employee.name).toLowerCase() === myName;
-          return empIdMatch || emailMatch || nameMatch;
-        });
-        setSalaryRecords(matchedSalaries);
-      }
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.email, currentUser?.id, currentUser?.name, syncCurrentUser]);
+  }, [syncCurrentUser]);
 
   useEffect(() => {
-    loadProfileData();
+    const loadTimer = window.setTimeout(loadProfileData, 0);
     const timer = window.setInterval(() => setNowTick(new Date()), 30000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(loadTimer);
+      window.clearInterval(timer);
+    };
   }, [loadProfileData]);
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // Local calendar date (attendance work dates are Bangladesh dates, not UTC).
+  const todayStr = `${nowTick.getFullYear()}-${String(nowTick.getMonth() + 1).padStart(
+    2,
+    '0',
+  )}-${String(nowTick.getDate()).padStart(2, '0')}`;
 
   const todayRecord = useMemo(() => {
     const matchToday = attendanceLogs.find((r) => r.date === todayStr);
     if (matchToday) return matchToday;
     return attendanceLogs.find((r) => r.inAt && !r.outAt) || null;
   }, [attendanceLogs, todayStr]);
-
-  const totalPaid = useMemo(
-    () => salaryRecords.reduce((sum, item) => sum + Number(item.amount || 0), 0),
-    [salaryRecords],
-  );
 
   const isCheckedIn = Boolean(todayRecord?.inAt);
   const isCheckedOut = Boolean(todayRecord?.outAt);
@@ -196,11 +173,15 @@ function EmployeeProfile() {
       toast.error('Please enter an activity title.');
       return;
     }
+    if (!activityForm.description.trim()) {
+      toast.error('Please add a few details about the activity.');
+      return;
+    }
     setAddingActivity(true);
     try {
       const res = await employeeApi.createActivity({
-        title: activityForm.title,
-        description: activityForm.description,
+        title: activityForm.title.trim(),
+        description: activityForm.description.trim(),
       });
       if (res?.data) {
         setActivities((prev) => [res.data, ...prev]);
@@ -269,8 +250,8 @@ function EmployeeProfile() {
       toast.error('Enter your current password.');
       return;
     }
-    if (passwords.next.length < 6) {
-      toast.error('New password must be at least 6 characters.');
+    if (!isStrongBackendPassword(passwords.next)) {
+      toast.error(PASSWORD_RULE_MESSAGE);
       return;
     }
     setSavingPassword(true);
@@ -479,15 +460,14 @@ function EmployeeProfile() {
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">Total Salary Received</p>
+          <p className="text-xs font-semibold text-slate-500">Monthly Base Salary</p>
           <p className="mt-1 font-heading text-lg font-bold text-emerald-700">
-            {formatCurrency(totalPaid)}
+            {hrProfile?.monthlySalary != null
+              ? formatCurrency(hrProfile.monthlySalary)
+              : 'Not set'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Base:{' '}
-            {hrProfile?.monthlySalary != null
-              ? `${formatCurrency(hrProfile.monthlySalary)}/mo`
-              : 'Not set'}
+            Contact the admin office for payment records.
           </p>
         </div>
       </div>
@@ -497,7 +477,7 @@ function EmployeeProfile() {
         <div className="flex flex-wrap gap-1 border-b border-slate-100 p-2 sm:px-4">
           {[
             { id: 'attendance', label: 'My In / Out Log', icon: FiClock },
-            { id: 'activity', label: 'Activity & Salary', icon: FiCreditCard },
+            { id: 'activity', label: 'Activity Log', icon: FiActivity },
             { id: 'profile', label: 'Profile & Password', icon: FiUser },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -585,8 +565,8 @@ function EmployeeProfile() {
         )}
 
         {activeTab === 'activity' && (
-          <div className="grid gap-6 p-4 sm:p-5 lg:grid-cols-2">
-            <div className="space-y-4">
+          <div className="p-4 sm:p-5">
+            <div className="max-w-2xl space-y-4">
               <form
                 onSubmit={handleCreateActivity}
                 className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5"
@@ -613,7 +593,8 @@ function EmployeeProfile() {
                         description: e.target.value,
                       }))
                     }
-                    placeholder="Optional details or memo reference..."
+                    placeholder="Details or memo reference (required)"
+                    required
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-primary"
                   />
                   <button
@@ -653,34 +634,6 @@ function EmployeeProfile() {
                     ))
                   )}
                 </div>
-              </div>
-            </div>
-
-            <div>
-              <h3 className="mb-3 flex items-center gap-2 font-heading text-sm font-bold text-slate-900">
-                <FiDollarSign className="text-emerald-600" /> Salary & Payout History
-              </h3>
-              <div className="space-y-2.5">
-                {salaryRecords.length === 0 ? (
-                  <p className="text-xs text-slate-500">No salary payments recorded yet.</p>
-                ) : (
-                  salaryRecords.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-3"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">
-                          {rec.title || rec.type || 'Salary'} • {formatDate(rec.date || rec.createdAt)}
-                        </p>
-                        <p className="text-[11px] text-slate-500">{rec.note || '—'}</p>
-                      </div>
-                      <span className="font-heading text-sm font-bold text-emerald-700">
-                        {formatCurrency(rec.amount)}
-                      </span>
-                    </div>
-                  ))
-                )}
               </div>
             </div>
           </div>

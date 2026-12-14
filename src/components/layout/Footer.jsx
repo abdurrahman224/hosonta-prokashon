@@ -1,5 +1,6 @@
 import { FiFacebook, FiInstagram, FiMail, FiMapPin, FiPhone, FiYoutube } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
+import { useSiteInfo } from '../../hooks/usePublicSettings'
 
 const quickLinks = [
   { key: 'home', to: '/', label: 'হোম' },
@@ -8,7 +9,17 @@ const quickLinks = [
   { key: 'about', to: '/about', label: 'আমাদের সম্পর্কে' },
 ]
 
+const socialClass =
+  'rounded-full border border-white/15 p-2.5 text-white/70 transition hover:border-primary hover:text-primary'
+
 function Footer() {
+  const site = useSiteInfo()
+  const socials = [
+    { href: site.facebook, label: 'ফেসবুক', icon: <FiFacebook /> },
+    { href: site.instagram, label: 'ইনস্টাগ্রাম', icon: <FiInstagram /> },
+    { href: site.youtube, label: 'ইউটিউব', icon: <FiYoutube /> },
+  ].filter((item) => item.href)
+
   return (
     <footer className="bg-dark text-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 md:grid-cols-2 md:px-8 lg:grid-cols-4">
@@ -21,9 +32,9 @@ function Footer() {
               প্রকাশন
             </span>
           </Link>
-          <p className="mt-5 max-w-md leading-8 text-white/65">
-            বাংলা সাহিত্য, জ্ঞান ও সৃজনশীলতার সমৃদ্ধ প্রকাশনা। পাঠকের হাতে মানসম্মত বই পৌঁছে দেওয়াই আমাদের অঙ্গীকার।
-          </p>
+          {site.about && (
+            <p className="mt-5 max-w-md leading-8 text-white/65">{site.about}</p>
+          )}
         </div>
 
         <div>
@@ -45,49 +56,50 @@ function Footer() {
         <div>
           <h2 className="font-heading text-lg font-semibold text-white">যোগাযোগ</h2>
           <ul className="mt-4 space-y-3 text-white/65">
-            <li className="flex items-start gap-3">
-              <FiMapPin className="mt-1 shrink-0 text-primary" />
-              <span>ঢাকা, বাংলাদেশ</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <FiPhone className="shrink-0 text-primary" />
-              <span>+৮৮০ ১৭১১-০০০০০০</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <FiMail className="shrink-0 text-primary" />
-              <span>info@hosontoprokashon.com</span>
-            </li>
+            {site.address && (
+              <li className="flex items-start gap-3">
+                <FiMapPin className="mt-1 shrink-0 text-primary" />
+                <span>{site.address}</span>
+              </li>
+            )}
+            {site.phone && (
+              <li className="flex items-center gap-3">
+                <FiPhone className="shrink-0 text-primary" />
+                <a href={`tel:${site.phone.replace(/[^\d+]/g, '')}`} className="transition hover:text-primary">
+                  {site.phone}
+                </a>
+              </li>
+            )}
+            {site.email && (
+              <li className="flex items-center gap-3">
+                <FiMail className="shrink-0 text-primary" />
+                <a href={`mailto:${site.email}`} className="break-all transition hover:text-primary">
+                  {site.email}
+                </a>
+              </li>
+            )}
           </ul>
-          <div className="mt-6 flex gap-3">
-            <a
-              href="https://www.facebook.com/hosontoprokashoni/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="ফেসবুক"
-              className="rounded-full border border-white/15 p-2.5 text-white/70 transition hover:border-primary hover:text-primary"
-            >
-              <FiFacebook />
-            </a>
-            <a
-              href="#instagram"
-              aria-label="ইনস্টাগ্রাম"
-              className="rounded-full border border-white/15 p-2.5 text-white/70 transition hover:border-primary hover:text-primary"
-            >
-              <FiInstagram />
-            </a>
-            <a
-              href="#youtube"
-              aria-label="ইউটিউব"
-              className="rounded-full border border-white/15 p-2.5 text-white/70 transition hover:border-primary hover:text-primary"
-            >
-              <FiYoutube />
-            </a>
-          </div>
+          {socials.length > 0 && (
+            <div className="mt-6 flex gap-3">
+              {socials.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={item.label}
+                  className={socialClass}
+                >
+                  {item.icon}
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-7xl px-5 py-5 text-center text-sm text-white/50 md:px-8">
-          © {new Date().getFullYear()} হসন্ত প্রকাশন। সর্বস্বত্ব সংরক্ষিত।
+          © {new Date().getFullYear()} {site.siteName}। সর্বস্বত্ব সংরক্ষিত।
         </p>
       </div>
     </footer>

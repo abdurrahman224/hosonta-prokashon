@@ -6,6 +6,13 @@ export const ROLES = {
   USER: 'user',
 }
 
+// Roles that can buy online: cart, checkout, orders, wishlist, addresses.
+export const CUSTOMER_ROLES = [ROLES.USER, ROLES.AUTHOR]
+
+export function isCustomerRole(role) {
+  return CUSTOMER_ROLES.includes(role)
+}
+
 export const ROLE_LABELS = {
   [ROLES.ADMIN]: 'Admin',
   [ROLES.MODERATOR]: 'Moderator',
@@ -88,6 +95,11 @@ export const ROLE_PERMISSIONS = {
     PERMISSIONS.OWN_SALES_READ,
     PERMISSIONS.REVIEW_VIEW_OWN_BOOKS,
     PERMISSIONS.REVIEW_REPORT,
+    PERMISSIONS.SHOP_BUY,
+    PERMISSIONS.CART_USE,
+    PERMISSIONS.WISHLIST_USE,
+    PERMISSIONS.OWN_ORDERS_READ,
+    PERMISSIONS.OWN_ADDRESSES_MANAGE,
   ],
   [ROLES.EMPLOYEE]: [
     PERMISSIONS.BOOKS_READ,
@@ -95,7 +107,6 @@ export const ROLE_PERMISSIONS = {
     PERMISSIONS.STOCK_MANAGE,
     PERMISSIONS.SUPPORT_READ,
     PERMISSIONS.OWN_PROFILE_MANAGE,
-    PERMISSIONS.EXPENSE_PROFILES_MANAGE,
     PERMISSIONS.LIVE_CHAT_ACCESS,
   ],
   [ROLES.USER]: [

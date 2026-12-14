@@ -40,7 +40,6 @@ function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: ext
     return result.sort((first, second) => {
       if (sort === 'old')
         return new Date(first.createdAt) - new Date(second.createdAt);
-      if (sort === 'helpful') return second.helpfulCount - first.helpfulCount;
       if (sort === 'high') return second.rating - first.rating;
       if (sort === 'low') return first.rating - second.rating;
       return new Date(second.createdAt) - new Date(first.createdAt);
@@ -59,7 +58,7 @@ function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: ext
           {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} স্টার</option>)}
         </select>
         <select value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-md border border-dark/10 bg-white px-3 py-3 text-dark">
-          <option value="new">নতুন</option><option value="old">পুরনো</option><option value="helpful">সবচেয়ে সহায়ক</option><option value="high">বেশি রেটিং</option><option value="low">কম রেটিং</option>
+          <option value="new">নতুন</option><option value="old">পুরনো</option><option value="high">বেশি রেটিং</option><option value="low">কম রেটিং</option>
         </select>
       </div> */}
       {/* <label className="mt-3 inline-flex items-center gap-2 text-sm text-dark-muted">

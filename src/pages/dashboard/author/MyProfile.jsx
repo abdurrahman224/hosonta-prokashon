@@ -20,6 +20,7 @@ import {
   getUploadedFileUrl,
   uploadsApi,
 } from '../../../features/uploads/uploadsApi';
+import { isStrongBackendPassword, PASSWORD_RULE_MESSAGE } from '../../auth/authValidation';
 
 const BIO_LIMIT = 300;
 
@@ -154,8 +155,8 @@ function MyProfile() {
       setPasswordError('Enter your current password.');
       return;
     }
-    if (passwords.next.length < 6) {
-      setPasswordError('New password must be at least 6 characters.');
+    if (!isStrongBackendPassword(passwords.next)) {
+      setPasswordError(PASSWORD_RULE_MESSAGE);
       return;
     }
     if (passwords.next !== passwords.confirm) {
@@ -333,7 +334,7 @@ function MyProfile() {
                 Change password
               </h2>
               <p className="mt-1 text-sm text-dark/60">
-                Use at least 6 characters. A longer password is safer.
+                Use at least 8 characters with letters and numbers.
               </p>
             </div>
           </div>

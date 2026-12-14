@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { RoutePageSkeleton } from '../components/common/Skeleton'
+import { FEATURES } from '../config/features'
 import ProtectedRoute from './common/ProtectedRoute'
 import { publicRoutes, commonDashboardRoutes, notFoundRoute } from './common/commonRoutes'
 import adminRoutes from './admin/adminRoutes'
@@ -21,7 +22,12 @@ function AppRoutes() {
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         {publicRoutes}
-        <Route path="/live-chat" element={<PublicLiveChatPage />} />
+        <Route
+          path="/live-chat"
+          element={
+            FEATURES.messaging ? <PublicLiveChatPage /> : <Navigate to="/contact" replace />
+          }
+        />
         <Route
           element={
             <ProtectedRoute

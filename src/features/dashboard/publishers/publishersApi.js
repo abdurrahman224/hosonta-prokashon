@@ -5,7 +5,9 @@ export function normalizeApiPublisher(raw) {
   const nameBn = raw.nameBn || raw.name || raw.nameEn || ''
   const nameEn = raw.nameEn || raw.nameBn || raw.name || ''
   const logoUrl = raw.logoUrl || raw.logo || ''
-  const status = String(raw.status || 'ACTIVE').toUpperCase()
+  // Backend uses UserStatus (ACTIVE | SUSPENDED); the UI calls SUSPENDED 'INACTIVE'.
+  const rawStatus = String(raw.status || 'ACTIVE').toUpperCase()
+  const status = rawStatus === 'SUSPENDED' ? 'INACTIVE' : rawStatus
 
   return {
     ...raw,
@@ -101,8 +103,9 @@ function buildPublisherBody(input = {}) {
   const logoUrl = String(input.logoUrl ?? input.logo ?? '').trim()
   const description = String(input.description || '').trim()
   const status =
-    String(input.status || 'ACTIVE').toUpperCase() === 'INACTIVE'
-      ? 'INACTIVE'
+    String(input.status || 'ACTIVE').toUpperCase() === 'INACTIVE' ||
+    String(input.status || '').toUpperCase() === 'SUSPENDED'
+      ? 'SUSPENDED'
       : 'ACTIVE'
 
   return {
