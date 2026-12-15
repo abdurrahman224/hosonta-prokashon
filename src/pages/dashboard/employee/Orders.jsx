@@ -32,6 +32,12 @@ import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import CourierDispatchPanel from '../../../components/dashboard/courier/CourierDispatchPanel';
 import BulkCourierDialog from '../../../components/dashboard/courier/BulkCourierDialog';
+import {
+  FraudBadge,
+  FraudCheckModal,
+  FraudCheckPanel,
+} from '../../../components/dashboard/fraud/FraudCheck';
+import { useFraudLookup } from '../../../features/dashboard/fraud/useFraudLookup';
 import { useAuth } from '../../../features/auth/useAuth';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
@@ -786,6 +792,8 @@ function OrderDetailsModal({
   staffOptions,
   api,
   isAdmin,
+  fraudSaved,
+  onFraudResult,
   onClose,
 }) {
   const [detailRow, setDetailRow] = useState(row);
@@ -1130,6 +1138,16 @@ function OrderDetailsModal({
                 ['Note', order.note],
                 ['Previous Orders', String(previousOrders)],
               ]}
+            />
+          </Section>
+
+          {/* Courier history of this phone (FraudBD) */}
+          <Section title="Fraud Check">
+            <FraudCheckPanel
+              key={activeRow.id}
+              orderId={activeRow.id}
+              saved={fraudSaved}
+              onResult={onFraudResult}
             />
           </Section>
 
@@ -1571,6 +1589,7 @@ function Orders() {
   const [bulkMenu, setBulkMenu] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [detailId, setDetailId] = useState(null);
+  const [fraudOrder, setFraudOrder] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [bulkDef, setBulkDef] = useState(null);
   const [bulkCourierOpen, setBulkCourierOpen] = useState(false);
@@ -2043,6 +2062,7 @@ function Orders() {
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
   const pageRows = filtered.slice(start, start + pageSize);
+  const fraud = useFraudLookup(pageRows.map((r) => r.id));
   const cols = COLUMNS;
 
   const activeFilterCount = [
@@ -2304,8 +2324,19 @@ function Orders() {
         );
       case 'phone':
         return (
-          <span className="whitespace-nowrap text-slate-600">
+          <span className="inline-flex items-center gap-2 whitespace-nowrap text-slate-600">
             {toEnglishDigits(r.order.phone) || '—'}
+            {r.order.phone && (
+              <FraudBadge
+                result={fraud.results[r.id]}
+                onClick={() =>
+                  setFraudOrder({
+                    ...r.order,
+                    phone: toEnglishDigits(r.order.phone),
+                  })
+                }
+              />
+            )}
           </span>
         );
       case 'items':
@@ -3132,7 +3163,17 @@ function Orders() {
           staffOptions={staffOptions}
           api={api}
           isAdmin={canLoadStaff}
+          fraudSaved={fraud.results[detailRow.id]}
+          onFraudResult={fraud.remember}
           onClose={() => setDetailId(null)}
+        />
+      )}
+
+      {fraudOrder && (
+        <FraudCheckModal
+          order={fraudOrder}
+          onClose={() => setFraudOrder(null)}
+          onResult={fraud.remember}
         />
       )}
 

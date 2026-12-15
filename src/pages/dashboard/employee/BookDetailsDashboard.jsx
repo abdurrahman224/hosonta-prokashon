@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatIsbn } from '../../../utils/isbn';
 import {
   FiAlertCircle,
   FiArrowLeft,
@@ -697,13 +698,31 @@ export default function BookDetailsDashboard() {
               </div>
 
               <div>
-                <dt className="text-xs font-medium text-slate-500">
-                  ISBN / SKU
-                </dt>
+                <dt className="text-xs font-medium text-slate-500">ISBN</dt>
+                <dd className="mt-1 font-mono text-sm font-semibold text-slate-800">
+                  {book.isbn ? (
+                    formatIsbn(book.isbn)
+                  ) : (
+                    <span className="font-sans text-amber-700">
+                      Missing: edit the book to add it
+                    </span>
+                  )}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs font-medium text-slate-500">SKU</dt>
                 <dd className="mt-1 font-mono text-sm font-semibold text-slate-800">
                   {book.sku || `HP-${String(book.id).slice(0, 8)}`}
                 </dd>
               </div>
+
+              {book.translatorName && (
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">Translator</dt>
+                  <dd className="mt-1 font-medium text-slate-800">{book.translatorName}</dd>
+                </div>
+              )}
             </div>
           </div>
 

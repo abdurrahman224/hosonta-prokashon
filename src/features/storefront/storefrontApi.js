@@ -66,6 +66,8 @@ export function normalizeStoreBook(raw) {
     samplePdfUrl: raw.samplePdfUrl || '',
     description: raw.description || '',
     totalPages: raw.totalPages ?? null,
+    translatorName: raw.translatorName || '',
+    isbn: raw.isbn || '',
     coverType: raw.coverType || '',
     publishYear,
     publishedYear: publishYear,

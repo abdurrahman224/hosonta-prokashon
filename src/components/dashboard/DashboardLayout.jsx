@@ -41,6 +41,7 @@ function DashboardLayout() {
     Roles: 'রোল',
     'Total Cost': 'সর্বমোট খরচ',
     'All Books': 'সব বই',
+    Categories: 'ক্যাটাগরি',
     'Review Moderation': 'রিভিউ নিয়ন্ত্রণ',
     Authors: 'লেখক',
     Magazine: 'ম্যাগাজিন',

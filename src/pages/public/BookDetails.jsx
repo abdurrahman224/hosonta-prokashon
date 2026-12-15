@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatIsbn } from '../../utils/isbn';
 import {
   FiArrowLeft,
   FiBookOpen,
@@ -371,6 +372,12 @@ function BookDetails() {
                 {book.authorName || book.author}
               </Link>
             </p>
+            {book.translatorName && (
+              <p className="mt-0.5 text-xs text-dark-muted sm:text-sm">
+                অনুবাদক:{' '}
+                <span className="font-semibold text-dark">{book.translatorName}</span>
+              </p>
+            )}
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {bookCategories.map((cat, idx) => (
                 <Link
@@ -407,6 +414,7 @@ function BookDetails() {
                 label="পৃষ্ঠা সংখ্যা"
                 value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : ''}
               />
+              {book.isbn && <BookMeta label="ISBN" value={formatIsbn(book.isbn)} />}
             </dl>
 
             <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
