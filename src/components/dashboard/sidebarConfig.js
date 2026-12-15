@@ -5,6 +5,7 @@ import {
   FiDollarSign,
   FiFileText,
   FiGrid,
+  FiLayers,
   FiMail,
   FiMessageCircle,
   FiPackage,
@@ -83,6 +84,12 @@ export const sidebarConfig = {
       label: 'All Books',
       path: '/dashboard/books',
       icon: FiBookOpen,
+      permission: PERMISSIONS.BOOKS_READ,
+    },
+    {
+      label: 'Categories',
+      path: '/dashboard/categories',
+      icon: FiLayers,
       permission: PERMISSIONS.BOOKS_READ,
     },
     {
@@ -286,6 +293,12 @@ export const sidebarConfig = {
       label: 'Book Catalog',
       path: '/dashboard/books',
       icon: FiBookOpen,
+      permission: PERMISSIONS.BOOKS_READ,
+    },
+    {
+      label: 'Categories',
+      path: '/dashboard/categories',
+      icon: FiLayers,
       permission: PERMISSIONS.BOOKS_READ,
     },
     {
