@@ -14,6 +14,7 @@ import {
 } from 'react-icons/fi';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import WebhookSection from '../../../components/dashboard/courier/WebhookSection';
+import FraudCheckSettingsCard from '../../../components/dashboard/fraud/FraudCheckSettingsCard';
 import {
   COURIER_PROVIDERS,
   courierApi,
@@ -631,6 +632,8 @@ export default function CourierSettings() {
           </div>
         </>
       )}
+
+      <FraudCheckSettingsCard />
     </div>
   );
 }

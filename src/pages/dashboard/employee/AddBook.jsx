@@ -19,6 +19,7 @@ import ReactQuill from 'react-quill-new';
 import DatePicker from 'react-datepicker';
 import 'react-quill-new/dist/quill.snow.css';
 import 'react-datepicker/dist/react-datepicker.css';
+import { formatIsbn, normalizeIsbn } from '../../../utils/isbn';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
@@ -239,6 +240,8 @@ export default function AddBook() {
   const [authorName, setAuthorName] = useState(() =>
     currentUser?.role === 'author' ? currentUser?.name || '' : '',
   );
+  const [translatorName, setTranslatorName] = useState('');
+  const [isbn, setIsbn] = useState('');
   const [totalPages, setTotalPages] = useState('150');
   const [coverType, setCoverType] = useState('PAPERBACK');
   const [publishingYear, setPublishingYear] = useState(() =>
@@ -392,6 +395,8 @@ export default function AddBook() {
         setPublisherId(book.publisherId || '');
         setAuthorId(book.authorId || '');
         setAuthorName(book.authorName || book.author || '');
+        setTranslatorName(book.translatorName || '');
+        setIsbn(book.isbn ? formatIsbn(book.isbn) : '');
         setTotalPages(String(book.totalPages ?? book.pages ?? 150));
         setCoverType(
           String(book.coverType || 'PAPERBACK').toUpperCase() === 'HARDCOVER'
@@ -536,6 +541,12 @@ export default function AddBook() {
       errs.categoryId = 'Please select a category';
     if (!publisherId) errs.publisherId = 'Please select a publisher';
     if (!authorName.trim()) errs.authorName = 'Author name is required';
+    // Staff must enter the ISBN; authors submit without it (the publisher assigns it).
+    if (!isAuthor) {
+      if (!isbn.trim()) errs.isbn = 'ISBN is required';
+      else if (!normalizeIsbn(isbn))
+        errs.isbn = 'Not a valid ISBN-10 / ISBN-13. Check the digits.';
+    }
     if (!price || parseFloat(price) <= 0)
       errs.price = 'Please enter a valid price';
     if (isPreOrder) {
@@ -623,6 +634,8 @@ export default function AddBook() {
           (isAuthor ? currentUser?.name : '') ||
           'Unknown Author',
         ...(authorId ? { authorId } : {}),
+        translatorName: translatorName.trim() || null,
+        ...(isbn.trim() ? { isbn: normalizeIsbn(isbn) || isbn.trim() } : {}),
         // The API requires at least 1 page when set; send null when left blank.
         totalPages: parseInt(totalPages, 10) > 0 ? parseInt(totalPages, 10) : null,
         coverType: coverType === 'HARDCOVER' ? 'HARDCOVER' : 'PAPERBACK',
@@ -643,6 +656,7 @@ export default function AddBook() {
         categoryId: baseBody.categoryId,
         publisherId: baseBody.publisherId,
         authorName: baseBody.authorName,
+        translatorName: baseBody.translatorName,
         coverType: baseBody.coverType,
         price: baseBody.price,
         discountPercent: baseBody.discountPercent,
@@ -984,8 +998,8 @@ export default function AddBook() {
             </div>
           </div>
 
-          {/* Publisher | Author Account | Author Name */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {/* Publisher | Author Account | Author Name | Translator */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className={labelCls}>
                 Publisher <span className="text-red-500">*</span>
@@ -1054,7 +1068,59 @@ export default function AddBook() {
                 </span>
               )}
             </div>
+
+            <div>
+              <label className={labelCls} htmlFor="book-translator">
+                Translator (অনুবাদক)
+              </label>
+              <input
+                id="book-translator"
+                type="text"
+                placeholder="For translated books"
+                value={translatorName}
+                onChange={e => setTranslatorName(e.target.value)}
+                maxLength={200}
+                className={inputCls}
+              />
+            </div>
           </div>
+
+          {!isAuthor && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelCls} htmlFor="book-isbn">
+                  ISBN <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="book-isbn"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="978-984-XXXXX-X-X"
+                  value={isbn}
+                  onChange={e => {
+                    setIsbn(e.target.value);
+                    if (errors.isbn) setErrors({ ...errors, isbn: null });
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeIsbn(isbn);
+                    if (normalized) setIsbn(formatIsbn(normalized));
+                  }}
+                  maxLength={24}
+                  className={`${inputCls} ${errors.isbn ? 'border-red-500 focus:border-red-500' : ''}`}
+                />
+                {errors.isbn ? (
+                  <span className="mt-1 block text-xs text-red-500">
+                    {errors.isbn}
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-xs text-dark/50">
+                    International Standard Book Number from the book&apos;s back cover. A book
+                    can&apos;t be saved without it; it is also used for the barcode / QR code.
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Pages | Cover | Year | Royalty Rate */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
