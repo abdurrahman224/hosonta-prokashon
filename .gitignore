@@ -24,6 +24,4 @@ dist-ssr
 config.bat
 
 # Local environment
-.env
-.env.*
 !.env.example
