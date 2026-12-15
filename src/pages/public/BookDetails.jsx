@@ -415,7 +415,7 @@ function BookDetails() {
                 label="পৃষ্ঠা সংখ্যা"
                 value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : ''}
               />
-              {book.isbn && <BookMeta label="ISBN" value={formatIsbn(book.isbn)} />}
+              {/* {book.isbn && <BookMeta label="ISBN" value={formatIsbn(book.isbn)} />} */}
             </dl>
 
             <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
