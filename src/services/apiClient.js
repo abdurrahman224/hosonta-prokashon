@@ -1,5 +1,6 @@
 const REMOTE_API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'https://book-backend-sable.vercel.app/api/v1'
+  import.meta.env.VITE_API_BASE_URL ||
+  'https://book-backend-dx0t.onrender.com/api/v1';
 
 function resolveApiBaseUrl() {
   if (typeof window !== 'undefined') {

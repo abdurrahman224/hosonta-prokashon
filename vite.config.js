@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
-const DEFAULT_API_ORIGIN = 'https://book-backend-sable.vercel.app'
+const DEFAULT_API_ORIGIN = 'https://book-backend-dx0t.onrender.com/';
 
 // The browser always calls the relative /api/v1 on localhost; this proxy sends
 // those calls to the backend named in VITE_API_BASE_URL (or VITE_API_PROXY_TARGET).
