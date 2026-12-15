@@ -32,6 +32,11 @@ import {
   uploadsApi,
 } from '../../../features/uploads/uploadsApi';
 import Skeleton from '../../../components/common/Skeleton';
+import {
+  normalizeRichHtmlInput,
+  sanitizeRichHtml,
+  stripRichHtml,
+} from '../../../utils/richText';
 
 const QUILL_MODULES = {
   toolbar: [
@@ -406,7 +411,7 @@ export default function AddBook() {
         setPublishingYear(
           String(book.publishYear ?? book.publishedYear ?? new Date().getFullYear()),
         );
-        setDescription(book.description || '');
+        setDescription(normalizeRichHtmlInput(book.description || ''));
         setPrice(String(book.price ?? 0));
         setDiscount(String(book.discountPercent ?? 0));
         setWholesalePrice(String(book.wholesalePrice ?? 0));
@@ -618,7 +623,7 @@ export default function AddBook() {
               : 'PUBLISHED';
 
       const cleanDescription =
-        description.replace(/<(.|\n)*?>/g, '').trim() === '' ? '' : description;
+        stripRichHtml(description) === '' ? '' : sanitizeRichHtml(description);
 
       const parsedImageUrls = imageUrlsInput
         .split(/[\n,]+/)

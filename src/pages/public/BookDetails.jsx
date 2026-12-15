@@ -13,6 +13,7 @@ import {
 import toast from 'react-hot-toast';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookRow from '../../components/books/BookRow';
+import RichTextContent from '../../components/common/RichTextContent';
 import { BookDetailsSkeleton } from '../../components/common/Skeleton';
 import { getAuthorPath } from '../../utils/authorSlug';
 import {
@@ -301,7 +302,7 @@ function BookDetails() {
 
   return (
     <div className="bg-cream">
-      <main className="mx-auto max-w-6xl px-4 py-4 md:px-8 md:py-10">
+      <main className="mx-auto max-w-6xl px-4 py-4 [overflow-wrap:anywhere] md:px-8 md:py-10">
         <nav
           className="flex flex-wrap items-center gap-1.5 text-xs text-dark-muted sm:gap-2 sm:text-sm"
           aria-label="ব্রেডক্রাম্ব"
@@ -320,7 +321,7 @@ function BookDetails() {
         </nav>
 
         <section className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
-          <div className="mx-auto w-full max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
+          <div className="mx-auto w-full min-w-0 max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
             <TypingReadPrompt onClick={() => setIsPdfOpen(true)} />
             <div
               onClick={() => setIsPdfOpen(true)}
@@ -359,7 +360,7 @@ function BookDetails() {
             </div>
           </div>
 
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
               {book.title?.bn || book.title}
             </h1>
@@ -432,9 +433,10 @@ function BookDetails() {
                 </>
               )}
             </div>
-            <p className="mt-2.5 max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm">
-              {book.description?.bn || book.description}
-            </p>
+            <RichTextContent
+              content={book.description}
+              className="mt-2.5 max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm"
+            />
 
             <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
               <div className="flex items-center justify-between gap-2 sm:contents">

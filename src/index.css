@@ -50,6 +50,130 @@ select:focus-visible {
   border-color: var(--color-status-danger);
 }
 
+.rich-description h1,
+.rich-description h2,
+.rich-description h3,
+.rich-description h4 {
+  font-family: 'Anek Bangla', sans-serif;
+  font-weight: 700;
+  color: var(--color-ink);
+  line-height: 1.35;
+}
+
+.rich-description {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.rich-description h1 {
+  font-size: 1.5em;
+  margin: 0.75em 0 0.35em;
+}
+
+.rich-description h2 {
+  font-size: 1.3em;
+  margin: 0.65em 0 0.3em;
+}
+
+.rich-description h3 {
+  font-size: 1.125em;
+  margin: 0.55em 0 0.25em;
+}
+
+.rich-description p {
+  margin: 0.45em 0;
+  min-height: 1em;
+}
+
+.rich-description > *:first-child {
+  margin-top: 0;
+}
+
+.rich-description > *:last-child {
+  margin-bottom: 0;
+}
+
+.rich-description strong,
+.rich-description b {
+  font-weight: 700;
+}
+
+.rich-description em,
+.rich-description i {
+  font-style: italic;
+}
+
+.rich-description u {
+  text-decoration: underline;
+}
+
+.rich-description s,
+.rich-description strike {
+  text-decoration: line-through;
+}
+
+.rich-description ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+  margin: 0.5em 0;
+}
+
+.rich-description ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+  margin: 0.5em 0;
+}
+
+.rich-description li {
+  margin: 0.2em 0;
+}
+
+.rich-description li[data-list='bullet'] {
+  list-style-type: disc;
+}
+
+.rich-description li[data-list='ordered'] {
+  list-style-type: decimal;
+}
+
+.rich-description a {
+  color: var(--color-brand-hover, #b45309);
+  text-decoration: underline;
+  word-break: break-word;
+}
+
+.rich-description blockquote {
+  border-left: 3px solid var(--color-brand, #f5c542);
+  padding-left: 0.85rem;
+  margin: 0.6em 0;
+  font-style: italic;
+}
+
+.rich-description .ql-align-center {
+  text-align: center;
+}
+
+.rich-description .ql-align-right {
+  text-align: right;
+}
+
+.rich-description .ql-align-justify {
+  text-align: justify;
+}
+
+.rich-description .ql-indent-1 {
+  padding-left: 2em;
+}
+
+.rich-description .ql-indent-2 {
+  padding-left: 4em;
+}
+
+.rich-description .ql-indent-3 {
+  padding-left: 6em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

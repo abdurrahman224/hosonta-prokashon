@@ -28,6 +28,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import RichTextContent from '../../../components/common/RichTextContent';
 import Skeleton from '../../../components/common/Skeleton';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { getBookPath } from '../../../utils/bookSlug';
@@ -61,22 +62,6 @@ const formatDateTime = val => {
     minute: '2-digit',
   });
 };
-
-function stripHtmlTags(rawHtml) {
-  if (!rawHtml) return '';
-  const textWithBreaks = String(rawHtml)
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h1|h2|h3|h4|h5|h6)>/gi, '\n');
-
-  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
-    const doc = new DOMParser().parseFromString(textWithBreaks, 'text/html');
-    return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
-  }
-  return textWithBreaks
-    .replace(/<[^>]*>/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
 
 function StatusUpdateModal({ book, onClose, onUpdated }) {
   const [status, setStatus] = useState(
@@ -357,7 +342,6 @@ export default function BookDetailsDashboard() {
   const stockCount = Number(book.stock || 0);
   const alertLimit = Number(book.alertLimit ?? book.lowStockLimit ?? 5);
   const coverUrl = book.coverImageUrl || book.cover || FALLBACK_COVER;
-  const plainDescription = stripHtmlTags(book.description);
   const galleryImages = Array.isArray(book.imageUrls) ? book.imageUrls : [];
   const categoryLabel =
     book.categoryObj?.nameBn &&
@@ -834,15 +818,15 @@ export default function BookDetailsDashboard() {
             <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">
               Product Description
             </h2>
-            {plainDescription ? (
-              <div className="max-w-none whitespace-pre-line text-sm leading-relaxed text-slate-700">
-                {plainDescription}
-              </div>
-            ) : (
-              <p className="text-sm italic text-slate-400">
-                No description provided for this book.
-              </p>
-            )}
+            <RichTextContent
+              content={book.description}
+              className="max-w-none text-sm leading-relaxed text-slate-700"
+              emptyFallback={
+                <p className="text-sm italic text-slate-400">
+                  No description provided for this book.
+                </p>
+              }
+            />
           </div>
 
           {/* Section 4: Audit & Metadata */}
