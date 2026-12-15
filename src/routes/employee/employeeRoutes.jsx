@@ -23,6 +23,9 @@ const AddBook = lazy(
 const BookDetailsDashboard = lazy(
   () => import('../../pages/dashboard/employee/BookDetailsDashboard'),
 );
+const CategoryManagement = lazy(
+  () => import('../../pages/dashboard/admin/CategoryManagement'),
+);
 const PublishersManagement = lazy(
   () => import('../../pages/dashboard/admin/PublishersManagement'),
 );
@@ -35,6 +38,14 @@ const ExpenseProfiles = lazy(
 
 export const employeeRoutes = (
   <>
+    <Route
+      path="/dashboard/categories"
+      element={
+        <ProtectedRoute allowedRoles={['admin', 'employee']}>
+          <CategoryManagement />
+        </ProtectedRoute>
+      }
+    />
     <Route
       path="/dashboard/books"
       element={

@@ -101,6 +101,28 @@ const cartSlice = createSlice({
       state.items = []
       saveCart(state.key, state.items)
     },
+    /** Server cart after sign-in: keeps the larger quantity of each book. */
+    cartServerMerged(state, action) {
+      const items = state.items.map((item) => ({ ...item }))
+      for (const remote of action.payload || []) {
+        const quantity = Math.max(1, Number(remote.quantity) || 1)
+        const local = items.find((item) => String(item.bookId) === String(remote.bookId))
+        if (local) {
+          local.quantity = Math.max(Number(local.quantity) || 0, quantity)
+          if (!local.book && remote.book) local.book = remote.book
+        } else {
+          const stock = Number(remote.book?.stock ?? 0)
+          if (stock <= 0) continue
+          items.push({
+            bookId: remote.bookId,
+            quantity: Math.min(stock, quantity),
+            ...(remote.book ? { book: remote.book } : {}),
+          })
+        }
+      }
+      state.items = items
+      saveCart(state.key, state.items)
+    },
     lastAddedClosed(state) {
       state.lastAdded = null
     },
@@ -135,6 +157,7 @@ export const {
   cartItemRemoved,
   cartItemQuantityUpdated,
   cartCleared,
+  cartServerMerged,
   lastAddedClosed,
 } = cartSlice.actions
 

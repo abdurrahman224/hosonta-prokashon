@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit'
 import authReducer from '../features/auth/authSlice'
 import dataReducer from '../features/data/dataSlice'
 import cartReducer from '../features/cart/cartSlice'
+import { startCartSync } from '../features/cart/cartSync'
 import wishlistReducer from '../features/wishlist/wishlistSlice'
 import adminDashboardReducer from '../features/dashboard/admin/adminSlice'
 import employeeDashboardReducer from '../features/dashboard/employee/employeeSlice'
@@ -22,5 +23,7 @@ export const store = configureStore({
     commonDashboard: commonDashboardReducer,
   },
 })
+
+startCartSync(store)
 
 export default store

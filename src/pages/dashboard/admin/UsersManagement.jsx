@@ -30,6 +30,8 @@ import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
+import { PhoneFraudPanel } from '../../../components/dashboard/fraud/FraudCheck';
+import UserBookList from '../../../components/dashboard/users/UserBookList';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
@@ -902,7 +904,18 @@ export function UserDetailsView({
     [user.orders]
   );
 
-  const wishlistCount = Number(user.wishlistCount ?? user._count?.wishlist ?? 0);
+  const cartItems = Array.isArray(user.cartItems) ? user.cartItems : [];
+  const wishlistItems = Array.isArray(user.wishlist) ? user.wishlist : [];
+  const wishlistCount = Array.isArray(user.wishlist)
+    ? wishlistItems.length
+    : Number(user.wishlistCount ?? user._count?.wishlist ?? 0);
+  // Phone the courier calls: account phone, else the default/first address.
+  const deliveryPhone =
+    user.phone ||
+    (Array.isArray(user.addresses)
+      ? (user.addresses.find((a) => a.isDefault) || user.addresses[0])?.phone
+      : '') ||
+    '';
   const hasOwnFollowUpData = followUpData.userId === user.id;
   const userFollowUpLogs = useMemo(
     () =>
@@ -1137,7 +1150,9 @@ export function UserDetailsView({
         </div>
       </div>
 
-      {/* Tabs: Orders / Follow-Up History / Contact Info */}
+      {isCustomer && <PhoneFraudPanel phone={deliveryPhone} />}
+
+      {/* Tabs: Orders / Cart / Wishlist / Follow-Up History / Contact Info */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex overflow-x-auto border-b border-slate-200 bg-white px-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
@@ -1151,6 +1166,22 @@ export function UserDetailsView({
           >
             Recent Orders ({userOrders.length})
           </button>
+          {Array.isArray(user.cartItems) && ['cart', 'wishlist'].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs sm:text-sm font-semibold transition ${
+                activeTab === tab
+                  ? 'border-primary text-dark font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {tab === 'cart'
+                ? `Cart (${cartItems.length})`
+                : `Wishlist (${wishlistCount})`}
+            </button>
+          ))}
           {isCustomer && (
             <button
               type="button"
@@ -1369,6 +1400,15 @@ export function UserDetailsView({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {(activeTab === 'cart' || activeTab === 'wishlist') && (
+          <div className="p-4 sm:p-5">
+            <UserBookList
+              type={activeTab}
+              items={activeTab === 'cart' ? cartItems : wishlistItems}
+            />
           </div>
         )}
 
