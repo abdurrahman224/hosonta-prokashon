@@ -38,6 +38,8 @@ function acquire(key, mode) {
   if (!entry) {
     const socket = io(`${socketOrigin()}/chat`, {
       path: '/socket.io',
+      // Avoid polling-session affinity issues behind multi-instance proxies.
+      transports: ['websocket'],
       // Read the latest access token on every (re)connect.
       auth: (cb) => cb(credentialsFor(mode)),
       reconnectionDelay: 2_000,
