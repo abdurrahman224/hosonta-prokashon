@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { formatIsbn } from '../../utils/isbn';
 import {
   FiArrowLeft,
   FiBookOpen,
@@ -30,7 +29,6 @@ import ReviewForm from '../../components/reviews/ReviewForm';
 import ReviewList, {
   ReviewListSkeleton,
 } from '../../components/reviews/ReviewList';
-import StarRating from '../../components/reviews/StarRating';
 import useFormat from '../../hooks/useFormat';
 
 const TYPING_PROMPT = 'বইটি একটু পড়ুন';
@@ -85,10 +83,15 @@ function BookDetails() {
   });
   const [reviewsLoadedSlug, setReviewsLoadedSlug] = useState('');
   const [editingReview, setEditingReview] = useState(null);
-  const [authorBooks, setAuthorBooks] = useState([]);
-  const [authorBooksError, setAuthorBooksError] = useState('');
+  const [bookSuggestions, setBookSuggestions] = useState({
+    bookId: '',
+    authorBooks: [],
+    recommendationBooks: [],
+    error: '',
+  });
   const [selectedRating, setSelectedRating] = useState(0);
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false);
+  const [expandedDescriptionSlug, setExpandedDescriptionSlug] = useState('');
   const [isPdfOpen, setIsPdfOpen] = useState(
     () => new URLSearchParams(location.search).get('read') === '1',
   );
@@ -167,28 +170,36 @@ function BookDetails() {
   const book = apiState.loadedSlug === slug ? apiState.book : null;
 
   useEffect(() => {
-    if (!book?.authorId) {
-      setAuthorBooks([]);
-      setAuthorBooksError('');
-      return undefined;
-    }
+    if (!book?.id) return undefined;
     let active = true;
-    setAuthorBooksError('');
     storefrontApi
       .getStoreBooks({ page: 1, limit: 100, sort: 'newest' })
       .then(response => {
         if (!active) return;
         const books = Array.isArray(response?.data) ? response.data : [];
-        setAuthorBooks(
-          books.filter(
-            item => String(item.authorId) === String(book.authorId) && String(item.id) !== String(book.id),
+        setBookSuggestions({
+          bookId: String(book.id),
+          recommendationBooks: books.filter(
+            item => String(item.id) !== String(book.id),
           ),
-        );
+          authorBooks: book.authorId
+            ? books.filter(
+                item =>
+                  String(item.authorId) === String(book.authorId) &&
+                  String(item.id) !== String(book.id),
+              )
+            : [],
+          error: '',
+        });
       })
       .catch(error => {
         if (!active) return;
-        setAuthorBooks([]);
-        setAuthorBooksError(error.message || 'লেখকের বই লোড করা যায়নি।');
+        setBookSuggestions({
+          bookId: String(book.id),
+          authorBooks: [],
+          recommendationBooks: [],
+          error: error.message || 'লেখকের বই লোড করা যায়নি।',
+        });
       });
     return () => {
       active = false;
@@ -202,6 +213,14 @@ function BookDetails() {
   if (!book) {
     return <BookNotFound />;
   }
+
+  const currentBookSuggestions =
+    bookSuggestions.bookId === String(book.id) ? bookSuggestions : null;
+  const authorBooks = currentBookSuggestions?.authorBooks || [];
+  const recommendationBooks =
+    currentBookSuggestions?.recommendationBooks || [];
+  const authorBooksError = currentBookSuggestions?.error || '';
+  const isDescriptionExpanded = expandedDescriptionSlug === slug;
 
   const ratingStats =
     apiState.loadedSlug === slug && apiState.summary
@@ -236,6 +255,14 @@ function BookDetails() {
   const relatedBooks = Array.isArray(stockedBook.relatedBooks)
     ? stockedBook.relatedBooks
     : [];
+  const moreBooks = [...relatedBooks, ...recommendationBooks]
+    .filter(
+      (item, index, items) =>
+        item?.id &&
+        String(item.id) !== String(book.id) &&
+        items.findIndex(candidate => String(candidate?.id) === String(item.id)) === index,
+    )
+    .slice(0, 4);
 
   const refreshBookReviews = async targetBook => {
     if (!targetBook?.id) return;
@@ -299,10 +326,33 @@ function BookDetails() {
   const categoryLink = stockedBook.categoryObj?.slug
     ? `/categories/${encodeURIComponent(stockedBook.categoryObj.slug)}`
     : null;
+  const edition = book.edition || book.editionName || book.editionLabel || '';
+  const subject = book.category || bookCategories[0] || '';
+  const coverType = String(book.coverType || '').toUpperCase();
+  const coverTypeLabel =
+    coverType === 'PAPERBACK'
+      ? 'পেপারব্যাক'
+      : coverType === 'HARDCOVER'
+        ? 'হার্ডকভার'
+        : book.coverType || '';
+  const bookMetadata = [
+    book.totalPages
+      ? { label: 'পৃষ্ঠা', value: formatNumber(book.totalPages) }
+      : null,
+    coverTypeLabel ? { label: 'কভার', value: coverTypeLabel } : null,
+    edition ? { label: 'সংস্করণ', value: edition } : null,
+    book.publishedYear
+      ? { label: 'প্রকাশকাল', value: book.publishedYear }
+      : null,
+    book.language || book.languageName
+      ? { label: 'ভাষা', value: book.language || book.languageName }
+      : null,
+  ].filter(Boolean);
+  const hasLongDescription = String(book.description || '').length > 280;
 
   return (
-    <div className="bg-cream">
-      <main className="mx-auto max-w-6xl px-4 py-4 [overflow-wrap:anywhere] md:px-8 md:py-10">
+    <div className="">
+      <main className="mx-auto max-w-6xl px-4 py-4 pb-28 [overflow-wrap:anywhere] sm:pb-10 md:px-8 md:py-10 bg-white">
         <nav
           className="flex flex-wrap items-center gap-1.5 text-xs text-dark-muted sm:gap-2 sm:text-sm"
           aria-label="ব্রেডক্রাম্ব"
@@ -320,7 +370,12 @@ function BookDetails() {
           </span>
         </nav>
 
-        <section className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
+        <div
+          className={`mt-4 grid gap-6 ${
+            moreBooks.length ? 'lg:grid-cols-[minmax(0,1fr)_16rem]' : ''
+          }`}
+        >
+        <section className="grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
           <div className="mx-auto w-full min-w-0 max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
             <TypingReadPrompt onClick={() => setIsPdfOpen(true)} />
             <div
@@ -361,37 +416,72 @@ function BookDetails() {
           </div>
 
           <div className="flex min-w-0 flex-col">
-            <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
-              {book.title?.bn || book.title}
-            </h1>
-            <p className="mt-1 text-xs text-dark-muted sm:text-sm">
-              লেখক:{' '}
-              <Link
-                to={getAuthorPath({ id: book.authorId, name: book.authorName || book.author })}
-                className="font-semibold text-dark transition hover:text-primary-hover"
-              >
-                {book.authorName || book.author}
-              </Link>
-            </p>
-            {book.translatorName && (
-              <p className="mt-0.5 text-xs text-dark-muted sm:text-sm">
-                অনুবাদক:{' '}
-                <span className="font-semibold text-dark">{book.translatorName}</span>
-              </p>
-            )}
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {bookCategories.map((cat, idx) => (
-                <Link
-                  key={cat}
-                  to={idx === 0 && categoryLink ? categoryLink : `/categories/${encodeURIComponent(cat)}`}
-                  className="w-fit rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-xs font-semibold text-dark transition hover:border-primary hover:bg-primary"
-                >
-                  {cat}
-                </Link>
-              ))}
+            <div className="rounded-md bg-white p-3.5 shadow-xs sm:p-5">
+              <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
+                {book.title?.bn || book.title}
+              </h1>
+              <div className="mt-3 space-y-1.5 text-xs leading-relaxed text-dark-muted sm:text-sm">
+                <p>
+                  লেখক:{' '}
+                  <Link
+                    to={getAuthorPath({
+                      id: book.authorId,
+                      name: book.authorName || book.author,
+                    })}
+                    className="font-semibold text-dark transition hover:text-primary-hover"
+                  >
+                    {book.authorName || book.author}
+                  </Link>
+                </p>
+                {(book.publisher || book.publisherName) && (
+                  <p>
+                    প্রকাশনী:{' '}
+                    <span className="font-semibold text-dark">
+                      {book.publisher || book.publisherName}
+                    </span>
+                  </p>
+                )}
+                {book.translatorName && (
+                  <p>
+                    অনুবাদক:{' '}
+                    <span className="font-semibold text-dark">
+                      {book.translatorName}
+                    </span>
+                  </p>
+                )}
+                {subject && (
+                  <p>
+                    বিষয়:{' '}
+                    {categoryLink ? (
+                      <Link
+                        to={categoryLink}
+                        className="font-semibold text-dark transition hover:text-primary-hover"
+                      >
+                        {subject}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-dark">{subject}</span>
+                    )}
+                  </p>
+                )}
+              </div>
+              <dl className="mt-3 flex flex-wrap items-baseline gap-x-1 border-t border-dark/10 pt-3 text-[11px] leading-relaxed sm:text-xs">
+                {bookMetadata.map((item, index) => (
+                  <div
+                    key={item.label}
+                    className="inline-flex items-baseline gap-1"
+                  >
+                    <dt className="text-dark-muted">{item.label}:</dt>
+                    <dd className="font-semibold text-dark">{item.value}</dd>
+                    {index < bookMetadata.length - 1 && (
+                      <span aria-hidden="true">,</span>
+                    )}
+                  </div>
+                ))}
+              </dl>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            {/* <div className="mt-3 flex flex-wrap items-center gap-2.5">
               {ratingStats.total > 0 ? (
                 <>
                   <span className="font-heading text-base font-bold text-dark sm:text-lg">
@@ -407,16 +497,32 @@ function BookDetails() {
                   এখনো কোনো রেটিং নেই
                 </span>
               )}
-            </div>
+            </div> */}
 
-            <dl className="mt-3 grid max-w-md grid-cols-2 gap-4 border-y border-dark/10 py-2.5">
-              <BookMeta label="প্রকাশের বছর" value={book.publishedYear || '—'} />
-              <BookMeta
-                label="পৃষ্ঠা সংখ্যা"
-                value={book.totalPages ? `${formatNumber(book.totalPages)} পৃষ্ঠা` : ''}
+            <div className="mt-3">
+              <RichTextContent
+                content={book.description}
+                className={`max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm ${
+                  hasLongDescription && !isDescriptionExpanded
+                    ? 'max-h-28 overflow-hidden'
+                    : ''
+                }`}
               />
-              {/* {book.isbn && <BookMeta label="ISBN" value={formatIsbn(book.isbn)} />} */}
-            </dl>
+              {hasLongDescription && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedDescriptionSlug(
+                      isDescriptionExpanded ? '' : slug,
+                    )
+                  }
+                  aria-expanded={isDescriptionExpanded}
+                  className="mt-1 text-xs font-semibold text-primary-hover transition hover:text-dark"
+                >
+                  {isDescriptionExpanded ? 'সংক্ষিপ্ত করুন' : 'আরও পড়ুন'}
+                </button>
+              )}
+            </div>
 
             <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
               <p className="font-heading text-xl font-bold text-dark sm:text-2xl">
@@ -433,10 +539,6 @@ function BookDetails() {
                 </>
               )}
             </div>
-            <RichTextContent
-              content={book.description}
-              className="mt-2.5 max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm"
-            />
 
             <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
               <div className="flex items-center justify-between gap-2 sm:contents">
@@ -492,14 +594,15 @@ function BookDetails() {
                   type="button"
                   onClick={handleCart}
                   disabled={outOfStock}
-                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted sm:px-6 sm:text-sm"
+                  className="hidden h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted sm:inline-flex sm:px-6 sm:text-sm"
                 >
-                  <FiShoppingBag /> {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
+                  <FiShoppingBag />{' '}
+                  {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsPdfOpen(true)}
-                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-dark px-4 text-xs font-semibold text-white transition hover:bg-dark-gray sm:px-5 sm:text-sm"
+                  className="col-span-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-dark px-4 text-xs font-semibold text-white transition hover:bg-dark-gray sm:col-span-1 sm:px-5 sm:text-sm"
                 >
                   <FiBookOpen /> একটু পড়ুন
                 </button>
@@ -507,6 +610,45 @@ function BookDetails() {
             </div>
           </div>
         </section>
+        {moreBooks.length > 0 && (
+          <aside className="hidden lg:block" aria-label="আরও বই">
+            <h2 className="mb-3 font-heading text-base font-semibold text-dark">
+              আরও দেখুন...
+            </h2>
+            <ul className="space-y-2">
+              {moreBooks.map(item => (
+                <li key={item.id}>
+                  <Link
+                    to={item.slug ? `/books/${item.slug}` : '/books'}
+                    className="flex gap-2.5 rounded-lg border border-dark/10 bg-white p-2 transition hover:border-primary/60 hover:shadow-xs"
+                  >
+                    <div className="h-20 w-14 shrink-0 overflow-hidden rounded-md bg-cream">
+                      {(item.cover || item.coverImageUrl || item.image) && (
+                        <img
+                          src={item.cover || item.coverImageUrl || item.image}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 text-xs font-semibold leading-5 text-dark">
+                        {item.title?.bn || item.title || 'বই'}
+                      </p>
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
+                        {item.authorName || item.author || 'লেখক'}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-primary-hover">
+                        {formatCurrency(getBookPricing(item).sellingPrice)}
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+        </div>
 
         <section className="pt-6" id="reviews">
           <div className="flex items-center justify-between gap-4">
@@ -560,7 +702,7 @@ function BookDetails() {
           </p>
         )}
         {authorBooks.length > 0 && (
-          <section className="border-t border-dark/10 pt-5">
+          <section className="border-t border-dark/10 pt-5 lg:hidden">
             <div className="flex items-center gap-3">
               <FiBookOpen className="text-xl text-primary-hover" />
               <h2 className="font-heading text-base font-semibold text-slate-950 md:text-xl">
@@ -572,7 +714,7 @@ function BookDetails() {
         )}
 
         {relatedBooks.length > 0 && (
-          <section className="mt-4 border-t border-dark/10 pt-4">
+          <section className="mt-4 border-t border-dark/10 pt-4 lg:hidden">
             <h2 className="font-heading text-base font-semibold text-slate-950 md:text-xl">
               সম্পর্কিত বই
             </h2>
@@ -580,6 +722,21 @@ function BookDetails() {
           </section>
         )}
       </main>
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-dark/10 bg-white/95 px-3 py-2.5 pr-16 shadow-lg backdrop-blur sm:hidden">
+        <div className="mx-auto flex max-w-lg items-center gap-3">
+          <p className="shrink-0 font-heading text-base font-bold text-dark">
+            {formatCurrency(sellingPrice)}
+          </p>
+          <button
+            type="button"
+            onClick={handleCart}
+            disabled={outOfStock}
+            className="h-11 min-w-0 flex-1 rounded-lg bg-primary px-3 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted"
+          >
+            {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
+          </button>
+        </div>
+      </div>
       {isReviewFormOpen && (canWriteReview || editingReview) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-dark/60 px-4 py-6"
@@ -631,20 +788,8 @@ function BookDetails() {
         </div>
       )}
       {isPdfOpen && (
-        <BookPdfModal
-          book={stockedBook}
-          onClose={() => setIsPdfOpen(false)}
-        />
+        <BookPdfModal book={stockedBook} onClose={() => setIsPdfOpen(false)} />
       )}
-    </div>
-  );
-}
-
-function BookMeta({ label, value }) {
-  return (
-    <div>
-      <dt className="text-xs text-dark-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm font-semibold text-dark">{value}</dd>
     </div>
   );
 }

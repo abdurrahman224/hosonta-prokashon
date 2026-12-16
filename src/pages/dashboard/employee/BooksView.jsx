@@ -640,7 +640,7 @@ function BooksView() {
                           </p>
                           <p className="truncate text-xs text-slate-500">
                             {book.authorName || book.author}
-                            {book.sku ? ` • ${book.sku}` : ''}
+                            {/* {book.sku ? ` • ${book.sku}` : ''} */}
                           </p>
                         </div>
                       </div>
@@ -651,7 +651,7 @@ function BooksView() {
                     header: 'Category',
                     render: book => (
                       <span className="whitespace-nowrap text-xs text-slate-600">
-                        {book.category || '—'}
+                        {book.category || 'N/A'}
                       </span>
                     ),
                   },
@@ -660,10 +660,10 @@ function BooksView() {
                     header: 'Wholesale',
                     sortValue: book => Number(book.wholesalePrice ?? 0),
                     render: book => (
-                      <span className="whitespace-nowrap text-slate-700">
+                      <span className="whitespace-nowrap text-slate-700 text-center">
                         {book.wholesalePrice != null
                           ? formatTaka(book.wholesalePrice)
-                          : '—'}
+                          : 'N/A'}
                       </span>
                     ),
                   },

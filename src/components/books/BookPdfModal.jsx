@@ -48,7 +48,7 @@ function BookPdfModal({ book, onClose }) {
                 <a
                   href={book.samplePdfUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-dark transition hover:bg-primary-hover"
                 >
                   <FiExternalLink size={13} />
@@ -77,11 +77,16 @@ function BookPdfModal({ book, onClose }) {
 
         <div className="flex-1 overflow-y-auto bg-cream p-4 sm:p-5">
           {hasRealPdf ? (
-            <iframe
-              src={book.samplePdfUrl}
-              title={title}
-              className="h-[72vh] w-full rounded-xl border border-dark/10 bg-white"
-            />
+            <>
+              <iframe
+                src={book.samplePdfUrl}
+                title={title}
+                className="h-[72vh] w-full rounded-xl border border-dark/10 bg-white"
+              />
+              <p role="note" className="mt-3 text-center text-xs text-dark-muted">
+                প্রিভিউ না খুললে উপরের “খুলুন” বা “ডাউনলোড” বাটন ব্যবহার করুন।
+              </p>
+            </>
           ) : (
             <div className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-dark/20 bg-white p-6 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary-hover">
