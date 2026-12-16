@@ -1,6 +1,31 @@
 import { apiRequest } from '../../../services/apiClient'
 import { normalizeApiPublisher } from '../publishers/publishersApi'
 
+export const BOOK_AVAILABILITY_OPTIONS = [
+  { value: 'IN_STOCK', label: 'In Stock' },
+  { value: 'LOW_STOCK', label: 'Low Stock' },
+  { value: 'OUT_OF_STOCK', label: 'Out of Stock' },
+  { value: 'PRE_ORDER', label: 'Pre-Order' },
+]
+
+const BOOK_AVAILABILITY_VALUES = new Set(
+  BOOK_AVAILABILITY_OPTIONS.map((option) => option.value),
+)
+
+export function getBookAvailability(book) {
+  const availability = String(book?.availability || '').toUpperCase()
+  if (BOOK_AVAILABILITY_VALUES.has(availability)) return availability
+
+  const stockValue = Number(book?.stock ?? 0)
+  const stock = Number.isFinite(stockValue) ? stockValue : 0
+  const alertValue = Number(book?.alertLimit ?? book?.lowStockLimit ?? 5)
+  const alertLimit = Number.isFinite(alertValue) ? alertValue : 5
+
+  if (stock <= 0) return 'OUT_OF_STOCK'
+  if (stock <= alertLimit) return 'LOW_STOCK'
+  return 'IN_STOCK'
+}
+
 export function normalizeApiCategory(cat, parent = null) {
   if (!cat || typeof cat !== 'object') return null
   return {

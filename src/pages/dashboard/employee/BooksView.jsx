@@ -19,8 +19,10 @@ import ReviewModal from '../../../components/dashboard/ReviewModal';
 import Pagination from '../../../components/common/Pagination';
 import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import {
+  BOOK_AVAILABILITY_OPTIONS,
   booksApi,
   flattenCategories,
+  getBookAvailability,
 } from '../../../features/dashboard/books/booksApi';
 import { getKpiTone } from '../../../utils/statCardTones';
 
@@ -198,7 +200,7 @@ function BookStatusModal({ book, onClose, onUpdated }) {
         <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h3 className="font-heading text-base font-bold text-slate-900">
-              Update Book Status
+              Update Publication Status
             </h3>
             <p className="mt-0.5 truncate text-xs text-slate-500">
               {book?.title}
@@ -217,7 +219,7 @@ function BookStatusModal({ book, onClose, onUpdated }) {
         <div className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Status
+              Publication Status
             </label>
             <select
               value={status}
@@ -265,7 +267,7 @@ function BookStatusModal({ book, onClose, onUpdated }) {
             disabled={saving}
             className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark hover:bg-primary-hover disabled:opacity-50"
           >
-            {saving ? 'Updating...' : 'Update Status'}
+            {saving ? 'Updating...' : 'Update Publication Status'}
           </button>
         </div>
       </form>
@@ -322,6 +324,7 @@ function BooksView() {
   const [bookToDelete, setBookToDelete] = useState(null);
   const [bookForStatus, setBookForStatus] = useState(null);
   const [selectedSubmission, setSelectedSubmission] = useState(null);
+  const [availabilityUpdatingId, setAvailabilityUpdatingId] = useState('');
 
   const flatCategories = useMemo(
     () => flattenCategories(categoriesTree),
@@ -482,6 +485,23 @@ function BooksView() {
     }
   };
 
+  const handleUpdateAvailability = async (book, availability) => {
+    if (getBookAvailability(book) === availability) return;
+    setAvailabilityUpdatingId(String(book.id));
+    try {
+      await booksApi.updateBook(book.id, { availability });
+      toast.success('Book availability updated.');
+      await Promise.all([
+        loadBooks(booksPage, booksLimit),
+        loadHistory(historyPage, historyLimit),
+      ]);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update book availability.');
+    } finally {
+      setAvailabilityUpdatingId('');
+    }
+  };
+
   const handleReviewSubmission = async (submission, decision, comment) => {
     const statusMap = {
       approve: 'APPROVED',
@@ -606,8 +626,15 @@ function BooksView() {
                       String(book.category || '') === String(selectedValue),
                   },
                   {
+                    key: 'availability',
+                    label: 'All Book Statuses',
+                    options: BOOK_AVAILABILITY_OPTIONS,
+                    predicate: (book, selectedAvailability) =>
+                      getBookAvailability(book) === selectedAvailability,
+                  },
+                  {
                     key: 'status',
-                    label: 'All Statuses',
+                    label: 'All Publication Statuses',
                     options: [
                       { value: 'PUBLISHED', label: 'Published' },
                       { value: 'DRAFT', label: 'Draft' },
@@ -744,8 +771,37 @@ function BooksView() {
                   },
                   {
                     key: 'status',
-                    header: 'Status',
+                    header: 'Publication Status',
                     render: book => <StatusBadge status={book.status} />,
+                  },
+                  {
+                    key: 'availability',
+                    header: 'Book Status',
+                    sortValue: book => getBookAvailability(book),
+                    render: book => (
+                      <div className="min-w-[136px]">
+                        <select
+                          value={getBookAvailability(book)}
+                          onChange={event =>
+                            handleUpdateAvailability(book, event.target.value)
+                          }
+                          disabled={Boolean(availabilityUpdatingId)}
+                          aria-label={`Set book status for ${book.title}`}
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 outline-none transition focus:border-primary disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {BOOK_AVAILABILITY_OPTIONS.map(option => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        {availabilityUpdatingId === String(book.id) && (
+                          <span className="mt-1 block text-[10px] text-slate-500">
+                            Saving...
+                          </span>
+                        )}
+                      </div>
+                    ),
                   },
                   {
                     key: 'actions',
@@ -765,8 +821,8 @@ function BooksView() {
                           type="button"
                           onClick={() => setBookForStatus(book)}
                           className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-                          title="Change Status"
-                          aria-label={`Change status for ${book.title}`}
+                          title="Change Publication Status"
+                          aria-label={`Change publication status for ${book.title}`}
                         >
                           <FiSliders size={15} />
                         </button>

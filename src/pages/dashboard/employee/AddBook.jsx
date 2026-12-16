@@ -24,8 +24,10 @@ import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
+  BOOK_AVAILABILITY_OPTIONS,
   booksApi,
   flattenCategories,
+  getBookAvailability,
 } from '../../../features/dashboard/books/booksApi';
 import {
   getUploadedFileUrl,
@@ -261,6 +263,7 @@ export default function AddBook() {
   const [royaltyRate, setRoyaltyRate] = useState('10');
   const [stockQuantity, setStockQuantity] = useState(10);
   const [alertLimit, setAlertLimit] = useState(5);
+  const [availability, setAvailability] = useState('IN_STOCK');
 
   // Images / PDF / schedule
   const [coverImageUrl, setCoverImageUrl] = useState('');
@@ -418,6 +421,9 @@ export default function AddBook() {
         setRoyaltyRate(String(book.royaltyRate ?? 10));
         setStockQuantity(Number(book.stock ?? 0));
         setAlertLimit(Number(book.alertLimit ?? 5));
+        const loadedAvailability = getBookAvailability(book);
+        setAvailability(loadedAvailability);
+        setMode(loadedAvailability === 'PRE_ORDER' ? 'preorder' : 'book');
         setCoverImageUrl(book.coverImageUrl || '');
         setImageUrlsInput(
           Array.isArray(book.imageUrls) ? book.imageUrls.join('\n') : '',
@@ -651,6 +657,7 @@ export default function AddBook() {
         wholesalePrice: parseFloat(wholesalePrice) || 0,
         royaltyRate: parseFloat(royaltyRate) || 0,
         alertLimit: parseInt(alertLimit, 10) || 5,
+        availability: isPreOrder ? 'PRE_ORDER' : availability,
         coverImageUrl: uploadedCoverUrl,
         imageUrls: parsedImageUrls,
         samplePdfUrl: uploadedPdfUrl,
@@ -895,7 +902,19 @@ export default function AddBook() {
             type="button"
             role="tab"
             aria-selected={mode === key}
-            onClick={() => setMode(key)}
+            onClick={() => {
+              setMode(key);
+              setAvailability(
+                key === 'preorder'
+                  ? 'PRE_ORDER'
+                  : availability === 'PRE_ORDER'
+                    ? getBookAvailability({
+                        stock: stockQuantity,
+                        alertLimit,
+                      })
+                    : availability,
+              );
+            }}
             className={`rounded-lg px-5 py-1.5 text-sm font-semibold transition ${
               mode === key
                 ? 'bg-primary text-dark'
@@ -1196,7 +1215,11 @@ export default function AddBook() {
 
       {/* ============ Pricing & Availability ============ */}
       <Section title="Pricing & Availability">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div
+          className={`grid grid-cols-1 gap-4 sm:grid-cols-3 ${
+            isAuthor ? 'lg:grid-cols-6' : 'lg:grid-cols-7'
+          }`}
+        >
           <div>
             <label className={labelCls}>
               Price <span className="text-red-500">*</span>
@@ -1293,6 +1316,32 @@ export default function AddBook() {
               </button>
             </div>
           </div>
+
+          {!isAuthor && (
+            <div>
+              <label className={labelCls} htmlFor="book-availability">
+                Availability
+              </label>
+              <select
+                id="book-availability"
+                value={isPreOrder ? 'PRE_ORDER' : availability}
+                onChange={event => {
+                  const nextAvailability = event.target.value;
+                  setAvailability(nextAvailability);
+                  setMode(
+                    nextAvailability === 'PRE_ORDER' ? 'preorder' : 'book',
+                  );
+                }}
+                className={inputCls}
+              >
+                {BOOK_AVAILABILITY_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className={labelCls}>Low Stock Alert</label>
