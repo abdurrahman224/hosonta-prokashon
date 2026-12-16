@@ -206,10 +206,18 @@ function Checkout() {
       const res = await userApi.createOrder({
         paymentMethod: paymentMethod.toUpperCase(),
         addressId: selectedAddressId,
-        items: items.map((item) => ({
+        items: items
+          .filter((item) => item.kind === 'book')
+          .map((item) => ({
           bookId: item.book.id,
           quantity: item.quantity,
         })),
+        bundles: items
+          .filter((item) => item.kind === 'bundle')
+          .map((item) => ({
+            bundleId: item.bundle.id,
+            quantity: item.quantity,
+          })),
         note: noteParts.join(' | '),
       })
 
@@ -533,7 +541,7 @@ function ReviewStep({ address, method, note, items, error, onBack, onSubmit, isS
       </div>
       <div className="mt-5 divide-y divide-dark/10 rounded-lg border border-dark/10">
         {items.map((item) => (
-          <div key={item.book.id} className="flex justify-between p-3 text-sm">
+          <div key={`${item.kind}-${item.id}`} className="flex justify-between p-3 text-sm">
             <span>
               {item.book.title} × {item.quantity}
             </span>

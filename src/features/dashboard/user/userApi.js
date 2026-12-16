@@ -254,16 +254,27 @@ export function normalizeWishlistEntry(raw) {
 export function normalizeMyReview(raw) {
   if (!raw || typeof raw !== 'object') return null
   const bookObj = raw.book && typeof raw.book === 'object' ? raw.book : null
+  const bundleObj =
+    raw.bundle && typeof raw.bundle === 'object' ? raw.bundle : null
   const bookId = raw.bookId || bookObj?.id || ''
-  const bookTitle = bookObj?.title || raw.bookTitle || 'Book'
+  const bundleId = raw.bundleId || bundleObj?.id || ''
+  const bundleTitle = bundleObj?.title || raw.bundleTitle || ''
+  const bookTitle = bookObj?.title || raw.bookTitle || bundleTitle || 'Book'
   const statusLower = String(raw.status || 'PENDING').toLowerCase()
   return {
     ...raw,
     id: raw.id,
     bookId,
+    bundleId,
+    bundle: bundleObj
+      ? { ...bundleObj, id: bundleId, title: bundleTitle, slug: bundleObj.slug || '' }
+      : null,
     book: bookObj
       ? { ...bookObj, id: bookId, title: bookTitle, slug: bookObj.slug || '' }
-      : { id: bookId, title: bookTitle, slug: raw.bookSlug || '' },
+      : bundleObj
+        ? { id: bundleId, title: bundleTitle, slug: bundleObj.slug || '' }
+        : { id: bookId, title: bookTitle, slug: raw.bookSlug || '' },
+    productTitle: bookObj?.title || bundleTitle || bookTitle,
     bookTitle,
     rating: Number(raw.rating ?? 0),
     title: raw.title || '',
@@ -557,6 +568,29 @@ export const userApi = {
       method: 'POST',
       body: {
         bookId: String(bookId),
+        rating: Number(rating),
+        ...(trimmedTitle ? { title: trimmedTitle } : {}),
+        comment: String(comment || '').trim(),
+      },
+    })
+  },
+
+  getMyBundleReview(bundleId) {
+    return apiRequest(
+      `/reviews/me/bundle/${encodeURIComponent(bundleId)}`,
+      { method: 'GET' },
+    ).then((response) => ({
+      ...response,
+      data: normalizeMyReview(response?.data || null),
+    }))
+  },
+
+  createBundleReview({ bundleId, rating, title = '', comment }) {
+    const trimmedTitle = String(title || '').trim()
+    return apiRequest('/reviews', {
+      method: 'POST',
+      body: {
+        bundleId: String(bundleId),
         rating: Number(rating),
         ...(trimmedTitle ? { title: trimmedTitle } : {}),
         comment: String(comment || '').trim(),

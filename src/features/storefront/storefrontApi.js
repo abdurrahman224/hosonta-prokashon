@@ -131,6 +131,41 @@ export function extractAuthorsFromBooks(bookList = []) {
   return Array.from(map.values())
 }
 
+export function normalizeStoreBundle(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const items = Array.isArray(raw.items)
+    ? raw.items.filter(item => item && typeof item === 'object')
+    : []
+  return {
+    ...raw,
+    id: String(raw.id || ''),
+    title: String(raw.title || ''),
+    slug: String(raw.slug || ''),
+    description: String(raw.description || ''),
+    discountType: String(raw.discountType || 'PERCENTAGE').toUpperCase(),
+    discountValue: Number(raw.discountValue ?? 0),
+    basePrice: Number(raw.basePrice ?? 0),
+    bundlePrice: Number(raw.bundlePrice ?? 0),
+    savings: Number(raw.savings ?? 0),
+    maxQuantity: Math.max(0, Number(raw.maxQuantity ?? 0)),
+    isAvailable:
+      raw.isAvailable === undefined
+        ? Number(raw.maxQuantity ?? 0) > 0
+        : Boolean(raw.isAvailable),
+    coverImageUrl: raw.coverImageUrl || '',
+    items: items.map(item => ({
+      ...item,
+      id: String(item.id || ''),
+      title: String(item.title || ''),
+      slug: String(item.slug || ''),
+      authorName: String(item.authorName || ''),
+      coverImageUrl: item.coverImageUrl || '',
+      salePrice: Number(item.salePrice ?? 0),
+      stock: Number(item.stock ?? 0),
+    })),
+  }
+}
+
 export const storefrontApi = {
   getHealth() {
     return apiRequest('/health', { method: 'GET', auth: false })
@@ -176,6 +211,62 @@ export const storefrontApi = {
       data: items.map(normalizeStoreBook).filter(Boolean),
       meta: response?.meta || null,
     }
+  },
+
+  async getStoreBundles() {
+    const response = await apiRequest('/store/packages', {
+      method: 'GET',
+      auth: false,
+    })
+    const items = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: items.map(normalizeStoreBundle).filter(Boolean),
+    }
+  },
+
+  async getStoreBundleBySlug(slug) {
+    const response = await apiRequest(
+      `/store/packages/${encodeURIComponent(slug)}`,
+      { method: 'GET', auth: false },
+    )
+    return {
+      ...response,
+      data: response?.data ? normalizeStoreBundle(response.data) : null,
+    }
+  },
+
+  async getBundleReviews(bundleId, { page = 1, limit = 20 } = {}) {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('limit', String(limit))
+    const response = await apiRequest(
+      `/store/packages/${encodeURIComponent(bundleId)}/reviews?${params.toString()}`,
+      { method: 'GET', auth: false },
+    )
+    const items = Array.isArray(response?.data) ? response.data : []
+    return {
+      ...response,
+      data: items.map((review) => ({
+        ...review,
+        userId: review.userId || review.user?.id || '',
+        userName: review.user?.name || review.userName || 'পাঠক',
+        avatar: review.user?.avatarUrl || review.avatar || '',
+        rating: Number(review.rating ?? 0),
+        status: String(review.status || 'APPROVED').toLowerCase(),
+        verifiedPurchase: Boolean(
+          review.isVerifiedPurchase ?? review.verifiedPurchase,
+        ),
+      })),
+      meta: response?.meta || null,
+    }
+  },
+
+  getBundleReviewsSummary(bundleId) {
+    return apiRequest(
+      `/store/packages/${encodeURIComponent(bundleId)}/reviews/summary`,
+      { method: 'GET', auth: false },
+    )
   },
 
   async getStoreBookBySlug(slug) {

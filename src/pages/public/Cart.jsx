@@ -79,17 +79,19 @@ function Cart() {
   const delivery = cartTotal ? deliveryCharges.insideDhaka : 0;
   const total = cartTotal - discount + delivery;
 
-  const animateRemove = (bookId, onDone) => {
-    setRemovingIds(prev => [...prev, bookId]);
+  const animateRemove = (itemId, onDone) => {
+    setRemovingIds(prev => [...prev, itemId]);
     const id = setTimeout(() => {
       onDone();
-      setRemovingIds(prev => prev.filter(item => item !== bookId));
+      setRemovingIds(prev => prev.filter(item => item !== itemId));
     }, REMOVE_ANIMATION_MS);
     timeouts.current.push(id);
   };
 
-  const handleRemove = bookId => {
-    animateRemove(bookId, () => removeFromCart(bookId));
+  const handleRemove = item => {
+    animateRemove(item.id, () =>
+      removeFromCart({ kind: item.kind, id: item.id }),
+    );
   };
 
   const applyCoupon = () => {
@@ -113,7 +115,10 @@ function Cart() {
       toast.error('উইশলিস্টে বই সংরক্ষণ করতে লগইন করুন।');
       return;
     }
-    const targetItem = items.find(entry => String(entry.book.id) === String(bookId));
+    const targetItem = items.find(
+      entry => entry.kind === 'book' && String(entry.book.id) === String(bookId),
+    );
+    if (!targetItem) return;
     const result = await toggleWishlist(bookId, targetItem?.book || null);
     if (result.success) {
       animateRemove(bookId, () => removeFromCart(bookId));
@@ -126,7 +131,10 @@ function Cart() {
   };
 
   const changeQuantity = (item, nextQuantity) => {
-    const result = updateQuantity(item.book.id, nextQuantity);
+    const result = updateQuantity(
+      { kind: item.kind, id: item.id },
+      nextQuantity,
+    );
     if (result && !result.success && result.message)
       toast.error(result.message);
   };
@@ -152,16 +160,16 @@ function Cart() {
                 কার্টের বই
               </h2>
               <span className="rounded-full bg-cream px-3 py-1 text-xs font-semibold text-dark-muted">
-                {formatNumber(itemCount)} টি বই
+                {formatNumber(itemCount)} টি আইটেম
               </span>
             </div>
 
             <ul className="divide-y divide-dark/10">
               {items.map(item => (
                 <CartItem
-                  key={item.book.id}
+                  key={`${item.kind}-${item.id}`}
                   item={item}
-                  isRemoving={removingIds.includes(item.book.id)}
+                  isRemoving={removingIds.includes(item.id)}
                   formatCurrency={formatCurrency}
                   onChangeQuantity={changeQuantity}
                   onWishlist={moveToWishlist}
@@ -383,11 +391,24 @@ function CartItem({
   onWishlist,
   onRemove,
 }) {
-  const { book, quantity, lineTotal } = item;
+  const { book, bundle, quantity, lineTotal, kind, id } = item;
+  const isBundle = kind === 'bundle';
   const title = book.title?.bn || book.title;
   const author = book.author?.bn || book.author;
-  const lowStock = book.stock > 0 && book.stock <= LOW_STOCK_LIMIT;
-  const atMax = quantity >= book.stock;
+  const stock = isBundle ? bundle.maxQuantity : book.stock;
+  const lowStock = stock > 0 && stock <= LOW_STOCK_LIMIT;
+  const atMax = quantity >= stock;
+  const itemPath = isBundle
+    ? bundle.slug
+      ? `/packages/${encodeURIComponent(bundle.slug)}`
+      : '/packages'
+    : getBookPath(book);
+  const sellingPrice = isBundle
+    ? Number(bundle.bundlePrice)
+    : getBookPricing(book).sellingPrice;
+  const originalPrice = isBundle
+    ? Number(bundle.basePrice)
+    : getBookPricing(book).originalPrice;
 
   return (
     <li
@@ -396,7 +417,7 @@ function CartItem({
       }`}
     >
       <Link
-        to={getBookPath(book)}
+        to={itemPath}
         className="shrink-0 self-start overflow-hidden rounded-md bg-cream shadow-sm"
       >
         <img
@@ -408,24 +429,24 @@ function CartItem({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Link
-          to={getBookPath(book)}
+          to={itemPath}
           className="line-clamp-2 font-heading text-sm font-bold leading-snug text-dark transition-colors hover:text-primary-hover sm:text-base"
         >
           {title}
         </Link>
         <p className="mt-0.5 line-clamp-1 text-xs text-dark-muted font-medium sm:text-sm">
-          {author || 'লেখক'}
+          {isBundle ? `${bundle.items?.length || 0}টি বইয়ের প্যাকেজ` : author || 'লেখক'}
         </p>
 
         <div className="mt-2 flex items-baseline justify-between gap-2">
           <p className="text-xs text-dark-muted sm:text-sm">
-            {formatCurrency(getBookPricing(book).sellingPrice)}{' '}
-            {getBookPricing(book).hasDiscount && (
+            {formatCurrency(sellingPrice)}{' '}
+            {originalPrice > sellingPrice && (
               <span className="line-through opacity-75">
-                {formatCurrency(getBookPricing(book).originalPrice)}
+                {formatCurrency(originalPrice)}
               </span>
             )}{' '}
-            প্রতিটি
+            {isBundle ? 'প্যাকেজ' : 'প্রতিটি'}
           </p>
           <p className="text-base font-bold text-dark sm:text-base">
             {formatCurrency(lineTotal)}
@@ -434,7 +455,7 @@ function CartItem({
 
         {lowStock && (
           <p className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 sm:text-xs">
-            <FiAlertCircle /> শুধু {book.stock}টি স্টকে আছে
+            <FiAlertCircle /> শুধু {stock}টি স্টকে আছে
           </p>
         )}
 
@@ -467,18 +488,19 @@ function CartItem({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-0.5">
+            {!isBundle && (
+              <button
+                type="button"
+                onClick={() => onWishlist(book.id)}
+                aria-label="পরে সংরক্ষণ করুন"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium text-dark-muted transition-colors hover:border-primary hover:text-primary-hover active:bg-cream"
+              >
+                <FiHeart className="text-base" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onWishlist(book.id)}
-              aria-label="পরে সংরক্ষণ করুন"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg  px-2 text-sm font-medium text-dark-muted transition-colors hover:border-primary hover:text-primary-hover active:bg-cream"
-            >
-              <FiHeart className="text-base" />
-              {/* <span className="hidden sm:inline">পরে সংরক্ষণ করুন</span> */}
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(book.id)}
+              onClick={() => onRemove({ id, kind })}
               aria-label="কার্ট থেকে সরান"
               className="inline-flex h-10 items-center justify-center gap-1 rounded-lg   px-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 "
             >

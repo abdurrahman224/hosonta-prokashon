@@ -10,7 +10,7 @@ import { getAccessToken } from '../../services/apiClient'
 const MAX_IMAGES = 3
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024
 
-function ReviewForm({ bookId, review, onSubmitted, onCancel }) {
+function ReviewForm({ bookId, bundleId, review, onSubmitted, onCancel }) {
   const { addReview, updateReview } = useData()
   const { currentUser, can } = useAuth()
   const [rating, setRating] = useState(review?.rating ?? 0)
@@ -56,6 +56,13 @@ function ReviewForm({ bookId, review, onSubmitted, onCancel }) {
       if (getAccessToken()) {
         if (review?.id) {
           await userApi.updateReview(review.id, { rating, title, comment })
+        } else if (bundleId) {
+          await userApi.createBundleReview({
+            bundleId,
+            rating,
+            title,
+            comment,
+          })
         } else {
           await userApi.createReview({ bookId, rating, title, comment })
         }
@@ -65,6 +72,11 @@ function ReviewForm({ bookId, review, onSubmitted, onCancel }) {
             : 'আপনার রিভিউ অনুমোদনের জন্য জমা হয়েছে।',
         )
         onSubmitted?.()
+        return
+      }
+
+      if (bundleId) {
+        toast.error('প্যাকেজে রিভিউ দিতে লগইন করুন।')
         return
       }
 

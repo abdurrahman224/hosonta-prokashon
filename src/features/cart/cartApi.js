@@ -4,9 +4,12 @@ import { apiRequest } from '../../services/apiClient'
 export const cartApi = {
   async get() {
     const response = await apiRequest('/cart', { method: 'GET' })
-    return Array.isArray(response?.data?.items) ? response.data.items : []
+    return {
+      items: Array.isArray(response?.data?.items) ? response.data.items : [],
+      bundles: Array.isArray(response?.data?.bundles) ? response.data.bundles : [],
+    }
   },
-  replace(items) {
-    return apiRequest('/cart', { method: 'PUT', body: { items } })
+  replace(items, bundles = []) {
+    return apiRequest('/cart', { method: 'PUT', body: { items, bundles } })
   },
 }

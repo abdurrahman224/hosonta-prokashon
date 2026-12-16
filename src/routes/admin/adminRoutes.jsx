@@ -11,6 +11,9 @@ const TotalCost = lazy(() => import('../../pages/dashboard/admin/TotalCost'))
 const MagazineManagement = lazy(() => import('../../pages/dashboard/admin/MagazineManagement'))
 const Reports = lazy(() => import('../../pages/dashboard/admin/Reports'))
 const Settings = lazy(() => import('../../pages/dashboard/admin/Settings'))
+const BookPackagesManagement = lazy(
+  () => import('../../pages/dashboard/admin/BookPackagesManagement'),
+)
 const CourierSettings = lazy(() => import('../../pages/dashboard/admin/CourierSettings'))
 const EmailSettings = lazy(() => import('../../pages/dashboard/admin/EmailSettings'))
 const ExpenseProfiles = lazy(() => import('../../pages/dashboard/common/ExpenseProfiles'))
@@ -199,6 +202,14 @@ export const adminRoutes = (
       element={
         <ProtectedRoute allowedRoles={['admin']}>
           <Settings />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/dashboard/book-packages"
+      element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <BookPackagesManagement />
         </ProtectedRoute>
       }
     />

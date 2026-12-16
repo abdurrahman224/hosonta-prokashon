@@ -240,7 +240,9 @@ function MyReviews() {
         <>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white empty:hidden sm:space-y-3 sm:divide-y-0 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent">
             {myReviews.map(review => {
-              const bookHref = `${getBookPath(review.book || review.bookId)}#reviews`;
+              const bookHref = review.bundleId
+                ? `/packages/${encodeURIComponent(review.bundle?.slug || review.bundleId)}#reviews`
+                : `${getBookPath(review.book || review.bookId)}#reviews`;
               return (
                 <article
                   key={review.id}
@@ -256,7 +258,7 @@ function MyReviews() {
 
                     <div className="min-w-0 flex-1">
                       <h2 className="truncate font-heading text-xs font-semibold text-dark sm:text-sm">
-                        {review.book?.title ?? review.bookTitle ?? 'Book'}
+                        {review.productTitle ?? review.book?.title ?? review.bookTitle ?? 'Book'}
                       </h2>
                       <div className="mt-0.5 hidden sm:block">
                         <StarRating value={review.rating} />
@@ -279,7 +281,7 @@ function MyReviews() {
                           <FiRotateCcw />
                         </button>
                       )}
-                      {review.bookId && (
+                      {(review.bookId || review.bundleId) && (
                         <IconLink
                           to={bookHref}
                           label="View review"

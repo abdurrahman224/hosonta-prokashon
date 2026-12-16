@@ -1,4 +1,7 @@
-import { normalizeStoreBook } from '../storefront/storefrontApi'
+import {
+  normalizeStoreBook,
+  normalizeStoreBundle,
+} from '../storefront/storefrontApi'
 import { cartApi } from './cartApi'
 import { cartServerMerged, getCartKey } from './cartSlice'
 
@@ -21,15 +24,23 @@ export function startCartSync(store) {
     // After sign-out the guest cart is active: never send it to the account.
     if (!userId || cart.key !== getCartKey(userId)) return
     const items = cart.items
+      .filter((item) => item.bookId)
       .map((item) => ({
         bookId: String(item.bookId),
         quantity: Math.min(999, Math.max(1, Math.floor(Number(item.quantity) || 1))),
       }))
       .slice(0, 100)
-    const signature = JSON.stringify(items)
+    const bundles = cart.items
+      .filter((item) => item.bundleId)
+      .map((item) => ({
+        bundleId: String(item.bundleId),
+        quantity: Math.min(999, Math.max(1, Math.floor(Number(item.quantity) || 1))),
+      }))
+      .slice(0, 100)
+    const signature = JSON.stringify({ items, bundles })
     if (signature === lastSent) return
     lastSent = signature
-    cartApi.replace(items).catch(() => {
+    cartApi.replace(items, bundles).catch(() => {
       lastSent = null
     })
   }
@@ -50,16 +61,21 @@ export function startCartSync(store) {
       const forUser = userId
       cartApi
         .get()
-        .then((items) => {
+        .then((remoteCart) => {
           if (userId !== forUser) return
           store.dispatch(
-            cartServerMerged(
-              items.map((item) => ({
+            cartServerMerged({
+              items: remoteCart.items.map((item) => ({
                 bookId: item.bookId,
                 quantity: item.quantity,
                 book: item.book ? normalizeStoreBook(item.book) : null,
               })),
-            ),
+              bundles: remoteCart.bundles.map((item) => ({
+                bundleId: item.bundleId,
+                quantity: item.quantity,
+                bundle: normalizeStoreBundle(item.bundle),
+              })),
+            }),
           )
         })
         .catch(() => {})

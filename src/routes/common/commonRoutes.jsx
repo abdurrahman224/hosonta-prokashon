@@ -6,6 +6,8 @@ import ProtectedRoute from './ProtectedRoute'
 
 const Home = lazy(() => import('../../pages/public/Home/Home'))
 const Books = lazy(() => import('../../pages/public/Books/Books'))
+const BookPackages = lazy(() => import('../../pages/public/BookPackages'))
+const BookPackageDetails = lazy(() => import('../../pages/public/BookPackageDetails'))
 const BookDetails = lazy(() => import('../../pages/public/BookDetails'))
 const Authors = lazy(() => import('../../pages/public/Authors/Authors'))
 const AuthorProfile = lazy(() => import('../../pages/public/AuthorProfile'))
@@ -38,6 +40,8 @@ export const publicRoutes = (
   <Route element={<MainLayout />}>
     <Route path="/" element={<Home />} />
     <Route path="/books" element={<Books />} />
+    <Route path="/packages" element={<BookPackages />} />
+    <Route path="/packages/:slug" element={<BookPackageDetails />} />
     <Route path="/books/:slug" element={<BookDetails />} />
     <Route path="/authors" element={<Authors />} />
     <Route path="/authors/:slug" element={<AuthorProfile />} />

@@ -463,7 +463,7 @@ function ReviewDetail({
               <StatusBadge status={review.status} />
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Book:{' '}
+              Product:{' '}
               <span className="font-medium text-slate-700">
                 {review.bookTitle}
               </span>

@@ -23,6 +23,7 @@ import { isCustomerRole } from '../../utils/roles';
 const navigation = [
   { key: 'home', to: '/', label: 'হোম' },
   { key: 'books', to: '/books', label: 'বই' },
+  { key: 'packages', to: '/packages', label: 'বইয়ের প্যাকেজ' },
   { key: 'authors', to: '/authors', label: 'লেখক' },
   { key: 'categories', to: '/categories', label: 'বিষয়' },
   { key: 'magazine', to: '/magazine', label: 'Magazine' },
@@ -503,11 +504,17 @@ function MiniCart({
           {items.length ? (
             items.map(item => (
               <div
-                key={item.book.id}
+                key={`${item.kind}-${item.id}`}
                 className="group relative flex gap-3.5 rounded-xl border border-slate-100 bg-slate-50/40 p-3 transition-all hover:border-slate-200 hover:bg-slate-50 shadow-2xs"
               >
                 <Link
-                  to={getBookPath(item.book)}
+                  to={
+                    item.kind === 'bundle'
+                      ? item.bundle.slug
+                        ? `/packages/${encodeURIComponent(item.bundle.slug)}`
+                        : '/packages'
+                      : getBookPath(item.book)
+                  }
                   onClick={onClose}
                   className="shrink-0 overflow-hidden rounded-lg self-start"
                 >
@@ -523,17 +530,29 @@ function MiniCart({
                 <div className="flex min-w-0 flex-1 flex-col justify-between">
                   <div>
                     <Link
-                      to={getBookPath(item.book)}
+                      to={
+                        item.kind === 'bundle'
+                          ? item.bundle.slug
+                            ? `/packages/${encodeURIComponent(item.bundle.slug)}`
+                            : '/packages'
+                          : getBookPath(item.book)
+                      }
                       onClick={onClose}
                       className="line-clamp-1 font-heading text-sm font-semibold text-slate-800 transition-colors hover:text-primary-hover"
                     >
                       {item.book.title?.bn || item.book.title}
                     </Link>
                     <p className="mt-0.5 line-clamp-1 text-xs text-slate-500 font-medium">
-                      {item.book.author?.bn || item.book.author || 'লেখক'}
+                      {item.kind === 'bundle'
+                        ? `${item.bundle.items?.length || 0}টি বইয়ের প্যাকেজ`
+                        : item.book.author?.bn || item.book.author || 'লেখক'}
                     </p>
                     <p className="mt-1 text-xs font-bold text-slate-900">
-                      {formatCurrency(getBookPricing(item.book).sellingPrice)}
+                      {formatCurrency(
+                        item.kind === 'bundle'
+                          ? item.bundle.bundlePrice
+                          : getBookPricing(item.book).sellingPrice,
+                      )}
                     </p>
                   </div>
                   <div className="mt-2.5 flex items-center justify-between">
@@ -541,7 +560,10 @@ function MiniCart({
                       <button
                         type="button"
                         onClick={() =>
-                          updateQuantity(item.book.id, item.quantity - 1)
+                          updateQuantity(
+                            { kind: item.kind, id: item.id },
+                            item.quantity - 1,
+                          )
                         }
                         className="flex h-6 w-6 items-center justify-center rounded-l-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 active:scale-95 transition-all text-sm font-medium"
                         aria-label="পরিমাণ কমান"
@@ -555,7 +577,7 @@ function MiniCart({
                         type="button"
                         onClick={() => {
                           const result = updateQuantity(
-                            item.book.id,
+                            { kind: item.kind, id: item.id },
                             item.quantity + 1,
                           );
                           if (!result.success) toast.error(result.message);
@@ -568,7 +590,9 @@ function MiniCart({
                     </div>
                     <button
                       type="button"
-                      onClick={() => removeFromCart(item.book.id)}
+                      onClick={() =>
+                        removeFromCart({ kind: item.kind, id: item.id })
+                      }
                       title="আইটেম মুছুন"
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 active:scale-90 transition-all"
                       aria-label="আইটেম মুছুন"

@@ -19,18 +19,27 @@ export function getCartKey(userId) {
 function mergeCart(first, second, books) {
   const merged = first.map((item) => ({ ...item }))
   second.forEach((item) => {
-    const existing = merged.find((entry) => String(entry.bookId) === String(item.bookId))
-    const book =
-      item.book || books.find((entry) => String(entry.id) === String(item.bookId))
-    const max = Number(book?.stock ?? 20)
+    const isBundle = Boolean(item.bundleId)
+    const key = isBundle ? item.bundleId : item.bookId
+    const existing = merged.find((entry) =>
+      isBundle
+        ? String(entry.bundleId) === String(key)
+        : String(entry.bookId) === String(key),
+    )
+    const book = isBundle
+      ? item.bundle
+      : item.book || books.find((entry) => String(entry.id) === String(item.bookId))
+    const max = Number(isBundle ? book?.maxQuantity ?? 0 : book?.stock ?? 20)
     if (existing) {
       existing.quantity = Math.min(max, existing.quantity + item.quantity)
-      if (!existing.book && book) existing.book = book
+      if (isBundle && !existing.bundle && book) existing.bundle = book
+      if (!isBundle && !existing.book && book) existing.book = book
     } else if (max > 0) {
       merged.push({
-        bookId: item.bookId,
+        ...(isBundle ? { bundleId: item.bundleId } : { bookId: item.bookId }),
         quantity: Math.min(max, item.quantity),
-        ...(book ? { book } : {}),
+        ...(isBundle && book ? { bundle: book } : {}),
+        ...(!isBundle && book ? { book } : {}),
       })
     }
   })
@@ -83,17 +92,52 @@ const cartSlice = createSlice({
       state.lastAdded = lastAdded
       saveCart(state.key, state.items)
     },
+    bundleCartItemAdded(state, action) {
+      const { bundle, quantity = 1 } = action.payload
+      if (Number(bundle.maxQuantity) <= 0) return
+      const existing = state.items.find(
+        (item) => String(item.bundleId) === String(bundle.id),
+      )
+      const nextQuantity = Math.min(
+        bundle.maxQuantity,
+        (existing?.quantity ?? 0) + quantity,
+      )
+      state.items = existing
+        ? state.items.map((item) =>
+            String(item.bundleId) === String(bundle.id)
+              ? { ...item, quantity: nextQuantity, bundle }
+              : item,
+          )
+        : [
+            ...state.items,
+            { bundleId: bundle.id, quantity: nextQuantity, bundle },
+          ]
+      saveCart(state.key, state.items)
+    },
     cartItemRemoved(state, action) {
-      state.items = state.items.filter((item) => String(item.bookId) !== String(action.payload))
+      const target = action.payload
+      state.items = state.items.filter((item) =>
+        target?.kind === 'bundle'
+          ? String(item.bundleId) !== String(target.id)
+          : String(item.bookId) !== String(target?.id ?? target),
+      )
       saveCart(state.key, state.items)
     },
     cartItemQuantityUpdated(state, action) {
-      const { bookId, quantity } = action.payload
+      const { kind, id, quantity } = action.payload
       state.items =
         quantity === 0
-          ? state.items.filter((item) => String(item.bookId) !== String(bookId))
+          ? state.items.filter((item) =>
+              kind === 'bundle'
+                ? String(item.bundleId) !== String(id)
+                : String(item.bookId) !== String(id),
+            )
           : state.items.map((item) =>
-              String(item.bookId) === String(bookId) ? { ...item, quantity } : item,
+              (kind === 'bundle'
+                ? String(item.bundleId) === String(id)
+                : String(item.bookId) === String(id))
+                ? { ...item, quantity }
+                : item,
             )
       saveCart(state.key, state.items)
     },
@@ -104,7 +148,10 @@ const cartSlice = createSlice({
     /** Server cart after sign-in: keeps the larger quantity of each book. */
     cartServerMerged(state, action) {
       const items = state.items.map((item) => ({ ...item }))
-      for (const remote of action.payload || []) {
+      const payload = Array.isArray(action.payload)
+        ? { items: action.payload, bundles: [] }
+        : action.payload || { items: [], bundles: [] }
+      for (const remote of payload.items || []) {
         const quantity = Math.max(1, Number(remote.quantity) || 1)
         const local = items.find((item) => String(item.bookId) === String(remote.bookId))
         if (local) {
@@ -117,6 +164,29 @@ const cartSlice = createSlice({
             bookId: remote.bookId,
             quantity: Math.min(stock, quantity),
             ...(remote.book ? { book: remote.book } : {}),
+          })
+        }
+      }
+      for (const remote of payload.bundles || []) {
+        const quantity = Math.max(1, Number(remote.quantity) || 1)
+        const bundle = remote.bundle
+        if (!bundle) continue
+        const local = items.find(
+          (item) => String(item.bundleId) === String(remote.bundleId),
+        )
+        const stock = Number(bundle.maxQuantity ?? 0)
+        if (stock <= 0) continue
+        if (local) {
+          local.quantity = Math.min(
+            stock,
+            Math.max(Number(local.quantity) || 0, quantity),
+          )
+          local.bundle = bundle
+        } else {
+          items.push({
+            bundleId: remote.bundleId,
+            quantity: Math.min(stock, quantity),
+            bundle,
           })
         }
       }
@@ -154,6 +224,7 @@ const cartSlice = createSlice({
 
 export const {
   cartItemAdded,
+  bundleCartItemAdded,
   cartItemRemoved,
   cartItemQuantityUpdated,
   cartCleared,

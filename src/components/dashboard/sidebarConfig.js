@@ -87,6 +87,12 @@ export const sidebarConfig = {
       permission: PERMISSIONS.BOOKS_READ,
     },
     {
+      label: 'Book Packages',
+      path: '/dashboard/book-packages',
+      icon: FiPackage,
+      permission: PERMISSIONS.BOOKS_READ,
+    },
+    {
       label: 'Categories',
       path: '/dashboard/categories',
       icon: FiLayers,

@@ -4,7 +4,7 @@ import { useAuth } from '../../features/auth/useAuth';
 import useData from '../../features/data/useData';
 import Skeleton from '../common/Skeleton';
 
-function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: externalReviews = null }) {
+function ReviewList({ bookId, bundleId, initialRating = 0, onEdit, onDeleted, reviews: externalReviews = null }) {
   const { reviews: storeReviews } = useData();
   const hasExternalReviews = Array.isArray(externalReviews);
   const reviews = hasExternalReviews ? externalReviews : storeReviews;
@@ -23,7 +23,9 @@ function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: ext
         hasExternalReviews;
       const matchesBook =
         hasExternalReviews ||
-        String(review.bookId) === String(bookId);
+        (bundleId
+          ? String(review.bundleId) === String(bundleId)
+          : String(review.bookId) === String(bookId));
       const matchesQuery =
         !query ||
         `${review.title} ${review.comment}`
@@ -44,7 +46,7 @@ function ReviewList({ bookId, initialRating = 0, onEdit, onDeleted, reviews: ext
       if (sort === 'low') return first.rating - second.rating;
       return new Date(second.createdAt) - new Date(first.createdAt);
     });
-  }, [bookId, currentUser?.id, hasExternalReviews, query, rating, reviews, sort, verifiedOnly]);
+  }, [bookId, bundleId, currentUser?.id, hasExternalReviews, query, rating, reviews, sort, verifiedOnly]);
 
   return (
     <div>

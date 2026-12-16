@@ -4,10 +4,15 @@ export function normalizeModerationReview(raw) {
   if (!raw || typeof raw !== 'object') return null
 
   const bookId = raw.bookId || raw.book?.id || ''
-  const bookTitle =
+  const bundleId = raw.bundleId || raw.bundle?.id || ''
+  const productTitle =
     raw.book?.title ||
+    raw.bundle?.title ||
+    raw.productTitle ||
     raw.bookTitle ||
-    (bookId ? `Book #${bookId}` : 'Untitled Book')
+    (bundleId ? `Package #${bundleId}` : bookId ? `Book #${bookId}` : 'Product')
+  const bookTitle =
+    productTitle
   const userName =
     raw.user?.name || raw.userName || raw.reviewerName || 'Reader'
   const reports = Array.isArray(raw.reports) ? raw.reports : []
@@ -19,7 +24,9 @@ export function normalizeModerationReview(raw) {
     ...raw,
     id: raw.id,
     bookId,
+    bundleId,
     bookTitle,
+    productTitle,
     bookSlug: raw.book?.slug || '',
     userId: raw.userId || raw.user?.id || '',
     userName,
@@ -31,7 +38,9 @@ export function normalizeModerationReview(raw) {
     moderatorNote: raw.moderatorNote ?? raw.moderationNote ?? raw.note ?? '',
     reports,
     reportCount,
-    verifiedPurchase: Boolean(raw.verifiedPurchase),
+    verifiedPurchase: Boolean(
+      raw.isVerifiedPurchase ?? raw.verifiedPurchase,
+    ),
     createdAt: raw.createdAt || null,
     updatedAt: raw.updatedAt || null,
   }

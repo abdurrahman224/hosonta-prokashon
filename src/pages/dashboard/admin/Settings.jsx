@@ -4,6 +4,7 @@ import {
   FiBookOpen,
   FiCode,
   FiGlobe,
+  FiLayers,
   FiRefreshCw,
   FiSave,
   FiTruck,
@@ -18,6 +19,7 @@ import {
 
 const TABS = [
   { id: 'site', label: 'Site & Contact', icon: FiGlobe },
+  { id: 'homepage', label: 'Homepage Sections', icon: FiLayers },
   { id: 'commerce', label: 'Delivery & Payout', icon: FiTruck },
   { id: 'terms', label: 'Publishing Terms', icon: FiBookOpen },
   { id: 'advanced', label: 'Advanced', icon: FiCode },
@@ -104,9 +106,30 @@ function Settings() {
   const [charges, setCharges] = useState({ insideDhaka: '', outsideDhaka: '' })
   const [minWithdraw, setMinWithdraw] = useState('')
   const [terms, setTerms] = useState({})
+  const [homeSections, setHomeSections] = useState([])
+  const [categories, setCategories] = useState([])
+  const [categoryLoadError, setCategoryLoadError] = useState('')
 
   useEffect(() => {
     let active = true
+    storefrontApi
+      .getCategories()
+      .then(response => {
+        if (!active) return
+        setCategories(
+          Array.isArray(response?.flat)
+            ? response.flat
+            : Array.isArray(response?.data)
+              ? response.data
+              : [],
+        )
+        setCategoryLoadError('')
+      })
+      .catch(error => {
+        if (active) {
+          setCategoryLoadError(error.message || 'ক্যাটাগরি লোড করা যায়নি।')
+        }
+      })
     storefrontApi
       .getPublicSettings()
       .then(response => {
@@ -119,6 +142,11 @@ function Settings() {
         })
         setMinWithdraw(String(data.min_withdraw ?? ''))
         setTerms(data.publishing_terms?.sections || {})
+        setHomeSections(
+          Array.isArray(data.home_sections?.sections)
+            ? data.home_sections.sections
+            : [],
+        )
         setLoadError('')
       })
       .catch(error => {
@@ -198,6 +226,45 @@ function Settings() {
       TERM_SECTIONS.map(section => [section.key, String(terms[section.key] || '').trim()]),
     )
     save('terms', 'publishing_terms', { sections }, 'প্রকাশনা শর্তাবলী সেভ হয়েছে।')
+  }
+
+  const saveHomeSections = () => {
+    const invalid = homeSections.find(
+      section =>
+        !String(section.title || '').trim() ||
+        (section.source === 'category' && !section.categoryId),
+    )
+    if (invalid) {
+      toast.error('প্রতিটি section-এর নাম ও category পূরণ করুন।')
+      return
+    }
+    save(
+      'homepage',
+      'home_sections',
+      { sections: homeSections },
+      'Homepage sections সেভ হয়েছে।',
+    )
+  }
+
+  const addHomeSection = () => {
+    setHomeSections(current => [
+      ...current,
+      {
+        title: '',
+        source: 'category',
+        categoryId: categories[0]?.id || '',
+        enabled: true,
+        limit: 20,
+      },
+    ])
+  }
+
+  const updateHomeSection = (index, patch) => {
+    setHomeSections(current =>
+      current.map((section, sectionIndex) =>
+        sectionIndex === index ? { ...section, ...patch } : section,
+      ),
+    )
   }
 
   const setSiteField = (key, value) => setSite(current => ({ ...current, [key]: value }))
@@ -317,6 +384,148 @@ function Settings() {
                 </div>
               </Card>
             </div>
+          )}
+
+          {tab === 'homepage' && (
+            <Card
+              title="Homepage book sections"
+              description="নতুন নামে section যোগ করুন এবং source হিসেবে category, new arrival, best seller বা pre-order বেছে নিন।"
+              footer={
+                <div className="flex gap-2">
+                  <SaveButton
+                    saving={saving === 'homepage'}
+                    onClick={saveHomeSections}
+                    label="Save homepage"
+                  />
+                </div>
+              }
+            >
+              <div className="space-y-3">
+                {categoryLoadError && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {categoryLoadError}
+                  </p>
+                )}
+                {homeSections.map((section, index) => (
+                  <div
+                    key={`${section.categoryId || section.source}-${index}`}
+                    className="grid gap-3 rounded-lg border border-dark/10 p-3 md:grid-cols-[minmax(150px,1fr)_180px_220px_90px_90px]"
+                  >
+                    <label className={labelCls}>
+                      Section title
+                      <input
+                        value={section.title}
+                        onChange={event =>
+                          updateHomeSection(index, { title: event.target.value })
+                        }
+                        placeholder="যেমন: ইসলামি বই"
+                        className={inputCls}
+                      />
+                    </label>
+                    <label className={labelCls}>
+                      Book source
+                      <select
+                        value={section.source}
+                        onChange={event =>
+                          updateHomeSection(index, {
+                            source: event.target.value,
+                            categoryId:
+                              event.target.value === 'category'
+                                ? section.categoryId || categories[0]?.id || ''
+                                : '',
+                          })
+                        }
+                        className={inputCls}
+                      >
+                        <option value="category">Category</option>
+                        <option value="newest">New arrivals</option>
+                        <option value="popular">Best sellers</option>
+                        <option value="preorder">Pre-order</option>
+                      </select>
+                    </label>
+                    {section.source === 'category' ? (
+                      <label className={labelCls}>
+                        Category
+                        <select
+                          value={section.categoryId}
+                          onChange={event =>
+                            updateHomeSection(index, {
+                              categoryId: event.target.value,
+                            })
+                          }
+                          className={inputCls}
+                        >
+                          <option value="">Select category</option>
+                          {categories.map(category => (
+                            <option key={category.id} value={category.id}>
+                              {category.nameBn || category.nameEn}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <div />
+                    )}
+                    <label className={labelCls}>
+                      Limit
+                      <input
+                        type="number"
+                        min="1"
+                        max="48"
+                        value={section.limit ?? 20}
+                        onChange={event =>
+                          updateHomeSection(index, {
+                            limit: Math.max(
+                              1,
+                              Math.min(48, Number(event.target.value) || 1),
+                            ),
+                          })
+                        }
+                        className={inputCls}
+                      />
+                    </label>
+                    <div className="flex items-end gap-2 pb-0.5">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-dark">
+                        <input
+                          type="checkbox"
+                          checked={section.enabled !== false}
+                          onChange={event =>
+                            updateHomeSection(index, {
+                              enabled: event.target.checked,
+                            })
+                          }
+                          className="h-4 w-4 accent-primary"
+                        />
+                        Show
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHomeSections(current =>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }
+                        className="ml-auto rounded-lg border border-red-200 px-2 py-1.5 text-xs font-semibold text-red-600"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {homeSections.length === 0 && (
+                  <p className="rounded-lg bg-cream px-4 py-6 text-center text-sm text-dark-muted">
+                    এখনো কোনো homepage section যোগ করা হয়নি।
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={addHomeSection}
+                  className="rounded-lg border border-dark/15 bg-white px-4 py-2 text-sm font-semibold text-dark hover:bg-cream"
+                >
+                  + Add homepage section
+                </button>
+              </div>
+            </Card>
           )}
 
           {tab === 'commerce' && (
