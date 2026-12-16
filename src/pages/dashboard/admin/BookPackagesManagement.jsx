@@ -101,10 +101,6 @@ function BookPackagesManagement() {
   const toggleBook = (bookId) => {
     setForm((current) => {
       const selected = current.bookIds.includes(bookId)
-      if (!selected && current.bookIds.length >= 4) {
-        toast.error('একটি প্যাকেজে সর্বোচ্চ ৪টি বই রাখা যাবে।')
-        return current
-      }
       return {
         ...current,
         bookIds: selected
@@ -133,8 +129,8 @@ function BookPackagesManagement() {
 
   const save = async (event) => {
     event.preventDefault()
-    if (form.bookIds.length < 3 || form.bookIds.length > 4) {
-      toast.error('প্যাকেজে ৩টি অথবা ৪টি বই নির্বাচন করুন।')
+    if (form.bookIds.length < 2) {
+      toast.error('প্যাকেজে কমপক্ষে ২টি বই নির্বাচন করুন।')
       return
     }
     const value = Number(form.discountValue)
@@ -212,7 +208,7 @@ function BookPackagesManagement() {
     <div className="space-y-5">
       <PageHeader
         title="Book Packages"
-        description="৩–৪টি প্রকাশিত বই একসাথে নিয়ে discount package তৈরি করুন।"
+        description="কমপক্ষে ২টি প্রকাশিত বই একসাথে নিয়ে discount package তৈরি করুন।"
       />
       {loadError && (
         <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -439,9 +435,9 @@ function BookPackagesManagement() {
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-dark">
-                  বই নির্বাচন করুন ({form.bookIds.length}/৪)
+                  বই নির্বাচন করুন ({form.bookIds.length})
                 </h3>
-                <span className="text-xs text-dark-muted">কমপক্ষে ৩টি বই</span>
+                <span className="text-xs text-dark-muted">কমপক্ষে ২টি বই, সর্বোচ্চ সীমা নেই</span>
               </div>
               <label className="relative block">
                 <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-dark-muted" />
