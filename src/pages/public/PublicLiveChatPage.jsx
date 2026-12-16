@@ -51,7 +51,7 @@ export default function PublicLiveChatPage() {
 
   return (
     <div
-      className="flex h-[100dvh] w-full flex-col bg-white"
+      className="public-site flex h-[100dvh] w-full flex-col bg-white"
       onDragOver={(e) => {
         e.preventDefault()
         setIsDraggingOver(true)

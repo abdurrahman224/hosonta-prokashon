@@ -12,7 +12,7 @@ import { useCart } from '../../features/cart/useCart'
 function MainLayout() {
   const { lastAdded, closeLastAdded } = useCart()
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="public-site flex min-h-screen flex-col">
       <a href="#main-content" className="sr-only fixed left-4 top-4 z-[130] rounded-md bg-primary px-4 py-2 font-semibold text-dark focus:not-sr-only">
         মূল কনটেন্টে যান
       </a>
@@ -35,7 +35,7 @@ function MainLayout() {
         toastOptions={{
           duration: 3500,
           style: {
-            fontFamily: "'Hind Siliguri', sans-serif",
+            fontFamily: "'Noto Serif Bengali', 'Hind Siliguri', serif",
             background: '#0A0A0A',
             color: '#FAF7F0',
             border: '1px solid #FDB82E',

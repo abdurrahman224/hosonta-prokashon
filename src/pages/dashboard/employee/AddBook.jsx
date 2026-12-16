@@ -24,7 +24,6 @@ import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
-  BOOK_AVAILABILITY_OPTIONS,
   booksApi,
   flattenCategories,
   getBookAvailability,
@@ -263,7 +262,6 @@ export default function AddBook() {
   const [royaltyRate, setRoyaltyRate] = useState('10');
   const [stockQuantity, setStockQuantity] = useState(10);
   const [alertLimit, setAlertLimit] = useState(5);
-  const [availability, setAvailability] = useState('IN_STOCK');
 
   // Images / PDF / schedule
   const [coverImageUrl, setCoverImageUrl] = useState('');
@@ -422,7 +420,6 @@ export default function AddBook() {
         setStockQuantity(Number(book.stock ?? 0));
         setAlertLimit(Number(book.alertLimit ?? 5));
         const loadedAvailability = getBookAvailability(book);
-        setAvailability(loadedAvailability);
         setMode(loadedAvailability === 'PRE_ORDER' ? 'preorder' : 'book');
         setCoverImageUrl(book.coverImageUrl || '');
         setImageUrlsInput(
@@ -657,7 +654,6 @@ export default function AddBook() {
         wholesalePrice: parseFloat(wholesalePrice) || 0,
         royaltyRate: parseFloat(royaltyRate) || 0,
         alertLimit: parseInt(alertLimit, 10) || 5,
-        availability: isPreOrder ? 'PRE_ORDER' : availability,
         coverImageUrl: uploadedCoverUrl,
         imageUrls: parsedImageUrls,
         samplePdfUrl: uploadedPdfUrl,
@@ -902,19 +898,7 @@ export default function AddBook() {
             type="button"
             role="tab"
             aria-selected={mode === key}
-            onClick={() => {
-              setMode(key);
-              setAvailability(
-                key === 'preorder'
-                  ? 'PRE_ORDER'
-                  : availability === 'PRE_ORDER'
-                    ? getBookAvailability({
-                        stock: stockQuantity,
-                        alertLimit,
-                      })
-                    : availability,
-              );
-            }}
+            onClick={() => setMode(key)}
             className={`rounded-lg px-5 py-1.5 text-sm font-semibold transition ${
               mode === key
                 ? 'bg-primary text-dark'
@@ -1213,8 +1197,8 @@ export default function AddBook() {
         </div>
       </Section>
 
-      {/* ============ Pricing & Availability ============ */}
-      <Section title="Pricing & Availability">
+      {/* ============ Pricing & Inventory ============ */}
+      <Section title="Pricing & Inventory">
         <div
           className={`grid grid-cols-1 gap-4 sm:grid-cols-3 ${
             isAuthor ? 'lg:grid-cols-6' : 'lg:grid-cols-7'
@@ -1316,32 +1300,6 @@ export default function AddBook() {
               </button>
             </div>
           </div>
-
-          {!isAuthor && (
-            <div>
-              <label className={labelCls} htmlFor="book-availability">
-                Availability
-              </label>
-              <select
-                id="book-availability"
-                value={isPreOrder ? 'PRE_ORDER' : availability}
-                onChange={event => {
-                  const nextAvailability = event.target.value;
-                  setAvailability(nextAvailability);
-                  setMode(
-                    nextAvailability === 'PRE_ORDER' ? 'preorder' : 'book',
-                  );
-                }}
-                className={inputCls}
-              >
-                {BOOK_AVAILABILITY_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
 
           <div>
             <label className={labelCls}>Low Stock Alert</label>

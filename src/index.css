@@ -16,6 +16,18 @@ body {
   font-family: 'Anek Bangla', sans-serif;
 }
 
+.public-site {
+  font-family: 'Noto Serif Bengali', 'Hind Siliguri', serif;
+}
+
+.public-site .font-heading,
+.public-site .rich-description h1,
+.public-site .rich-description h2,
+.public-site .rich-description h3,
+.public-site .rich-description h4 {
+  font-family: 'Noto Serif Bengali', 'Anek Bangla', serif;
+}
+
 #root {
   min-height: 100vh;
 }

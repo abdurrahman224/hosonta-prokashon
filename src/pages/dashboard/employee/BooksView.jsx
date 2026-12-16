@@ -324,7 +324,6 @@ function BooksView() {
   const [bookToDelete, setBookToDelete] = useState(null);
   const [bookForStatus, setBookForStatus] = useState(null);
   const [selectedSubmission, setSelectedSubmission] = useState(null);
-  const [availabilityUpdatingId, setAvailabilityUpdatingId] = useState('');
 
   const flatCategories = useMemo(
     () => flattenCategories(categoriesTree),
@@ -482,23 +481,6 @@ function BooksView() {
     } catch (err) {
       toast.error(err?.message || 'Failed to delete book.');
       setBookToDelete(null);
-    }
-  };
-
-  const handleUpdateAvailability = async (book, availability) => {
-    if (getBookAvailability(book) === availability) return;
-    setAvailabilityUpdatingId(String(book.id));
-    try {
-      await booksApi.updateBook(book.id, { availability });
-      toast.success('Book availability updated.');
-      await Promise.all([
-        loadBooks(booksPage, booksLimit),
-        loadHistory(historyPage, historyLimit),
-      ]);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to update book availability.');
-    } finally {
-      setAvailabilityUpdatingId('');
     }
   };
 
@@ -779,28 +761,7 @@ function BooksView() {
                     header: 'Book Status',
                     sortValue: book => getBookAvailability(book),
                     render: book => (
-                      <div className="min-w-[136px]">
-                        <select
-                          value={getBookAvailability(book)}
-                          onChange={event =>
-                            handleUpdateAvailability(book, event.target.value)
-                          }
-                          disabled={Boolean(availabilityUpdatingId)}
-                          aria-label={`Set book status for ${book.title}`}
-                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800 outline-none transition focus:border-primary disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {BOOK_AVAILABILITY_OPTIONS.map(option => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        {availabilityUpdatingId === String(book.id) && (
-                          <span className="mt-1 block text-[10px] text-slate-500">
-                            Saving...
-                          </span>
-                        )}
-                      </div>
+                      <StatusBadge status={getBookAvailability(book)} />
                     ),
                   },
                   {

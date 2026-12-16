@@ -6,7 +6,7 @@ function NotFound() {
   const navigate = useNavigate()
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center bg-cream px-5 py-16">
+    <div className="public-site flex min-h-[70vh] items-center justify-center bg-cream px-5 py-16">
       <div className="w-full max-w-2xl text-center">
         <FiCompass className="mx-auto text-6xl text-primary-hover" />
         <p className="mt-5 font-heading text-7xl font-bold text-dark">৪০৪</p>
