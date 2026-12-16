@@ -1,4 +1,9 @@
 import { FiExternalLink } from 'react-icons/fi';
+import seraPublicationLogo from '../../../assets/sera-publication.jpg';
+import bhrammomanDukanLogo from '../../../assets/bhrammomandukan.jpg';
+import halalEarningLogo from '../../../assets/Halal-earning.jpg';
+import karvanPublicationLogo from '../../../assets/karvan-publication.jpg';
+import hosontaProkashonLogo from '../../../assets/hosonta-prokashon.jpg';
 
 /* ---------- আপনার অঙ্গ প্রতিষ্ঠানের তালিকা (এখানে নিজের তথ্য বসান) ---------- */
 
@@ -6,31 +11,31 @@ const concerns = [
   {
     name: 'Sera Publication',
     tagline: 'প্রকাশনা ও বই বিক্রয়',
-    logo: '/src/assets/sera-publication.jpg', // লোগোর লিংক দিলে দেখাবে, না দিলে প্রথম অক্ষর
+    logo: seraPublicationLogo,
     url: 'https://www.facebook.com/p/%E0%A6%B8%E0%A7%87%E0%A6%B0%E0%A6%BE-%E0%A6%AA%E0%A6%BE%E0%A6%AC%E0%A6%B2%E0%A6%BF%E0%A6%95%E0%A7%87%E0%A6%B6%E0%A6%A8-61578343138400/',
   },
   {
     name: 'Bhrammoman Dukan',
     tagline: 'দোকান আমাদের ঠিকানা না… আমরা পথেই গল্প বিক্রি করি',
-    logo: '/src/assets/bhrammomandukan.jpg',
+    logo: bhrammomanDukanLogo,
     url: 'https://www.facebook.com/bhrammomandukan/?locale=bn_IN',
   },
   {
     name: 'হালাল উপার্জন',
     tagline: 'হালাল উপার্জন- এখন উপার্জন হবে ঘরে বসে।',
-    logo: '/src/assets/Halal-earning.jpg',
+    logo: halalEarningLogo,
     url: 'https://www.facebook.com/profile.php?id=61553194542584&locale=bn_IN',
   },
   {
     name: 'Karvan Publication',
     tagline: 'আসুন, পাঠ করি, জানি এবং নিজেকে গড়ি—এক সোনালী ভোরের প্রত্যাশায়।"',
-    logo: '/src/assets/karvan-publication.jpg',
+    logo: karvanPublicationLogo,
     url: 'https://www.facebook.com/karvan.publication/',
   },
   {
     name: 'হসন্ত প্রকাশন',
     tagline: 'হসন্ত প্রকাশনী – হৃদয়কে জাগায়, চিন্তাকে আলো দেয়।',
-    logo: '/src/assets/hosonta-prokashon.jpg',
+    logo: hosontaProkashonLogo,
     url: '#',
   },
 ];

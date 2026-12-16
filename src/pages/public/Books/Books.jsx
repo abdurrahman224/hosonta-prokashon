@@ -394,7 +394,7 @@ function Books() {
   );
 
   return (
-    <div className="bg-cream">
+    <div className="bg-white">
       <main className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-12">
         <div className="grid gap-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-8">
           <FilterSidebar activeCount={chips.length} onReset={reset}>
