@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { FiCheck, FiMapPin, FiCreditCard, FiShoppingBag } from 'react-icons/fi'
+import { FiCheck, FiMapPin, FiShoppingBag } from 'react-icons/fi'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import PageHeader from '../../components/dashboard/PageHeader'
 import { useAuth } from '../../features/auth/useAuth'
@@ -135,7 +135,7 @@ function Checkout() {
     return ''
   }
 
-  const goPayment = async () => {
+  const goReview = async () => {
     const nextError = validateAddress()
     if (nextError) {
       setError(nextError)
@@ -168,17 +168,13 @@ function Checkout() {
       }
     }
 
-    setError('')
-    setStep(2)
-  }
-
-  const goReview = () => {
     if (paymentMethod !== 'cod' && (!payment.number.trim() || !payment.transactionId.trim())) {
       setError('পেমেন্ট নম্বর ও ট্রানজ্যাকশন আইডি দিন।')
       return
     }
+
     setError('')
-    setStep(3)
+    setStep(2)
   }
 
   const submitOrder = async () => {
@@ -274,10 +270,9 @@ function Checkout() {
         )}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,0.7fr)]">
           <section className="rounded-xl bg-white p-5 md:p-7">
-            <div className="mb-8 grid grid-cols-3 gap-2">
+            <div className="mb-8 grid grid-cols-2 gap-2">
               {[
-                ['ঠিকানা', FiMapPin],
-                ['পেমেন্ট', FiCreditCard],
+                ['ঠিকানা ও পেমেন্ট', FiMapPin],
                 ['রিভিউ', FiCheck],
               ].map(([label, Icon], index) => (
                 <div
@@ -292,20 +287,13 @@ function Checkout() {
               ))}
             </div>
             {step === 1 && (
-              <AddressStep
+              <CheckoutDetailsStep
                 addresses={savedAddresses}
                 loading={addressesLoading}
                 selectedId={selectedAddressId}
                 setSelectedId={setSelectedAddressId}
                 address={address}
                 setAddress={setAddress}
-                error={error}
-                submitting={isSubmitting}
-                onNext={goPayment}
-              />
-            )}
-            {step === 2 && (
-              <PaymentStep
                 method={paymentMethod}
                 setMethod={setPaymentMethod}
                 payment={payment}
@@ -313,18 +301,18 @@ function Checkout() {
                 orderNote={orderNote}
                 setOrderNote={setOrderNote}
                 error={error}
-                onBack={() => setStep(1)}
+                submitting={isSubmitting}
                 onNext={goReview}
               />
             )}
-            {step === 3 && (
+            {step === 2 && (
               <ReviewStep
                 address={shippingAddress}
                 method={paymentMethod}
                 note={orderNote}
                 items={items}
                 error={error}
-                onBack={() => setStep(2)}
+                onBack={() => setStep(1)}
                 onSubmit={submitOrder}
                 isSubmitting={isSubmitting}
               />
@@ -348,9 +336,6 @@ function AddressStep({
   setSelectedId,
   address,
   setAddress,
-  error,
-  submitting,
-  onNext,
 }) {
   return (
     <div>
@@ -434,16 +419,6 @@ function AddressStep({
           </div>
         </div>
       )}
-
-      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <button
-        type="button"
-        disabled={submitting}
-        onClick={onNext}
-        className="mt-6 rounded-md bg-primary px-5 py-3 font-semibold disabled:opacity-60"
-      >
-        {submitting ? 'সংরক্ষণ হচ্ছে...' : 'পেমেন্টে যান'}
-      </button>
     </div>
   )
 }
@@ -455,9 +430,6 @@ function PaymentStep({
   setPayment,
   orderNote,
   setOrderNote,
-  error,
-  onBack,
-  onNext,
 }) {
   return (
     <div>
@@ -507,15 +479,56 @@ function PaymentStep({
           onChange={setOrderNote}
         />
       </div>
-      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <div className="mt-6 flex gap-3">
-        <button type="button" onClick={onBack} className="rounded-md border px-5 py-3">
-          পেছনে
-        </button>
-        <button type="button" onClick={onNext} className="rounded-md bg-primary px-5 py-3 font-semibold">
-          রিভিউ করুন
-        </button>
+    </div>
+  )
+}
+
+function CheckoutDetailsStep({
+  addresses,
+  loading,
+  selectedId,
+  setSelectedId,
+  address,
+  setAddress,
+  method,
+  setMethod,
+  payment,
+  setPayment,
+  orderNote,
+  setOrderNote,
+  error,
+  submitting,
+  onNext,
+}) {
+  return (
+    <div>
+      <AddressStep
+        addresses={addresses}
+        loading={loading}
+        selectedId={selectedId}
+        setSelectedId={setSelectedId}
+        address={address}
+        setAddress={setAddress}
+      />
+      <div className="mt-8 border-t border-dark/10 pt-7">
+        <PaymentStep
+          method={method}
+          setMethod={setMethod}
+          payment={payment}
+          setPayment={setPayment}
+          orderNote={orderNote}
+          setOrderNote={setOrderNote}
+        />
       </div>
+      {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <button
+        type="button"
+        disabled={submitting}
+        onClick={onNext}
+        className="mt-6 rounded-md bg-primary px-5 py-3 font-semibold disabled:opacity-60"
+      >
+        {submitting ? 'সংরক্ষণ হচ্ছে...' : 'রিভিউ করুন'}
+      </button>
     </div>
   )
 }

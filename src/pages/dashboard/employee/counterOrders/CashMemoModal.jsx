@@ -108,11 +108,11 @@ export default function CashMemoModal({ order, onClose }) {
               <p>
                 <strong>Payment:</strong> {order.paymentMethod || 'CASH'}
               </p>
-              {order.servedBy && (
+              {/* {order.servedBy && (
                 <p>
                   <strong>Served By:</strong> {order.servedBy}
                 </p>
-              )}
+              )} */}
             </div>
           </div>
 
