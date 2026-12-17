@@ -30,10 +30,10 @@ function BookBundleCard({ bundle }) {
 
   return (
     <motion.article
-      whileHover={{ y: -6 }}
+      whileHover={{ y: -8 }}
       whileTap={{ scale: 0.985 }}
       transition={{ duration: 0.2 }}
-      className="group/card relative flex h-full w-full max-w-[205px] flex-col overflow-hidden rounded-xl border border-dark/10 bg-white shadow-sm transition-shadow duration-300 hover:shadow-xl"
+      className="group/card relative flex h-full w-full max-w-[205px] flex-col overflow-hidden rounded-xl border border-white/20 bg-black shadow-sm transition-shadow duration-300 hover:shadow-xl"
     >
       <Link
         to={detailsPath}
@@ -46,7 +46,7 @@ function BookBundleCard({ bundle }) {
             alt={`${bundle.title} প্যাকেজ`}
             loading="lazy"
             onError={() => setFailedCoverUrl(coverUrl)}
-            className={`h-full w-full object-cover transition duration-500 group-hover/card:scale-105 ${
+            className={`h-full w-full object-cover ${
               canAdd ? '' : 'opacity-60 grayscale'
             }`}
           />
@@ -70,31 +70,31 @@ function BookBundleCard({ bundle }) {
         )}
       </Link>
 
-      <div className="flex flex-1 flex-col p-3.5">
+      <div className="flex flex-1 flex-col bg-black p-3.5 text-white">
         <h3 className="truncate font-heading text-sm font-bold leading-snug sm:text-[15px]">
           <Link
             to={detailsPath}
-            className="transition-colors hover:text-primary-hover after:absolute after:inset-0 after:content-['']"
+            className="text-white transition-colors group-hover/card:text-primary hover:text-primary after:absolute after:inset-0 after:content-['']"
           >
             {bundle.title}
           </Link>
         </h3>
-        <p className="mt-0.5 truncate text-xs text-dark-muted">
+        <p className="mt-0.5 truncate text-xs text-white/80 transition-colors group-hover/card:text-primary">
           {formatNumber(bundle.items.length)}টি বইয়ের প্যাকেজ
         </p>
         {bundle.description && (
-          <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-dark-muted">
+          <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-white/70 transition-colors group-hover/card:text-primary">
             {bundle.description}
           </p>
         )}
 
         <div className="mt-auto flex items-center justify-between gap-1.5 pt-3">
           <div className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="font-heading text-base font-bold text-dark">
+            <span className="font-heading text-base font-bold text-white transition-colors group-hover/card:text-primary">
               {formatCurrency(bundle.bundlePrice)}
             </span>
             {bundle.basePrice > bundle.bundlePrice && (
-              <span className="text-[11px] text-dark-muted line-through sm:text-xs">
+              <span className="text-[11px] text-white/60 line-through transition-colors group-hover/card:text-primary sm:text-xs">
                 {formatCurrency(bundle.basePrice)}
               </span>
             )}

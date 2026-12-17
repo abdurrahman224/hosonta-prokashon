@@ -64,10 +64,10 @@ function BookCard({ book, compact = false }) {
 
   return (
     <motion.article
-      whileHover={{ y: -6 }}
+      whileHover={{ y: -8 }}
       whileTap={{ scale: 0.985 }}
       transition={{ duration: 0.2 }}
-      className="group/card relative flex h-full flex-col overflow-hidden rounded-xl border border-dark/10 bg-white shadow-sm transition-shadow duration-300 hover:shadow-xl"
+      className="group/card relative flex h-full flex-col overflow-hidden rounded-xl border border-white/20 bg-black shadow-sm transition-shadow duration-300 hover:shadow-xl"
     >
       <div className="relative aspect-[3/4] overflow-hidden bg-dark-gray">
         {book.cover && failedCoverUrl !== book.cover ? (
@@ -78,7 +78,7 @@ function BookCard({ book, compact = false }) {
             height="533"
             loading="lazy"
             onError={() => setFailedCoverUrl(book.cover)}
-            className={`h-full w-full object-cover transition duration-500 group-hover/card:scale-105 ${
+            className={`h-full w-full object-cover ${
               outOfStock ? 'opacity-60 grayscale' : ''
             }`}
           />
@@ -120,18 +120,18 @@ function BookCard({ book, compact = false }) {
         </button>
       </div>
 
-      <div className={`flex flex-1 flex-col ${s.body}`}>
+      <div className={`flex flex-1 flex-col bg-black text-white ${s.body}`}>
         <h3
           className={`font-heading text-sm  leading-snug  truncate  ${s.title}`}
         >
           <Link
             to={getBookPath(book)}
-            className="transition-colors hover:text-primary-hover after:absolute after:inset-0 after:content-['']"
+            className="text-white transition-colors group-hover/card:text-primary hover:text-primary after:absolute after:inset-0 after:content-['']"
           >
             {book.title?.bn || book.title}
           </Link>
         </h3>
-        <p className={`text-dark-muted truncate  ${s.author}`}>
+        <p className={`truncate text-white/80 transition-colors group-hover/card:text-primary ${s.author}`}>
           {book.author?.bn || book.author}
         </p>
         {/* <div className={`items-center gap-2 ${s.rating}`}>
@@ -149,11 +149,11 @@ function BookCard({ book, compact = false }) {
           className={`mt-auto flex items-center justify-between gap-1.5 ${s.footer}`}
         >
           <div className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className={`font-heading font-bold text-dark ${s.price}`}>
+            <span className={`font-heading font-bold text-white transition-colors group-hover/card:text-primary ${s.price}`}>
               {formatCurrency(sellingPrice)}
             </span>
             {hasDiscount && (
-              <span className="text-[11px] text-dark-muted line-through sm:text-xs">
+              <span className="text-[11px] text-white/60 line-through transition-colors group-hover/card:text-primary sm:text-xs">
                 {formatCurrency(originalPrice)}
               </span>
             )}

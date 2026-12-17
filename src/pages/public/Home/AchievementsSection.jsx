@@ -1,8 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import {
-  FiPlay,
-  FiMaximize2,
-  FiX,
   FiVideo,
   FiImage,
   FiCalendar,
@@ -19,7 +16,6 @@ const arrowClass =
 
 function AchievementsSection() {
   const [current, setCurrent] = useState(0);
-  const [selectedMedia, setSelectedMedia] = useState(null);
   const touchStartX = useRef(null);
 
   const total = achievementsData.length;
@@ -46,21 +42,6 @@ function AchievementsSection() {
     touchStartX.current = null;
   };
 
-  // Close modal on Escape key
-  useEffect(() => {
-    const handleKeyDown = e => {
-      if (e.key === 'Escape') setSelectedMedia(null);
-    };
-    if (selectedMedia) {
-      window.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'unset';
-    };
-  }, [selectedMedia]);
-
   if (total === 0) return null;
 
   return (
@@ -68,7 +49,7 @@ function AchievementsSection() {
       <div className="mx-auto max-w-5xl">
         {/* Header */}
         <div className="flex flex-col items-center text-center">
-          <h2 className="mt-3 font-heading text-base font-bold text-dark sm:text-2xl">
+          <h2 className="mt-3 font-heading text-base font-extrabold text-dark sm:text-2xl">
             আমাদের প্রাপ্তি ও অর্জন
           </h2>
           <p className="mt-2.5 max-w-2xl text-xs sm:text-sm md:text-base leading-relaxed">
@@ -104,20 +85,37 @@ function AchievementsSection() {
                     aria-hidden={!isActive}
                     className={`w-full shrink-0 ${isActive ? '' : 'invisible'} transition-[visibility] duration-500`}
                   >
-                    <button
-                      type="button"
-                      tabIndex={isActive ? 0 : -1}
-                      onClick={() => setSelectedMedia(item)}
-                      className="group flex h-full w-full flex-col text-left md:flex-row cursor-pointer"
-                    >
+                    <div className="group flex h-full w-full flex-col text-left md:flex-row">
                       {/* Image */}
                       <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-slate-900 md:w-3/5">
-                        <img
-                          src={isVideo ? item.thumbnail : item.image}
-                          alt={item.title}
-                          loading="lazy"
-                          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
+                        {isVideo ? (
+                          isActive ? (
+                            <video
+                              key={item.videoUrl}
+                              src={item.videoUrl}
+                              poster={item.thumbnail}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              aria-label={item.title}
+                              className="absolute inset-0 h-full w-full bg-black object-contain"
+                            />
+                          ) : (
+                            <img
+                              src={item.thumbnail}
+                              alt={item.title}
+                              loading="lazy"
+                              className="absolute inset-0 h-full w-full object-cover"
+                            />
+                          )
+                        ) : (
+                          <img
+                            src={item.image}
+                            alt={item.title}
+                            loading="lazy"
+                            className="absolute inset-0 h-full w-full object-cover"
+                          />
+                        )}
 
                         <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-md">
                           {isVideo ? (
@@ -133,23 +131,6 @@ function AchievementsSection() {
                           {item.year}
                         </span>
 
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          {isVideo ? (
-                            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/95 text-dark shadow-lg ring-4 ring-white/40 transition-transform group-hover:scale-110">
-                              <FiPlay className="ml-1 text-2xl" />
-                            </span>
-                          ) : (
-                            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-dark opacity-0 shadow-md transition-opacity group-hover:opacity-100">
-                              <FiMaximize2 className="text-lg" />
-                            </span>
-                          )}
-                        </div>
-
-                        {isVideo && item.duration && (
-                          <span className="absolute bottom-2.5 right-3 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white">
-                            {item.duration}
-                          </span>
-                        )}
                       </div>
 
                       {/* Content */}
@@ -178,11 +159,11 @@ function AchievementsSection() {
                             {item.date}
                           </span>
                           <span className="text-xs font-semibold text-primary-hover group-hover:underline">
-                            {isVideo ? 'ভিডিও দেখুন' : 'ছবি বিস্তারিত'} &rarr;
+                            {isVideo ? 'ভিডিও এখানে চালান' : 'ছবি'}
                           </span>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   </div>
                 );
               })}
@@ -219,78 +200,6 @@ function AchievementsSection() {
         </div>
       </div>
 
-      {/* Lightbox / Video Modal */}
-      {selectedMedia && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedMedia(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-sm"
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6">
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-primary/20 px-2.5 py-0.5 text-xs font-semibold text-dark">
-                  {selectedMedia.categoryLabel}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {selectedMedia.year}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedMedia(null)}
-                aria-label="বন্ধ করুন"
-                className="rounded-full p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-dark"
-              >
-                <FiX className="text-xl" />
-              </button>
-            </div>
-
-            <div className="relative overflow-y-auto">
-              {selectedMedia.type === 'video' ? (
-                <div className="relative aspect-video w-full bg-black">
-                  <iframe
-                    src={selectedMedia.videoUrl}
-                    title={selectedMedia.title}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="h-full w-full border-0"
-                  />
-                </div>
-              ) : (
-                <div className="flex max-h-[60vh] w-full items-center justify-center overflow-hidden bg-slate-950">
-                  <img
-                    src={selectedMedia.image}
-                    alt={selectedMedia.title}
-                    className="max-h-[60vh] w-full object-contain"
-                  />
-                </div>
-              )}
-
-              <div className="p-4 sm:p-6">
-                {selectedMedia.subtitle && (
-                  <p className="flex items-center gap-1 text-xs font-medium text-slate-500">
-                    <FiMapPin className="text-slate-400" />
-                    <span>{selectedMedia.subtitle}</span>
-                    <span className="mx-1">•</span>
-                    <span>{selectedMedia.date}</span>
-                  </p>
-                )}
-                <h3 className="mt-1 font-heading text-lg sm:text-xl font-bold text-dark">
-                  {selectedMedia.title}
-                </h3>
-                <p className="mt-2 text-xs sm:text-sm leading-relaxed text-dark-muted">
-                  {selectedMedia.description}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

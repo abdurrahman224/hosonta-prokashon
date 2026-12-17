@@ -69,9 +69,9 @@ function TestimonialsSection() {
           {testimonials.map(item => (
             <article
               key={item.name}
-              className="flex w-[78%] shrink-0 snap-start flex-col justify-between rounded-lg border border-dark/10 bg-white p-4 sm:w-[46%] md:w-auto md:p-5"
+              className="flex w-[78%] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-lg border border-dark/10 bg-white sm:w-[46%] md:w-auto"
             >
-              <div>
+              <div className="p-4 md:p-5">
                 <div className="flex gap-0.5 text-sm text-primary">
                   {[...Array(5)].map((_, i) => (
                     <FiStar key={i} className="fill-current" />
@@ -81,11 +81,11 @@ function TestimonialsSection() {
                   “{item.quote}”
                 </p>
               </div>
-              <div className="mt-4 border-t border-dark/10 pt-3">
-                <p className="font-heading text-sm font-bold text-dark">
+              <div className="mt-auto border-t border-white/15 bg-black px-4 pb-4 pt-3 md:px-5 md:pb-5">
+                <p className="font-heading text-sm font-bold text-white">
                   {item.name}
                 </p>
-                <p className="text-xs text-dark-muted">{item.role}</p>
+                <p className="text-xs text-white/70">{item.role}</p>
               </div>
             </article>
           ))}
