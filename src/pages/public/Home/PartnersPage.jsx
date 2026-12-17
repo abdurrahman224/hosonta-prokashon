@@ -1,35 +1,40 @@
 import { FiExternalLink } from 'react-icons/fi';
+import rokomariLogo from '../../../assets/rokomari.jpg';
+import wafilifeLogo from '../../../assets/wafilife.jpg';
+import banglabazarBooksLogo from '../../../assets/banglabazarbooks.jpg';
+import naafiunLogo from '../../../assets/naafiun.jpg';
+import diniBookshopLogo from '../../../assets/dinibookshop.jpg';
 
 
 const partners = [
   {
     name: 'Rokomari.com',
     // tagline: 'কুরিয়ার সার্ভিস',
-    logo: '/src/assets/rokomari.jpg',
+    logo: rokomariLogo,
     url: 'https://www.rokomari.com/',
   },
   {
     name: 'wafilife.com',
     // tagline: 'ডেলিভারি পার্টনার',
-    logo: '/src/assets/wafilife.jpg',
+    logo: wafilifeLogo,
     url: 'https://www.wafilife.com/',
   },
   {
-    name: '/src/assets/banglabazarbooks.jpg',
+    name: 'Bangla Bazar Books',
     // tagline: 'পেমেন্ট পার্টনার',
-    logo: '/src/assets/banglabazarbooks.jpg',
+    logo: banglabazarBooksLogo,
     url: 'https://www.banglabazarbooks.com/',
   },
   {
     name: 'Naafiun',
     // tagline: 'প্রকাশনী পার্টনার',
-    logo: '/src/assets/naafiun.jpg',
+    logo: naafiunLogo,
     url: 'https://www.facebook.com/naafiun',
   },
   {
     name: 'dinibookshop',
     // tagline: 'বিতরণ ও সরবরাহ',
-    logo: '/src/assets/dinibookshop.jpg',
+    logo: diniBookshopLogo,
     url: 'https://www.facebook.com/dinibookshop?locale=bn_IN',
   },
 ];
