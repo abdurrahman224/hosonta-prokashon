@@ -43,7 +43,7 @@ function BookPackages() {
         {loading ? (
           <p className="py-12 text-center text-sm text-dark-muted">প্যাকেজ লোড হচ্ছে…</p>
         ) : bundles.length ? (
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 justify-items-center gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
             {bundles.map((bundle) => (
               <BookBundleCard key={bundle.id} bundle={bundle} />
             ))}

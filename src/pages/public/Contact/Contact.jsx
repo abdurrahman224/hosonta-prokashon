@@ -26,8 +26,10 @@ function Contact() {
     { href: site.facebook, icon: <FiFacebook />, label: 'ফেসবুক' },
     { href: site.instagram, icon: <FiInstagram />, label: 'ইনস্টাগ্রাম' },
     { href: site.youtube, icon: <FiYoutube />, label: 'ইউটিউব' },
-    { href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট' },
-  ].filter(item => item.href);
+    ...(site.website
+      ? [{ href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট' }]
+      : []),
+  ];
 
   const handleChange = event => {
     const { name, value } = event.target;
@@ -244,6 +246,22 @@ function InfoRow({ icon, text, href }) {
 }
 
 function SocialLink({ href, icon, label }) {
+  const className =
+    'flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg text-dark transition hover:border-primary hover:bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+
+  if (!href) {
+    return (
+      <span
+        role="img"
+        aria-label={`${label} লিংক সেট করা নেই`}
+        title={`${label} লিংক সেট করা নেই`}
+        className={className}
+      >
+        {icon}
+      </span>
+    );
+  }
+
   return (
     <a
       href={href}
@@ -251,7 +269,7 @@ function SocialLink({ href, icon, label }) {
       rel="noreferrer"
       aria-label={label}
       title={label}
-      className="flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg text-dark transition hover:border-primary hover:bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className={className}
     >
       {icon}
     </a>

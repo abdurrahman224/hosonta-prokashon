@@ -21,6 +21,7 @@ import { userApi } from '../../features/dashboard/user/userApi'
 import { storefrontApi } from '../../features/storefront/storefrontApi'
 import { getAccessToken } from '../../services/apiClient'
 import useFormat from '../../hooks/useFormat'
+import { getBookPricing } from '../../utils/bookHelpers'
 import { getBookPath } from '../../utils/bookSlug'
 
 function BookPackageDetails() {
@@ -40,7 +41,7 @@ function BookPackageDetails() {
     error: '',
   })
   const [selectedRating, setSelectedRating] = useState(0)
-  const [coverImageFailed, setCoverImageFailed] = useState(false)
+  const [failedCoverUrl, setFailedCoverUrl] = useState('')
   const [isReviewFormOpen, setIsReviewFormOpen] = useState(false)
   const [editingReview, setEditingReview] = useState(null)
   const { addBundleToCart } = useCart()
@@ -145,7 +146,7 @@ function BookPackageDetails() {
     setSelectedRating(0)
     setEditingReview(null)
     setIsReviewFormOpen(false)
-    setCoverImageFailed(false)
+    setFailedCoverUrl('')
   }, [slug])
 
   if (isLoading) {
@@ -190,6 +191,13 @@ function BookPackageDetails() {
 
   const availableQuantity = Math.max(0, Number(bundle.maxQuantity) || 0)
   const canAdd = bundle.isAvailable && availableQuantity > 0
+  const firstBookCover = bundle.items[0]?.coverImageUrl || ''
+  const packageCover =
+    bundle.coverImageUrl && failedCoverUrl !== bundle.coverImageUrl
+      ? bundle.coverImageUrl
+      : firstBookCover && failedCoverUrl !== firstBookCover
+        ? firstBookCover
+        : ''
   const currentReviewState =
     reviewState.bundleId === bundle.id ? reviewState : null
   const ownReview = currentReviewState?.ownReview || null
@@ -231,40 +239,17 @@ function BookPackageDetails() {
 
         <section className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
           <div className="mx-auto w-full min-w-0 max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
-            <div className="relative overflow-hidden rounded-lg border border-dark/10 bg-cream p-2.5 shadow-lg sm:p-3">
-              {bundle.coverImageUrl && !coverImageFailed ? (
+            <div className="relative overflow-hidden rounded-xl border border-dark/10 bg-white p-2 shadow-lg">
+              {packageCover ? (
                 <img
-                  src={bundle.coverImageUrl}
+                  src={packageCover}
                   alt={`${bundle.title} প্যাকেজ`}
-                  onError={() => setCoverImageFailed(true)}
+                  onError={() => setFailedCoverUrl(packageCover)}
                   className="aspect-[3/4] w-full rounded-md object-cover"
                 />
               ) : (
-                <div className="relative grid w-full grid-cols-2 gap-2">
-                  {bundle.items.map((book, index) => (
-                    <Link
-                      key={book.id}
-                      to={getBookPath(book)}
-                      aria-label={`${book.title} বইটির বিস্তারিত`}
-                      className={`group relative aspect-[3/4] overflow-hidden rounded-md bg-white shadow-sm transition duration-300 hover:shadow-md ${
-                        bundle.items.length === 3 && index === 2
-                          ? 'col-span-2 mx-auto w-1/2'
-                          : ''
-                      }`}
-                    >
-                      {book.coverImageUrl ? (
-                        <img
-                          src={book.coverImageUrl}
-                          alt={book.title}
-                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-dark-muted">
-                          <FiBookOpen className="text-4xl" />
-                        </div>
-                      )}
-                    </Link>
-                  ))}
+                <div className="flex aspect-[3/4] w-full items-center justify-center rounded-md bg-cream text-primary-hover">
+                  <FiPackage className="text-5xl" />
                 </div>
               )}
               {bundle.savings > 0 && (
@@ -398,7 +383,7 @@ function BookPackageDetails() {
             <div className="flex items-center gap-3">
               <FiBookOpen className="text-xl text-primary-hover" />
               <div>
-                <h2 className="font-heading text-base font-semibold text-slate-950 md:text-xl">
+                <h2 className="font-heading text-base font-semibold text-slate-950 md:text-lg ">
                   প্যাকেজে থাকা বইগুলো
                 </h2>
                 <p className="mt-0.5 text-xs text-dark-muted">
@@ -407,40 +392,90 @@ function BookPackageDetails() {
               </div>
             </div>
 
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {bundle.items.map((book) => (
-                <Link
-                  key={book.id}
-                  to={getBookPath(book)}
-                  className="group flex min-w-0 items-center gap-3 rounded-lg border border-dark/10 bg-white p-2.5 transition hover:border-primary/60 hover:shadow-xs"
-                >
-                  {book.coverImageUrl ? (
-                    <img
-                      src={book.coverImageUrl}
-                      alt=""
-                      loading="lazy"
-                      className="h-20 w-14 shrink-0 rounded-md object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-20 w-14 shrink-0 items-center justify-center rounded-md bg-cream text-dark-muted">
-                      <FiBookOpen />
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 block text-xs font-semibold leading-5 text-dark transition group-hover:text-primary-hover sm:text-sm">
-                      {book.title}
-                    </span>
-                    {book.authorName && (
-                      <span className="mt-0.5 block truncate text-[11px] text-dark-muted">
-                        {book.authorName}
-                      </span>
-                    )}
-                    <span className="mt-1 block text-xs font-bold text-primary-hover">
-                      {formatCurrency(book.salePrice)}
-                    </span>
-                  </span>
-                </Link>
-              ))}
+            <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[560px] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-dark">
+                    <th scope="col" className="w-20 px-4 py-3 font-semibold" />
+                    <th scope="col" className="px-4 py-3 font-semibold">Name</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">MRP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {bundle.items.map((book) => {
+                    const pricing = getBookPricing(book)
+
+                    return (
+                      <tr key={book.id}>
+                        <td className="px-4 py-3">
+                          <Link
+                            to={getBookPath(book)}
+                            aria-label={`${book.title} বইটির বিস্তারিত`}
+                            className="block"
+                          >
+                            {book.coverImageUrl ? (
+                              <img
+                                src={book.coverImageUrl}
+                                alt=""
+                                loading="lazy"
+                                className="h-20 w-16 rounded-md object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-20 w-16 items-center justify-center rounded-md bg-cream text-dark-muted">
+                                <FiBookOpen />
+                              </span>
+                            )}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Link
+                            to={getBookPath(book)}
+                            className="font-medium text-dark transition hover:text-primary-hover"
+                          >
+                            {book.title}
+                          </Link>
+                          {book.authorName && (
+                            <p className="mt-1 text-xs text-dark-muted">{book.authorName}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <span className="font-semibold text-red-600">
+                              {formatCurrency(pricing.sellingPrice)}
+                            </span>
+                            {pricing.hasDiscount && (
+                              <>
+                                <span className="text-dark-muted line-through">
+                                  {formatCurrency(pricing.originalPrice)}
+                                </span>
+                                <span className="text-red-600">
+                                  ({formatNumber(pricing.discountPercent)}% ছাড়)
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200">
+                    <td colSpan={3} className="px-4 py-3">
+                      <div className="flex flex-col items-end gap-2 font-semibold">
+                        <p className="text-dark">
+                          মোট: {formatCurrency(bundle.bundlePrice)}
+                        </p>
+                        {bundle.savings > 0 && (
+                          <p className="text-green-600">
+                            আপনি সাশ্রয় করবেন: {formatCurrency(bundle.savings)}
+                          </p>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </section>
 

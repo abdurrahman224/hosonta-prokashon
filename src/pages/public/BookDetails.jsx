@@ -416,7 +416,7 @@ function BookDetails() {
           </div>
 
           <div className="flex min-w-0 flex-col">
-            <div className="rounded-md bg-white p-3.5 shadow-xs sm:p-5">
+            <div className="rounded-md bg-white  shadow-xs sm:p-5">
               <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
                 {book.title?.bn || book.title}
               </h1>
@@ -615,37 +615,11 @@ function BookDetails() {
             <h2 className="mb-3 font-heading text-base font-semibold text-dark">
               আরও দেখুন...
             </h2>
-            <ul className="space-y-2">
-              {moreBooks.map(item => (
-                <li key={item.id}>
-                  <Link
-                    to={item.slug ? `/books/${item.slug}` : '/books'}
-                    className="flex gap-2.5 rounded-lg border border-dark/10 bg-white p-2 transition hover:border-primary/60 hover:shadow-xs"
-                  >
-                    <div className="h-20 w-14 shrink-0 overflow-hidden rounded-md bg-cream">
-                      {(item.cover || item.coverImageUrl || item.image) && (
-                        <img
-                          src={item.cover || item.coverImageUrl || item.image}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="line-clamp-2 text-xs font-semibold leading-5 text-dark">
-                        {item.title?.bn || item.title || 'বই'}
-                      </p>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
-                        {item.authorName || item.author || 'লেখক'}
-                      </p>
-                      <p className="mt-1 text-xs font-bold text-primary-hover">
-                        {formatCurrency(getBookPricing(item).sellingPrice)}
-                      </p>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <MoreBooksList
+              items={moreBooks}
+              formatCurrency={formatCurrency}
+              className="space-y-2"
+            />
           </aside>
         )}
         </div>
@@ -695,6 +669,22 @@ function BookDetails() {
             </div>
           </div>
         </section>
+
+        {moreBooks.length > 0 && (
+          <section
+            className="mt-5 border-t border-dark/10 pt-5 lg:hidden"
+            aria-label="আরও বই"
+          >
+            <h2 className="font-heading text-base font-semibold text-dark">
+              আরও দেখুন...
+            </h2>
+            <MoreBooksList
+              items={moreBooks}
+              formatCurrency={formatCurrency}
+              className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2"
+            />
+          </section>
+        )}
 
         {authorBooksError && (
           <p role="alert" className="pt-6 text-sm text-red-600">
@@ -791,6 +781,42 @@ function BookDetails() {
         <BookPdfModal book={stockedBook} onClose={() => setIsPdfOpen(false)} />
       )}
     </div>
+  );
+}
+
+function MoreBooksList({ items, formatCurrency, className }) {
+  return (
+    <ul className={className}>
+      {items.map(item => (
+        <li key={item.id}>
+          <Link
+            to={item.slug ? `/books/${item.slug}` : '/books'}
+            className="flex h-full gap-2.5 rounded-lg border border-dark/10 bg-white p-2 transition hover:border-primary/60 hover:shadow-xs"
+          >
+            <div className="h-20 w-14 shrink-0 overflow-hidden rounded-md bg-cream">
+              {(item.cover || item.coverImageUrl || item.image) && (
+                <img
+                  src={item.cover || item.coverImageUrl || item.image}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="line-clamp-2 text-xs font-semibold leading-5 text-dark">
+                {item.title?.bn || item.title || 'বই'}
+              </p>
+              <p className="mt-0.5 line-clamp-1 text-[11px] text-dark-muted">
+                {item.authorName || item.author || 'লেখক'}
+              </p>
+              <p className="mt-1 text-xs font-bold text-primary-hover">
+                {formatCurrency(getBookPricing(item).sellingPrice)}
+              </p>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

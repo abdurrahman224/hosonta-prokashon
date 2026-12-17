@@ -1,31 +1,30 @@
 import { FiExternalLink } from 'react-icons/fi';
 
-/* ---------- আপনার পার্টনারদের তালিকা (এখানে নিজের তথ্য বসান) ---------- */
 
 const partners = [
   {
-    name: 'পার্টনারের নাম ১',
-    tagline: 'কুরিয়ার সার্ভিস',
-    logo: '', // লোগোর লিংক দিলে দেখাবে, না দিলে প্রথম অক্ষর
-    url: '#',
+    name: 'Rokomari.com',
+    // tagline: 'কুরিয়ার সার্ভিস',
+    logo: '/src/assets/rokomari.jpg',
+    url: 'https://www.rokomari.com/',
   },
   {
-    name: 'পার্টনারের নাম ২',
-    tagline: 'ডেলিভারি পার্টনার',
-    logo: '',
-    url: '#',
+    name: 'wafilife.com',
+    // tagline: 'ডেলিভারি পার্টনার',
+    logo: '/src/assets/wafilife.jpg',
+    url: 'https://www.wafilife.com/',
   },
   {
-    name: 'পার্টনারের নাম ৩',
-    tagline: 'পেমেন্ট পার্টনার',
-    logo: '',
-    url: '#',
+    name: '/src/assets/banglabazarbooks.jpg',
+    // tagline: 'পেমেন্ট পার্টনার',
+    logo: 'banglabazarbooks',
+    url: 'https://www.banglabazarbooks.com/',
   },
   {
-    name: 'পার্টনারের নাম ৪',
-    tagline: 'প্রকাশনী পার্টনার',
-    logo: '',
-    url: '#',
+    name: 'Naafiun',
+    // tagline: 'প্রকাশনী পার্টনার',
+    logo: '/src/assets/naafiun.jpg',
+    url: 'https://www.facebook.com/naafiun',
   },
   {
     name: 'পার্টনারের নাম ৫',

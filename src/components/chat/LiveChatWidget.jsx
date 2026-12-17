@@ -71,7 +71,7 @@ export default function LiveChatWidget() {
           aria-label="লাইভ চ্যাট খুলুন"
           title="লাইভ চ্যাট"
         >
-          <FiMessageCircle size={24} />
+          <FiMessageCircle size={45} />
           {badgeCount > 0 && (
             <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
               {badgeCount > 99 ? '99+' : badgeCount}
@@ -132,7 +132,7 @@ export default function LiveChatWidget() {
           {isStaff ? (
             <div className="flex flex-1 flex-col items-center justify-center bg-slate-50 px-6 py-8 text-center">
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-200 text-slate-800">
-                <FiMessageCircle size={22} />
+                <FiMessageCircle size={24} />
               </div>
               <h4 className="font-heading text-base font-bold text-slate-900">ম্যানেজমেন্ট ইনবক্স</h4>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
