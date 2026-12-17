@@ -1,29 +1,44 @@
 import { useState, useEffect } from 'react'
 import { FiArrowRight } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
+import hosontaImage from '../../../assets/Hosonta.jpeg'
+import hosontaImage1 from '../../../assets/Hosonta1.jpeg'
+import hosontaImage2 from '../../../assets/Hosonta2.jpeg'
+import hosontaImage3 from '../../../assets/Hosonta3.jpeg'
+import hosontaImage4 from '../../../assets/Hosonta4.jpeg'
+import hosontaImage5 from '../../../assets/Hosonta5.jpeg'
+import hosontaImage6 from '../../../assets/Hosonta6.jpeg'
 
 const images = [
   {
-    url: 'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=1000&q=80',
+    url: hosontaImage,
     alt: 'বই পড়ছেন একজন পাঠক',
   },
   {
-    url: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=1000&q=80',
+    url: hosontaImage1,
     alt: 'সুন্দর বইয়ের সংগ্রহ',
   },
   {
-    url: 'https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=1000&q=80',
+    url: hosontaImage2,
     alt: 'উন্মুক্ত বইয়ের পাতা ও সাহিত্যের ছোঁয়া',
   },
   {
-    url: 'https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=1000&q=80',
+    url: hosontaImage3,
     alt: 'লাইব্রেরিতে সাজানো বইয়ের সারি',
   },
   {
-    url: 'https://images.unsplash.com/photo-1507842229451-7f01be8610ce?auto=format&fit=crop&w=1000&q=80',
+    url: hosontaImage4,
     alt: 'আলোকিত বুকস্টোর ও পাঠাগার',
   },
-]
+  {
+    url: hosontaImage5,
+    alt: 'আলোকিত বুকস্টোর ও পাঠাগার',
+  },
+  {
+    url: hosontaImage6,
+    alt: 'আলোকিত বুকস্টোর ও পাঠাগার',
+  },
+];
 
 function AboutPreviewSection() {
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -74,7 +89,7 @@ function AboutPreviewSection() {
           </div>
 
           <div className="absolute -bottom-5 -right-3 z-20 rounded-lg bg-primary px-5 py-4 shadow-lg md:-right-5">
-            <p className="font-heading text-2xl font-bold text-dark">১২ বছর</p>
+            <p className="font-heading text-2xl font-bold text-dark"> ৪ বছর</p>
             <p className="text-sm text-dark/70">সাহিত্যের সঙ্গে</p>
           </div>
         </div>

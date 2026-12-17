@@ -139,7 +139,7 @@ function HeroSection() {
         </Link>
         <Link
           to="/register"
-          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-primary bg-white px-4 py-2 text-xs font-semibold text-dark shadow-sm transition hover:border-primary-hover hover:bg-primary/10 active:scale-[0.98]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-primary bg-black px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:border-primary-hover hover:bg-primary/10 active:scale-[0.98]"
         >
           ম্যাগাজিন লিখুন
           <FiArrowRight />
