@@ -13,7 +13,9 @@ function CustomHomeSections() {
 
   useEffect(() => {
     let active = true;
-    const enabled = sections.filter(section => section.enabled !== false);
+    const enabled = sections.filter(
+      section => section.enabled !== false && section.source !== 'popular',
+    );
     if (enabled.length === 0) {
       setLoadedSections([]);
       setLoadError('');

@@ -2,6 +2,7 @@ import AuthorCtaSection from './AuthorCtaSection'
 import AboutPreviewSection from './AboutPreviewSection'
 import AchievementsSection from './AchievementsSection'
 import AuthorSection from './AuthorSection'
+import BestSellerSection from './BestSellerSection'
 import CategorySection from './CategorySection'
 import HeroSection from './HeroSection'
 import NovelSection from './NovelSection'
@@ -18,11 +19,12 @@ function Home() {
     <>
       <HeroSection />
       <CategorySection />
-      <CustomHomeSections />
+      <BestSellerSection />
       <PackageSection />
       <AuthorSection />
-      <NovelSection />
-      <PoetrySection />
+      <CustomHomeSections />
+      {/* <NovelSection /> */}
+      {/* <PoetrySection /> */}
       <SisterConcernsPage />
       <AuthorCtaSection />
       <TestimonialsSection />
