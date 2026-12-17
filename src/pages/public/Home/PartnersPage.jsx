@@ -9,37 +9,31 @@ import diniBookshopLogo from '../../../assets/dinibookshop.jpg';
 const partners = [
   {
     name: 'Rokomari.com',
-    // tagline: 'কুরিয়ার সার্ভিস',
     logo: rokomariLogo,
     url: 'https://www.rokomari.com/',
   },
   {
     name: 'wafilife.com',
-    // tagline: 'ডেলিভারি পার্টনার',
     logo: wafilifeLogo,
     url: 'https://www.wafilife.com/',
   },
   {
     name: 'Bangla Bazar Books',
-    // tagline: 'পেমেন্ট পার্টনার',
     logo: banglabazarBooksLogo,
     url: 'https://www.banglabazarbooks.com/',
   },
   {
     name: 'Naafiun',
-    // tagline: 'প্রকাশনী পার্টনার',
     logo: naafiunLogo,
     url: 'https://www.facebook.com/naafiun',
   },
   {
     name: 'dinibookshop',
-    // tagline: 'বিতরণ ও সরবরাহ',
     logo: diniBookshopLogo,
     url: 'https://www.facebook.com/dinibookshop?locale=bn_IN',
   },
 ];
 
-/* ---------- অ্যানিমেশন ---------- */
 
 const styles = `
 @keyframes pt-marquee {
