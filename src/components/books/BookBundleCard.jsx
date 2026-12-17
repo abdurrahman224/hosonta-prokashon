@@ -107,7 +107,7 @@ function BookBundleCard({ bundle }) {
             className="relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-dark transition hover:scale-105 hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/10 disabled:text-dark-muted disabled:hover:scale-100 sm:text-sm"
           >
             <FiShoppingCart />
-            <span>কার্টে নিন</span>
+            {/* <span>কার্টে নিন</span> */}
           </button>
         </div>
       </div>

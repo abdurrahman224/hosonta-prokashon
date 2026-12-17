@@ -17,7 +17,7 @@ const partners = [
   {
     name: '/src/assets/banglabazarbooks.jpg',
     // tagline: 'পেমেন্ট পার্টনার',
-    logo: 'banglabazarbooks',
+    logo: '/src/assets/banglabazarbooks.jpg',
     url: 'https://www.banglabazarbooks.com/',
   },
   {
@@ -27,10 +27,10 @@ const partners = [
     url: 'https://www.facebook.com/naafiun',
   },
   {
-    name: 'পার্টনারের নাম ৫',
-    tagline: 'বিতরণ ও সরবরাহ',
-    logo: '',
-    url: '#',
+    name: 'dinibookshop',
+    // tagline: 'বিতরণ ও সরবরাহ',
+    logo: '/src/assets/dinibookshop.jpg',
+    url: 'https://www.facebook.com/dinibookshop?locale=bn_IN',
   },
 ];
 
