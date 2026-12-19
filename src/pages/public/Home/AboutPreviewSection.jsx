@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import hosontaImage from '../../../assets/Hosonta.jpeg'
 import hosontaImage1 from '../../../assets/Hosonta1.jpeg'
 import hosontaImage2 from '../../../assets/Hosonta2.jpeg'
-import hosontaImage3 from '../../../assets/Hosonta3.jpeg'
+// import hosontaImage3 from '../../../assets/Hosonta3.jpeg'
 import hosontaImage4 from '../../../assets/Hosonta4.jpeg'
 import hosontaImage5 from '../../../assets/Hosonta5.jpeg'
 import hosontaImage6 from '../../../assets/Hosonta6.jpeg'
@@ -22,10 +22,10 @@ const images = [
     url: hosontaImage2,
     alt: 'উন্মুক্ত বইয়ের পাতা ও সাহিত্যের ছোঁয়া',
   },
-  {
-    url: hosontaImage3,
-    alt: 'লাইব্রেরিতে সাজানো বইয়ের সারি',
-  },
+  // {
+  //   url: hosontaImage3,
+  //   alt: 'লাইব্রেরিতে সাজানো বইয়ের সারি',
+  // },
   {
     url: hosontaImage4,
     alt: 'আলোকিত বুকস্টোর ও পাঠাগার',

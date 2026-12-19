@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useSupportChat } from '../../features/chat/useSupportChat'
 import { useStaffChatSummary } from '../../features/chat/useStaffChatSummary'
 import { compressChatImage } from '../../utils/liveChatStorage'
+import ChatLauncherMenu from './ChatLauncherMenu'
 import {
   ChatAvatar,
   ChatComposer,
@@ -17,6 +18,7 @@ import { STARTER_PROMPTS } from './chatCopy'
 
 export default function LiveChatWidget() {
   const [isOpen, setIsOpen] = useState(false)
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const location = useLocation()
@@ -27,7 +29,8 @@ export default function LiveChatWidget() {
   const isStaff = chat.isStaff
   const badgeCount = isStaff ? staff.totalUnread : chat.unreadCount
 
-  const handleLauncherClick = () => {
+  const handleOpenLiveChat = () => {
+    setIsMenuOpen(false)
     // Small screens get the full-screen chat page with a back button.
     if (typeof window !== 'undefined' && window.innerWidth < 640) {
       navigate(isStaff ? '/dashboard/live-chat' : '/live-chat', {
@@ -64,20 +67,15 @@ export default function LiveChatWidget() {
   return (
     <>
       {!isOpen && (
-        <button
-          type="button"
-          onClick={handleLauncherClick}
-          className="fixed bottom-5 right-5 z-[95] flex h-13 w-13 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg transition duration-200 hover:-translate-y-0.5 hover:bg-slate-800"
-          aria-label="লাইভ চ্যাট খুলুন"
-          title="লাইভ চ্যাট"
-        >
-          <FiMessageCircle size={45} />
-          {badgeCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-              {badgeCount > 99 ? '99+' : badgeCount}
-            </span>
-          )}
-        </button>
+        <ChatLauncherMenu
+          isMenuOpen={isMenuOpen}
+          onToggleMenu={() => setIsMenuOpen((prev) => !prev)}
+          onCloseMenu={() => setIsMenuOpen(false)}
+          onOpenLiveChat={handleOpenLiveChat}
+          badgeCount={badgeCount}
+          isStaff={isStaff}
+          staffOnline={chat.staffOnline}
+        />
       )}
 
       {isOpen && (
