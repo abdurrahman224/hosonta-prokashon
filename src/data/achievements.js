@@ -1,4 +1,6 @@
-import achievementImage from '../assets/Hosonta3.jpeg';
+// import achievementImage from '../assets/Hosonta3.jpeg';
+import islamiBoimelaAwardImage from '../assets/islami-boimela-2025-award.jpeg';
+import achievementThumbnail from '../assets/Hosonta4.jpeg';
 import achievementVideo from '../assets/Hosonta7.mp4';
 
 const achievements = [
@@ -7,14 +9,27 @@ const achievements = [
     type: 'image',
     category: 'awards',
     categoryLabel: 'সম্মাননা স্মারক',
-    title: 'অমর একুশে বইমেলা সেরা প্রকাশনা পুরস্কার ২০২৫',
-    subtitle: 'বাংলা একাডেমি প্রাঙ্গণ, ঢাকা',
+    title: 'ইসলামী বইমেলা ২০২৫-এ সর্বোচ্চ বিক্রয় ও সম্মাননা স্মারক',
+    subtitle: 'ইসলামিক ফাউন্ডেশন আয়োজিত ইসলামী বইমেলা, ঢাকা',
     year: '২০২৫',
-    date: 'ফেব্রুয়ারি ২০২৫',
-    image: achievementImage,
+    date: '২০২৫',
+    image: islamiBoimelaAwardImage,
     description:
-      'সাহিত্য সাধনা, বিষয়বৈচিত্র্য ও দৃষ্টিনন্দন মুদ্রণমানের স্বীকৃতিস্বরূপ অমর একুশে বইমেলায় হসন্ত প্রকাশনকে প্রদান করা হয় বিশেষ প্রকাশনা সম্মাননা স্মারক।',
+      'ইসলামিক ফাউন্ডেশন আয়োজিত ইসলামী বইমেলা ২০২৫-এ পাঠকদের অভূতপূর্ব সাড়া, সর্বোচ্চ বই বিক্রয় ও দৃষ্টিনন্দন স্টল উপস্থাপনার স্বীকৃতিস্বরূপ হসন্ত প্রকাশনকে প্রদান করা হয় বিশেষ সম্মাননা স্মারক।',
   },
+  // {
+  //   id: 1,
+  //   type: 'image',
+  //   category: 'awards',
+  //   categoryLabel: 'সম্মাননা স্মারক',
+  //   title: 'অমর একুশে বইমেলা সেরা প্রকাশনা পুরস্কার ২০২৫',
+  //   subtitle: 'বাংলা একাডেমি প্রাঙ্গণ, ঢাকা',
+  //   year: '২০২৫',
+  //   date: 'ফেব্রুয়ারি ২০২৫',
+  //   image: achievementImage,
+  //   description:
+  //     'সাহিত্য সাধনা, বিষয়বৈচিত্র্য ও দৃষ্টিনন্দন মুদ্রণমানের স্বীকৃতিস্বরূপ অমর একুশে বইমেলায় হসন্ত প্রকাশনকে প্রদান করা হয় বিশেষ প্রকাশনা সম্মাননা স্মারক।',
+  // },
   {
     id: 2,
     type: 'video',
@@ -25,7 +40,7 @@ const achievements = [
     year: '২০২৫',
     date: 'ফেব্রুয়ারি ২০২৫',
     duration: '০৩:২০',
-    thumbnail: achievementImage,
+    thumbnail: achievementThumbnail,
     videoUrl: achievementVideo,
     description:
       'অমর একুশে বইমেলায় হসন্ত প্রকাশনের প্যাভিলিয়নে পাঠকদের উপচে পড়া ভিড়, প্রিয় লেখকদের উপস্থিতি ও মেলা পরিবেশ নিয়ে বিশেষ ভিডিও প্রতিবেদন।',
