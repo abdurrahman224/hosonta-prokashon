@@ -26,11 +26,20 @@ export function useCart() {
           ? book
           : books.find((item) => String(item.id) === String(book.id)) ?? book
       const stock = Number(availableBook.stock ?? 0)
-      if (stock <= 0) return { success: false, message: 'স্টকে নেই।' }
+      const isPreOrder = availableBook.availability === 'PRE_ORDER'
+      const maxQuantity = isPreOrder ? 20 : stock
+      if (!isPreOrder && stock <= 0) {
+        return { success: false, message: 'স্টকে নেই।' }
+      }
 
       const existing = cartItems.find((item) => String(item.bookId) === String(book.id))
       const nextQuantity = (existing?.quantity ?? 0) + quantity
-      if (nextQuantity > stock) return { success: false, message: `সর্বোচ্চ ${stock}টি যোগ করা যাবে।` }
+      if (nextQuantity > maxQuantity) {
+        return {
+          success: false,
+          message: `সর্বোচ্চ ${maxQuantity}টি যোগ করা যাবে।`,
+        }
+      }
 
       dispatch(
         cartItemAdded({
@@ -97,7 +106,11 @@ export function useCart() {
         : cartItem?.book ||
           books.find((item) => String(item.id) === String(itemTarget.id))
       const maxStock = Number(
-        isBundle ? product?.maxQuantity ?? 0 : product?.stock ?? 0,
+        isBundle
+          ? product?.maxQuantity ?? 0
+          : product?.availability === 'PRE_ORDER'
+            ? 20
+            : product?.stock ?? 0,
       )
       const requestedQuantity = Number(quantity)
       if (requestedQuantity > maxStock) {

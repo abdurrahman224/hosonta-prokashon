@@ -424,6 +424,9 @@ export default function AddBook() {
         const loadedAvailability = getBookAvailability(book);
         setAvailability(loadedAvailability);
         setMode(loadedAvailability === 'PRE_ORDER' ? 'preorder' : 'book');
+        if (book.preOrderReleaseDate) {
+          setReleaseDate(new Date(book.preOrderReleaseDate));
+        }
         setCoverImageUrl(book.coverImageUrl || '');
         setImageUrlsInput(
           Array.isArray(book.imageUrls) ? book.imageUrls.join('\n') : '',
@@ -658,6 +661,7 @@ export default function AddBook() {
         royaltyRate: parseFloat(royaltyRate) || 0,
         alertLimit: parseInt(alertLimit, 10) || 5,
         availability: isPreOrder ? 'PRE_ORDER' : availability,
+        preOrderReleaseDate: isPreOrder ? releaseDate.toISOString() : null,
         coverImageUrl: uploadedCoverUrl,
         imageUrls: parsedImageUrls,
         samplePdfUrl: uploadedPdfUrl,

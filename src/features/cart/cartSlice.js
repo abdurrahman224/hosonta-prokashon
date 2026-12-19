@@ -29,7 +29,13 @@ function mergeCart(first, second, books) {
     const book = isBundle
       ? item.bundle
       : item.book || books.find((entry) => String(entry.id) === String(item.bookId))
-    const max = Number(isBundle ? book?.maxQuantity ?? 0 : book?.stock ?? 20)
+    const max = Number(
+      isBundle
+        ? book?.maxQuantity ?? 0
+        : book?.availability === 'PRE_ORDER'
+          ? 20
+          : book?.stock ?? 20,
+    )
     if (existing) {
       existing.quantity = Math.min(max, existing.quantity + item.quantity)
       if (isBundle && !existing.bundle && book) existing.bundle = book
@@ -158,7 +164,10 @@ const cartSlice = createSlice({
           local.quantity = Math.max(Number(local.quantity) || 0, quantity)
           if (!local.book && remote.book) local.book = remote.book
         } else {
-          const stock = Number(remote.book?.stock ?? 0)
+          const stock =
+            remote.book?.availability === 'PRE_ORDER'
+              ? 20
+              : Number(remote.book?.stock ?? 0)
           if (stock <= 0) continue
           items.push({
             bookId: remote.bookId,

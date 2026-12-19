@@ -18,6 +18,7 @@ import {
   courierStatusTone,
   formatTaka,
 } from '../../../features/dashboard/courier/courierApi';
+import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
 import ChargeEstimate from './ChargeEstimate';
 
 const inputCls =
@@ -40,7 +41,10 @@ const BADGES = {
 };
 
 const CLOSED_ORDER = ['cancelled', 'completed', 'returned'];
-const BOOKABLE_DELIVERY = ['not_dispatched', 'ready_to_ship'];
+
+function isFailedCourierStatus(status) {
+  return /fail|cancel|return/i.test(String(status || ''));
+}
 
 function normalizePhone(value) {
   return String(value || '')
@@ -308,7 +312,7 @@ const loadCities = () => courierApi.getPathaoCities();
 const loadZones = (cityId) => courierApi.getPathaoZones(cityId);
 const loadAreas = (zoneId) => courierApi.getPathaoAreas(zoneId);
 
-function SendToCourierModal({ row, couriers, isAdmin, onClose, onBooked }) {
+function SendToCourierModal({ row, fulfillment, couriers, isAdmin, onClose, onBooked }) {
   const [provider, setProvider] = useState(couriers[0]?.provider || '');
   const selected = couriers.find((c) => c.provider === provider);
   const isPathao = provider === 'PATHAO';
@@ -316,19 +320,36 @@ function SendToCourierModal({ row, couriers, isAdmin, onClose, onBooked }) {
 
   const itemSummary = useMemo(
     () =>
-      (row.order.items || [])
-        .map((item) => `${item.title} x${item.quantity ?? 1}`)
+      (fulfillment.orderItems || row.order.items || [])
+        .map((item) => `${item.titleSnapshot || item.title} x${item.quantity ?? 1}`)
         .join(', ')
         .slice(0, 250),
-    [row.order.items],
+    [fulfillment.orderItems, row.order.items],
   );
+
+  const parcelItems = fulfillment.orderItems || [];
+  const parcelTotal =
+    parcelItems.reduce(
+      (sum, item) =>
+        sum +
+        Number(item.lineTotal ?? Number(item.unitPrice || 0) * Number(item.quantity || 0)),
+      0,
+    ) + Number(fulfillment.deliveryCharge || 0);
+  const total = Number(row.order.total ?? row.order.totalAmount ?? 0);
+  const due = Number(row.order.dueAmount ?? row.cod ?? 0);
+  const defaultCod =
+    String(row.order.paymentMethod || row.paymentMethod).toUpperCase() === 'COD'
+      ? total > 0
+        ? Math.min(due, Math.round(((parcelTotal * due) / total) * 100) / 100)
+        : due
+      : 0;
 
   const [form, setForm] = useState({
     recipientName: row.order.customerName || '',
     recipientPhone: normalizePhone(row.order.phone),
     alternativePhone: '',
     recipientAddress: row.order.address || '',
-    codAmount: String(row.cod ?? 0),
+    codAmount: String(defaultCod),
     note: row.order.note || '',
     itemDescription: itemSummary,
   });
@@ -424,6 +445,7 @@ function SendToCourierModal({ row, couriers, isAdmin, onClose, onBooked }) {
     try {
       const body = {
         orderId: row.id,
+        fulfillmentId: fulfillment.id,
         provider,
         recipientName: form.recipientName.trim(),
         recipientPhone: phone,
@@ -472,6 +494,9 @@ function SendToCourierModal({ row, couriers, isAdmin, onClose, onBooked }) {
               <FiTruck /> Send to Courier
             </h3>
             <p className="text-xs text-slate-500">Order {row.displayId}</p>
+            <p className="mt-1 text-xs font-semibold text-amber-700">
+              {fulfillment.type === 'PRE_ORDER' ? 'Pre-order parcel' : 'Standard parcel'}
+            </p>
           </div>
           <button
             type="button"
@@ -654,6 +679,7 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [selectedFulfillment, setSelectedFulfillment] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -679,13 +705,28 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
     };
   }, [row.id]);
 
-  const activeShipment = shipments.find((s) => !s.isCancelled);
+  const activeShipments = shipments.filter((s) => !s.isCancelled);
   const cancelled = shipments.filter((s) => s.isCancelled);
   const orderClosed = CLOSED_ORDER.includes(row.orderStatus);
+  const bookedFulfillmentIds = new Set(
+    activeShipments
+      .filter((shipment) => !isFailedCourierStatus(shipment.courierStatus))
+      .map((shipment) => shipment.fulfillmentId)
+      .filter(Boolean),
+  );
+  const bookableFulfillments = (row.order.fulfillments || []).filter(
+    (fulfillment) =>
+      fulfillment.status === 'READY_TO_SHIP' &&
+      fulfillment.stockReserved &&
+      !bookedFulfillmentIds.has(fulfillment.id),
+  );
+  const retryableFulfillments = (row.order.fulfillments || []).filter(
+    (fulfillment) =>
+      fulfillment.status === 'FAILED' && fulfillment.stockReserved,
+  );
   const canBook =
-    !activeShipment &&
     !CLOSED_ORDER.includes(row.orderStatus) &&
-    BOOKABLE_DELIVERY.includes(row.deliveryStatus);
+    bookableFulfillments.length > 0;
 
   const applyResult = (result) => {
     if (result?.order) onOrderUpdated?.(result.order);
@@ -697,18 +738,17 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
     }
   };
 
-  const handleSync = async () => {
-    if (!activeShipment) return;
+  const handleSync = async (shipment) => {
     setBusy(true);
     try {
-      const res = await courierApi.syncShipment(activeShipment.id);
+      const res = await courierApi.syncShipment(shipment.id);
       applyResult(res?.data);
       const applied = res?.data?.applied || [];
       const status = res?.data?.courierStatus;
       toast.success(
         applied.length
-          ? `Updated from ${activeShipment.label}: ${status}`
-          : `${activeShipment.label} status: ${status || 'no change'}`,
+          ? `Updated from ${shipment.label}: ${status}`
+          : `${shipment.label} status: ${status || 'no change'}`,
       );
     } catch (error) {
       toast.error(error.message || 'Could not refresh the courier status.');
@@ -717,11 +757,10 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
     }
   };
 
-  const handleCancel = async (options) => {
-    if (!activeShipment) return;
+  const handleCancel = async (shipment, options) => {
     setBusy(true);
     try {
-      const res = await courierApi.cancelShipment(activeShipment.id, options);
+      const res = await courierApi.cancelShipment(shipment.id, options);
       const result = res?.data || {};
       applyResult(result);
       toast.success(
@@ -734,6 +773,22 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
       }
     } catch (error) {
       toast.error(error.message || 'Could not cancel the parcel.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRetry = async (fulfillment) => {
+    setBusy(true);
+    try {
+      const res = await ordersApi.retryFailedFulfillment(
+        row.id,
+        fulfillment.id,
+      );
+      if (res?.data) onOrderUpdated?.(res.data);
+      toast.success('Failed parcel is ready to book again.');
+    } catch (error) {
+      toast.error(error.message || 'Could not retry this parcel.');
     } finally {
       setBusy(false);
     }
@@ -754,38 +809,92 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
 
       {loading ? (
         <div className="h-20 animate-pulse rounded-lg bg-slate-200/70" />
-      ) : activeShipment ? (
-        <ShipmentCard
-          shipment={activeShipment}
-          busy={busy}
-          canCancel={row.deliveryStatus === 'ready_to_ship'}
-          orderClosed={orderClosed}
-          onSync={handleSync}
-          onCancel={handleCancel}
-        />
-      ) : canBook ? (
-        couriers.length ? (
-          <div className="space-y-2">
-            <p className="text-slate-500">
-              Book this order with {couriers.map((c) => c.label).join(' or ')} — no need to
-              enter it in the courier panel.
-            </p>
-            <button type="button" onClick={() => setShowModal(true)} className={`${btnPrimary} w-full`}>
-              <FiTruck size={14} /> Send to Courier
-            </button>
-          </div>
-        ) : (
-          <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-slate-500">
-            No courier API is active.{' '}
-            {isAdmin ? (
-              <Link to="/dashboard/courier-settings" className="font-semibold text-blue-600 hover:underline">
-                Set up Steadfast or Pathao
-              </Link>
+      ) : activeShipments.length > 0 ||
+        canBook ||
+        (!orderClosed && retryableFulfillments.length > 0) ? (
+        <div className="space-y-3">
+          {activeShipments.map((shipment) => {
+            const fulfillment = (row.order.fulfillments || []).find(
+              (group) => group.id === shipment.fulfillmentId,
+            );
+            return (
+              <div key={shipment.id} className="space-y-1">
+                <p className="text-[11px] font-semibold text-slate-500">
+                  {fulfillment?.type === 'PRE_ORDER'
+                    ? 'Pre-order parcel'
+                    : 'Standard parcel'}
+                </p>
+                {fulfillment?.status === 'FAILED' && !orderClosed && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleRetry(fulfillment)}
+                    className={`${btnOutline} w-full border-amber-300 text-amber-800`}
+                  >
+                    <FiRefreshCw size={13} /> Prepare failed parcel for retry
+                  </button>
+                )}
+                <ShipmentCard
+                  shipment={shipment}
+                  busy={busy}
+                  canCancel={
+                    fulfillment?.status === 'READY_TO_SHIP' &&
+                    !isFailedCourierStatus(shipment.courierStatus)
+                  }
+                  orderClosed={orderClosed}
+                  onSync={() => handleSync(shipment)}
+                  onCancel={(options) => handleCancel(shipment, options)}
+                />
+              </div>
+            );
+          })}
+          {!orderClosed &&
+            retryableFulfillments.map((fulfillment) => (
+              <button
+                key={fulfillment.id}
+                type="button"
+                disabled={busy}
+                onClick={() => handleRetry(fulfillment)}
+                className={`${btnOutline} w-full border-amber-300 text-amber-800`}
+              >
+                <FiRefreshCw size={13} /> Retry{' '}
+                {fulfillment.type === 'PRE_ORDER' ? 'pre-order' : 'standard'} parcel
+              </button>
+            ))}
+          {canBook &&
+            (couriers.length ? (
+              <div className="space-y-2">
+                <p className="text-slate-500">
+                  Send each ready parcel separately with {couriers.map((c) => c.label).join(' or ')}.
+                </p>
+                {bookableFulfillments.map((fulfillment) => (
+                  <button
+                    key={fulfillment.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedFulfillment(fulfillment);
+                      setShowModal(true);
+                    }}
+                    className={`${btnPrimary} w-full`}
+                  >
+                    <FiTruck size={14} />
+                    Send {fulfillment.type === 'PRE_ORDER' ? 'pre-order' : 'standard'} parcel
+                  </button>
+                ))}
+              </div>
             ) : (
-              'Ask an admin to enable Steadfast or Pathao.'
-            )}
-          </p>
-        )
+              <p className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-slate-500">
+                No courier API is active.{' '}
+                {isAdmin ? (
+                  <Link to="/dashboard/courier-settings" className="font-semibold text-blue-600 hover:underline">
+                    Set up Steadfast or Pathao
+                  </Link>
+                ) : (
+                  'Ask an admin to enable Steadfast or Pathao.'
+                )}
+              </p>
+            ))}
+        </div>
       ) : (
         <p className="text-slate-500">
           {orderClosed
@@ -812,6 +921,7 @@ export default function CourierDispatchPanel({ row, isAdmin, onOrderUpdated }) {
       {showModal && (
         <SendToCourierModal
           row={row}
+          fulfillment={selectedFulfillment}
           couriers={couriers}
           isAdmin={isAdmin}
           onClose={() => setShowModal(false)}

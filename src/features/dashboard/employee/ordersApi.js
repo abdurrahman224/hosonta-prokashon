@@ -35,6 +35,20 @@ export const ordersApi = {
     })
   },
 
+  readyPreOrderFulfillment(orderId, fulfillmentId) {
+    return apiRequest(
+      `/admin/orders/${encodeURIComponent(orderId)}/fulfillments/${encodeURIComponent(fulfillmentId)}/ready`,
+      { method: 'PATCH' },
+    )
+  },
+
+  retryFailedFulfillment(orderId, fulfillmentId) {
+    return apiRequest(
+      `/admin/orders/${encodeURIComponent(orderId)}/fulfillments/${encodeURIComponent(fulfillmentId)}/retry`,
+      { method: 'PATCH' },
+    )
+  },
+
   getAdminOrderInvoice(id) {
     return apiRequest(`/admin/orders/${encodeURIComponent(id)}/invoice`, {
       method: 'GET',

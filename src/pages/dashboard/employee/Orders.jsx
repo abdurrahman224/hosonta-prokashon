@@ -923,6 +923,23 @@ function OrderDetailsModal({
     setSaving(false);
   };
 
+  const handleReadyPreOrder = async (fulfillmentId) => {
+    setSaving(true);
+    try {
+      const response = await ordersApi.readyPreOrderFulfillment(
+        activeRow.id,
+        fulfillmentId,
+      );
+      const updated = api.applyServerOrder(response?.data);
+      if (updated) setDetailRow(updated);
+      toast.success('Pre-order stock reserved; parcel is ready to ship.');
+    } catch (error) {
+      toast.error(error?.message || 'Could not release this pre-order.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleAssignStaff = async (staffId) => {
     setSaving(true);
     const updated = await api.assignStaff(activeRow, staffId);
@@ -1276,6 +1293,62 @@ function OrderDetailsModal({
                   )}
                 </div>
 
+                {(activeRow.order.fulfillments || []).length > 0 && (
+                  <div className="mb-4 space-y-2">
+                    {activeRow.order.fulfillments.map((fulfillment) => {
+                      const preOrder = fulfillment.type === 'PRE_ORDER';
+                      const waiting =
+                        fulfillment.status === 'WAITING_FOR_STOCK';
+                      return (
+                        <article
+                          key={fulfillment.id}
+                          className={`rounded-xl border p-3 ${
+                            preOrder
+                              ? 'border-amber-200 bg-amber-50/60'
+                              : 'border-slate-200 bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-semibold text-slate-800">
+                                {preOrder ? 'Pre-order parcel' : 'Standard parcel'}
+                                <span className="ml-2 font-normal capitalize text-slate-500">
+                                  {String(fulfillment.status || '').replace(/_/g, ' ').toLowerCase()}
+                                </span>
+                              </p>
+                              {preOrder && fulfillment.releaseDate && (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Release date: {fmtDateTime(fulfillment.releaseDate)}
+                                </p>
+                              )}
+                            </div>
+                            {preOrder && waiting && (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => handleReadyPreOrder(fulfillment.id)}
+                                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                              >
+                                Reserve stock & mark ready
+                              </button>
+                            )}
+                          </div>
+                          <ul className="mt-2 space-y-0.5 text-[11px] text-slate-600">
+                            {(fulfillment.orderItems || []).map((item) => (
+                              <li key={item.id}>
+                                {item.titleSnapshot} × {item.quantity}
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="mt-2 text-[11px] text-slate-500">
+                            Parcel delivery: {formatCurrency(fulfillment.deliveryCharge)}
+                          </p>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Delivery Status Selector */}
                 <div className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
                   <div className="min-w-[170px] flex-1">
@@ -1537,6 +1610,7 @@ const EMPTY_FILTERS = {
   orderStatus: '',
   delivery: '',
   payment: '',
+  fulfillmentType: '',
   courier: '',
   district: '',
   staff: '',
@@ -2021,6 +2095,12 @@ function Orders() {
       if (filters.orderStatus && r.orderStatus !== filters.orderStatus) return false;
       if (filters.delivery && r.deliveryStatus !== filters.delivery) return false;
       if (filters.payment && r.paymentMethod !== filters.payment) return false;
+      if (
+        filters.fulfillmentType &&
+        !(r.order.fulfillments || []).some(
+          (group) => group.type === filters.fulfillmentType,
+        )
+      ) return false;
       if (filters.courier && r.courier !== filters.courier) return false;
       if (filters.district && r.district !== filters.district) return false;
       if (filters.staff && r.staff !== filters.staff) return false;
@@ -2069,6 +2149,7 @@ function Orders() {
     filters.orderStatus,
     filters.delivery,
     filters.payment,
+    filters.fulfillmentType,
   ].filter(Boolean).length;
   const hasFilters = Boolean(
     search || quick !== 'all' || Object.values(filters).some(Boolean),
@@ -2580,6 +2661,17 @@ function Orders() {
                             options={PAYMENT_METHODS}
                           />
                         </Field>
+                        <Field label="Fulfillment">
+                          <FilterSelect
+                            label="Fulfillment"
+                            value={filters.fulfillmentType}
+                            onChange={setFilter('fulfillmentType')}
+                            options={[
+                              { value: 'STANDARD', label: 'Standard parcels' },
+                              { value: 'PRE_ORDER', label: 'Pre-orders' },
+                            ]}
+                          />
+                        </Field>
                         {activeFilterCount > 0 && (
                           <button
                             type="button"
@@ -2589,6 +2681,7 @@ function Orders() {
                                 orderStatus: '',
                                 delivery: '',
                                 payment: '',
+                                fulfillmentType: '',
                               }));
                               setFilterMenu(false);
                             }}

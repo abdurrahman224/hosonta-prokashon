@@ -248,7 +248,9 @@ function BookDetails() {
   );
 
   const stockedBook = book;
-  const outOfStock = Number(stockedBook.stock ?? 0) <= 0;
+  const isPreOrder = stockedBook.availability === 'PRE_ORDER';
+  const maxQuantity = isPreOrder ? 20 : Number(stockedBook.stock ?? 0);
+  const outOfStock = !isPreOrder && maxQuantity <= 0;
   const bookCategories = getBookCategories(stockedBook);
   const { originalPrice, sellingPrice, discountPercent, hasDiscount } =
     getBookPricing(stockedBook);
@@ -420,6 +422,20 @@ function BookDetails() {
               <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
                 {book.title?.bn || book.title}
               </h1>
+              {isPreOrder && (
+                <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
+                  প্রি-অর্ডার
+                  {stockedBook.preOrderReleaseDate && (
+                    <span className="font-normal">
+                      · প্রকাশের তারিখ{' '}
+                      {new Date(stockedBook.preOrderReleaseDate).toLocaleDateString(
+                        'bn-BD',
+                        { day: 'numeric', month: 'long', year: 'numeric' },
+                      )}
+                    </span>
+                  )}
+                </p>
+              )}
               <div className="mt-3 space-y-1.5 text-xs leading-relaxed text-dark-muted sm:text-sm">
                 <p>
                   লেখক:{' '}
@@ -557,7 +573,7 @@ function BookDetails() {
                   </span>
                   <button
                     type="button"
-                    disabled={outOfStock || quantity >= stockedBook.stock}
+                    disabled={outOfStock || quantity >= maxQuantity}
                     onClick={() => setQuantity(value => value + 1)}
                     className="flex h-10 w-9 items-center justify-center text-dark disabled:opacity-30 sm:h-11 sm:w-10"
                     aria-label="সংখ্যা বাড়ান"
@@ -597,7 +613,11 @@ function BookDetails() {
                   className="hidden h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted sm:inline-flex sm:px-6 sm:text-sm"
                 >
                   <FiShoppingBag />{' '}
-                  {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
+                  {outOfStock
+                    ? 'স্টকে নেই'
+                    : isPreOrder
+                      ? 'প্রি-অর্ডার করুন'
+                      : 'কার্টে যোগ করুন'}
                 </button>
                 <button
                   type="button"
@@ -733,7 +753,11 @@ function BookDetails() {
             disabled={outOfStock}
             className="h-11 min-w-0 flex-1 rounded-lg bg-primary px-3 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted"
           >
-            {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
+            {outOfStock
+              ? 'স্টকে নেই'
+              : isPreOrder
+                ? 'প্রি-অর্ডার করুন'
+                : 'কার্টে যোগ করুন'}
           </button>
         </div>
       </div>

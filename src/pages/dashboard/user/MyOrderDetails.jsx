@@ -372,6 +372,66 @@ function MyOrderDetails() {
           </div>
         </section>
 
+        {order.fulfillments?.length > 0 && (
+          <section className="space-y-3">
+            {order.fulfillments.map(fulfillment => {
+              const isPreOrder = fulfillment.type === 'PRE_ORDER';
+              const status = String(fulfillment.status || '').replace(/_/g, ' ');
+              const shipments = (fulfillment.shipments || []).filter(
+                shipment => !shipment.isCancelled,
+              );
+              return (
+                <article
+                  key={fulfillment.id}
+                  className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-heading text-sm font-bold text-dark sm:text-base">
+                        {isPreOrder ? 'Pre-order parcel' : 'Standard parcel'}
+                      </h2>
+                      {isPreOrder && fulfillment.releaseDate && (
+                        <p className="mt-1 text-xs text-dark-muted">
+                          Expected release: {formatDate(fulfillment.releaseDate)}
+                        </p>
+                      )}
+                    </div>
+                    <span className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-semibold capitalize text-dark">
+                      {status.toLowerCase()}
+                    </span>
+                  </div>
+                  <ul className="mt-3 space-y-1 text-xs text-dark-muted">
+                    {(fulfillment.orderItems || []).map(item => (
+                      <li key={item.id}>
+                        {item.titleSnapshot} × {item.quantity}
+                      </li>
+                    ))}
+                  </ul>
+                  {shipments.length > 0 && (
+                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                      {shipments.map(shipment => (
+                        <p key={shipment.id} className="text-xs text-dark-muted">
+                          {shipment.provider}: Tracking{' '}
+                          <strong className="text-dark">
+                            {shipment.trackingCode || shipment.consignmentId || 'Pending'}
+                          </strong>
+                          {shipment.courierStatus
+                            ? ` · ${String(shipment.courierStatus).replace(/_/g, ' ')}`
+                            : ''}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-dark-muted">
+                    Parcel delivery charge:{' '}
+                    <strong className="text-dark">{money(fulfillment.deliveryCharge)}</strong>
+                  </p>
+                </article>
+              );
+            })}
+          </section>
+        )}
+
         {/* Order Items */}
         <section className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5">
           <h2 className="border-b border-slate-100 pb-2.5 font-heading text-sm font-bold text-dark sm:text-base">
@@ -408,6 +468,11 @@ function MyOrderDetails() {
                   <p className="mt-0.5 text-[11px] text-dark-muted">
                     Qty: {item.qty}
                   </p>
+                  {item.fulfillment?.type === 'PRE_ORDER' && (
+                    <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                      Pre-order
+                    </span>
+                  )}
                   {order.status === 'delivered' && (
                     <button
                       type="button"

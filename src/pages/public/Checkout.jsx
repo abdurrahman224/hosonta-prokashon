@@ -111,14 +111,29 @@ function Checkout() {
 
   const selectedAddress = savedAddresses.find((item) => item.id === selectedAddressId)
   const shippingAddress = selectedAddress ?? address
-  const isInsideDhaka =
-    shippingAddress.district?.trim().toLowerCase().includes('ঢাকা') ||
-    shippingAddress.district?.trim().toLowerCase() === 'dhaka'
-  const delivery = deliveryCharges
+  const isInsideDhaka = ['ঢাকা', 'dhaka'].includes(
+    shippingAddress.district?.trim().toLowerCase(),
+  )
+  const deliveryPerParcel = deliveryCharges
     ? isInsideDhaka
       ? deliveryCharges.insideDhaka
       : deliveryCharges.outsideDhaka
     : null
+  const fulfillmentTypes = new Set()
+  items.forEach((item) => {
+    const books =
+      item.kind === 'bundle'
+        ? (item.bundle?.items || []).map((entry) => entry?.book || entry)
+        : [item.book]
+    books.forEach((book) => {
+      fulfillmentTypes.add(
+        book?.availability === 'PRE_ORDER' ? 'PRE_ORDER' : 'STANDARD',
+      )
+    })
+  })
+  const fulfillmentCount = fulfillmentTypes.size || 1
+  const delivery =
+    deliveryPerParcel === null ? null : deliveryPerParcel * fulfillmentCount
   const total = delivery === null ? null : cartTotal + delivery
 
   const validateAddress = () => {
@@ -323,6 +338,9 @@ function Checkout() {
                 method={paymentMethod}
                 note={orderNote}
                 items={items}
+                hasStandardItems={fulfillmentTypes.has('STANDARD')}
+                hasPreOrderItems={fulfillmentTypes.has('PRE_ORDER')}
+                deliveryPerParcel={deliveryPerParcel}
                 error={error}
                 onBack={() => setStep(2)}
                 onSubmit={submitOrder}
@@ -334,6 +352,7 @@ function Checkout() {
             subtotal={cartTotal}
             delivery={delivery}
             total={total}
+            fulfillmentCount={fulfillmentCount}
           />
         </div>
       </div>
@@ -520,7 +539,19 @@ function PaymentStep({
   )
 }
 
-function ReviewStep({ address, method, note, items, error, onBack, onSubmit, isSubmitting }) {
+function ReviewStep({
+  address,
+  method,
+  note,
+  items,
+  hasStandardItems,
+  hasPreOrderItems,
+  deliveryPerParcel,
+  error,
+  onBack,
+  onSubmit,
+  isSubmitting,
+}) {
   return (
     <div>
       <h2 className="font-heading text-2xl font-bold">অর্ডার নিশ্চিত করুন</h2>
@@ -544,11 +575,26 @@ function ReviewStep({ address, method, note, items, error, onBack, onSubmit, isS
           <div key={`${item.kind}-${item.id}`} className="flex justify-between p-3 text-sm">
             <span>
               {item.book.title} × {item.quantity}
+              {item.kind === 'book' &&
+                item.book.availability === 'PRE_ORDER' && (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    প্রি-অর্ডার
+                  </span>
+                )}
             </span>
             <strong>৳{item.lineTotal}</strong>
           </div>
         ))}
       </div>
+      {hasStandardItems && hasPreOrderItems && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <strong>দুটি আলাদা পার্সেলে ডেলিভারি হবে</strong>
+          <p className="mt-1">
+            সাধারণ বইয়ের পার্সেল এবং প্রি-অর্ডার বইয়ের পার্সেল আলাদা সময়ে পাঠানো হবে।
+            প্রতিটি পার্সেলের ডেলিভারি চার্জ ৳{deliveryPerParcel ?? '—'}।
+          </p>
+        </div>
+      )}
       {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="mt-6 flex gap-3">
         <button type="button" onClick={onBack} className="rounded-md border px-5 py-3">
@@ -573,7 +619,7 @@ function ReviewStep({ address, method, note, items, error, onBack, onSubmit, isS
   )
 }
 
-function OrderSummary({ subtotal, delivery, total }) {
+function OrderSummary({ subtotal, delivery, total, fulfillmentCount }) {
   return (
     <aside className="h-fit rounded-xl bg-white p-5 shadow-sm lg:sticky lg:top-24 md:p-7">
       <h2 className="font-heading text-2xl font-bold">অর্ডার সারাংশ</h2>
@@ -583,9 +629,14 @@ function OrderSummary({ subtotal, delivery, total }) {
           <span>৳{subtotal}</span>
         </div>
         <div className="flex justify-between">
-          <span>ডেলিভারি</span>
+          <span>ডেলিভারি ({fulfillmentCount}টি পার্সেল)</span>
           <span>{delivery === null ? '—' : `৳${delivery}`}</span>
         </div>
+        {fulfillmentCount > 1 && (
+          <p className="text-xs text-dark-muted">
+            সাধারণ ও প্রি-অর্ডার বই আলাদা পার্সেলে যাবে; প্রতিটি পার্সেলের জন্য চার্জ গণনা করা হয়েছে।
+          </p>
+        )}
       </div>
       <div className="mt-6 flex justify-between border-t border-dark/10 pt-5 text-lg font-bold">
         <span>মোট</span>

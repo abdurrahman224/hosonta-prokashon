@@ -124,6 +124,7 @@ export function normalizeApiBook(raw) {
     wholesalePrice,
     royaltyRate,
     stock: Number(raw.stock ?? 0),
+    preOrderReleaseDate: raw.preOrderReleaseDate || null,
     alertLimit: Number(raw.alertLimit ?? raw.lowStockLimit ?? 5),
     lowStockLimit: Number(raw.alertLimit ?? raw.lowStockLimit ?? 5),
     availability: raw.availability || '',

@@ -61,6 +61,7 @@ export function normalizeStoreBook(raw) {
     salePrice,
     availability,
     stock,
+    preOrderReleaseDate: raw.preOrderReleaseDate || null,
     cover,
     coverImageUrl: cover,
     samplePdfUrl: raw.samplePdfUrl || '',
