@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiArrowRight, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import desktop from '../../../assets/desktop.jpg';
-import mobile from '../../../assets/mobile.jpg';
-import extraDesktop from '../../../assets/extra-des.webp';
-import premiumDesktop from '../../../assets/premium-desktop.jpg';
+import desktop from '../../../assets/WhatsApp.jpeg';
 
 const AUTOPLAY_MS = 5000;
 
-// দ্রষ্টব্য: ডেস্কটপ ছবিগুলো 1840x370 রেশিওতে এক্সপোর্ট করুন
-// স্লাইড ২-এর জন্য একটি আলাদা ডেস্কটপ ছবি দিন (এখন mobile ছবিই ব্যবহার হচ্ছে)
 const slides = [
-  { src: desktop, mobileSrc: mobile, alt: 'Slide 1' },
-  { src: mobile, mobileSrc: mobile, alt: 'Slide 2' },
-  { src: extraDesktop, mobileSrc: mobile, alt: 'Slide 3' },
-  { src: premiumDesktop, mobileSrc: mobile, alt: 'Slide 4' },
+  { src: desktop, alt: 'Slide 1' },
 ];
 
 function HeroSection() {
@@ -22,6 +14,7 @@ function HeroSection() {
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef(null);
   const total = slides.length;
+  const hasMultipleSlides = total > 1;
 
   const goTo = useCallback(
     index => setActive((index + total) % total),
@@ -32,14 +25,14 @@ function HeroSection() {
   const prev = useCallback(() => goTo(active - 1), [active, goTo]);
 
   useEffect(() => {
-    if (paused) return undefined;
+    if (paused || !hasMultipleSlides) return undefined;
 
     const id = setTimeout(() => {
       setActive(i => (i + 1) % total);
     }, AUTOPLAY_MS);
 
     return () => clearTimeout(id);
-  }, [active, paused, total]);
+  }, [active, hasMultipleSlides, paused, total]);
 
   const handleKeyDown = e => {
     if (e.key === 'ArrowRight') next();
@@ -56,7 +49,8 @@ function HeroSection() {
     const diff = e.changedTouches[0].clientX - touchStartX.current;
 
     if (Math.abs(diff) > 50) {
-      diff < 0 ? next() : prev();
+      if (diff < 0) next();
+      else prev();
     }
 
     touchStartX.current = null;
@@ -65,8 +59,8 @@ function HeroSection() {
   return (
     <section
       className="relative  mx-auto w-full max-w-7xl overflow-hidden px-3.5 pb-1 pt-1 text-white sm:px-0 sm:pb-0 sm:pt-4"
-      aria-roledescription="carousel"
-      tabIndex={0}
+      aria-roledescription={hasMultipleSlides ? 'carousel' : undefined}
+      tabIndex={hasMultipleSlides ? 0 : undefined}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -91,41 +85,39 @@ function HeroSection() {
               aria-label={`${i + 1} / ${total}`}
               aria-hidden={i !== active}
             >
-              <picture>
-                {slide.mobileSrc && (
-                  <source media="(max-width: 639px)" srcSet={slide.mobileSrc} />
-                )}
-
-                <img
-                  src={slide.src}
-                  alt={slide.alt}
-                  className="h-full w-full object-cover object-center"
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  draggable={false}
-                />
-              </picture>
+              <img
+                src={slide.src}
+                alt={slide.alt}
+                className="h-full w-full object-cover object-center"
+                loading={i === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                draggable={false}
+              />
             </div>
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={prev}
-          aria-label="পূর্বের স্লাইড"
-          className="absolute left-2 top-1/2 z-10 -translate-y-1/2 p-2 text-white/70 drop-shadow transition hover:text-primary focus:outline-none focus-visible:text-primary md:left-5"
-        >
-          <FiChevronLeft className="h-5 w-5 md:h-6 md:w-6" />
-        </button>
+        {hasMultipleSlides && (
+          <>
+            <button
+              type="button"
+              onClick={prev}
+              aria-label="পূর্বের স্লাইড"
+              className="absolute left-2 top-1/2 z-10 -translate-y-1/2 p-2 text-white/70 drop-shadow transition hover:text-primary focus:outline-none focus-visible:text-primary md:left-5"
+            >
+              <FiChevronLeft className="h-5 w-5 md:h-6 md:w-6" />
+            </button>
 
-        <button
-          type="button"
-          onClick={next}
-          aria-label="পরবর্তী স্লাইড"
-          className="absolute right-2 top-1/2 z-10 -translate-y-1/2 p-2 text-white/70 drop-shadow transition hover:text-primary focus:outline-none focus-visible:text-primary md:right-5"
-        >
-          <FiChevronRight className="h-5 w-5 md:h-6 md:w-6" />
-        </button>
+            <button
+              type="button"
+              onClick={next}
+              aria-label="পরবর্তী স্লাইড"
+              className="absolute right-2 top-1/2 z-10 -translate-y-1/2 p-2 text-white/70 drop-shadow transition hover:text-primary focus:outline-none focus-visible:text-primary md:right-5"
+            >
+              <FiChevronRight className="h-5 w-5 md:h-6 md:w-6" />
+            </button>
+          </>
+        )}
       </div>
 
       {/* মোবাইলে স্লাইডারের ঠিক নিচে ছোট Manuscript CTA */}
