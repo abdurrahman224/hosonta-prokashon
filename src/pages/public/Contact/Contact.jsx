@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import {
-  FiFacebook,
   FiGlobe,
-  FiInstagram,
   FiMail,
   FiMapPin,
   FiPhone,
   FiSend,
-  FiYoutube,
 } from 'react-icons/fi';
-import { FaWhatsapp } from 'react-icons/fa';
+import { FaFacebookF, FaInstagram, FaWhatsapp, FaYoutube } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import ImoIcon from '../../../components/common/ImoIcon';
 import { storefrontApi } from '../../../features/storefront/storefrontApi';
-import { useSiteInfo, whatsappLink } from '../../../hooks/usePublicSettings';
+import { IMO_URL, useSiteInfo, whatsappLink } from '../../../hooks/usePublicSettings';
 
 const initialForm = { name: '', email: '', subject: '', message: '', website: '' };
 
@@ -23,11 +21,13 @@ function Contact() {
   // Contact details come from Admin → Settings → Site & Contact.
   const site = useSiteInfo();
   const socials = [
-    { href: site.facebook, icon: <FiFacebook />, label: 'ফেসবুক' },
-    { href: site.instagram, icon: <FiInstagram />, label: 'ইনস্টাগ্রাম' },
-    { href: site.youtube, icon: <FiYoutube />, label: 'ইউটিউব' },
+    { href: site.facebook, icon: <FaFacebookF />, label: 'ফেসবুক', brandClass: 'text-[#1877F2]' },
+    { href: site.instagram, icon: <FaInstagram />, label: 'ইনস্টাগ্রাম', brandClass: 'text-[#E4405F]' },
+    { href: site.youtube, icon: <FaYoutube />, label: 'ইউটিউব', brandClass: 'text-[#FF0000]' },
+    { href: whatsappLink(site.whatsapp), icon: <FaWhatsapp />, label: 'WhatsApp', brandClass: 'text-[#25D366]' },
+    { href: IMO_URL, icon: <ImoIcon />, label: 'imo', brandClass: 'text-[#0099FF]' },
     ...(site.website
-      ? [{ href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট' }]
+      ? [{ href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট', brandClass: 'text-dark' }]
       : []),
   ];
 
@@ -175,11 +175,18 @@ function Contact() {
               {site.whatsapp && (
                 <InfoRow
                   icon={<FaWhatsapp />}
+                  iconClass="bg-[#25D366]/10 text-[#25D366]"
                   text={site.whatsapp}
                   href={whatsappLink(site.whatsapp)}
                 />
               )}
-              {site.phone && site.phone !== site.whatsapp && (
+              <InfoRow
+                icon={<ImoIcon />}
+                iconClass="bg-[#0099FF]/10 text-[#0099FF]"
+                text="imo-তে চ্যাট করুন"
+                href={IMO_URL}
+              />
+              {site.phone && (
                 <InfoRow
                   icon={<FiPhone />}
                   text={site.phone}
@@ -215,10 +222,10 @@ function Contact() {
   );
 }
 
-function InfoRow({ icon, text, href }) {
+function InfoRow({ icon, iconClass = 'bg-primary text-dark', text, href }) {
   const content = (
     <>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-lg text-dark">
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg ${iconClass}`}>
         {icon}
       </span>
       <p className="min-w-0 break-words text-sm font-medium text-dark">
@@ -245,9 +252,9 @@ function InfoRow({ icon, text, href }) {
   );
 }
 
-function SocialLink({ href, icon, label }) {
+function SocialLink({ href, icon, label, brandClass = 'text-dark' }) {
   const className =
-    'flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg text-dark transition hover:border-primary hover:bg-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+    `flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg transition hover:border-current hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${brandClass}`;
 
   if (!href) {
     return (

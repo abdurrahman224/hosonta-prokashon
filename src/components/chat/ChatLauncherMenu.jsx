@@ -3,37 +3,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { FaWhatsapp } from 'react-icons/fa'
 import { FiChevronRight, FiExternalLink, FiPhoneCall, FiX } from 'react-icons/fi'
 import { IoChatbubbleEllipses } from 'react-icons/io5'
-
-const WHATSAPP_URL = 'https://wa.me/8801990000335?s=t'
-const IMO_URL = 'https://s.imoim.net/NQADQY'
-const PHONE_NUMBER = '01628-037591'
-
-/** Clean inline SVG badge matching imo's signature blue wordmark icon. */
-function ImoIcon({ className = 'h-5 w-5' }) {
-  return (
-    <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
-      <text
-        x="18"
-        y="22.5"
-        textAnchor="middle"
-        fill="currentColor"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        fontSize="13.5"
-        fontWeight="800"
-        letterSpacing="-0.4"
-      >
-        imo
-      </text>
-    </svg>
-  )
-}
+import ImoIcon from '../common/ImoIcon'
+import { IMO_URL, useSiteInfo, whatsappLink } from '../../hooks/usePublicSettings'
 
 const EXTERNAL_CHANNELS = [
   {
     key: 'whatsapp',
     label: 'WhatsApp',
     subtitle: 'হোয়াটসঅ্যাপে সরাসরি মেসেজ করুন',
-    href: WHATSAPP_URL,
+    href: '',
     iconBg: 'bg-[#25D366] text-white shadow-sm shadow-[#25D366]/30',
     hoverBorder: 'hover:border-[#25D366]/40 hover:bg-[#25D366]/[0.06]',
     Icon: FaWhatsapp,
@@ -51,8 +29,8 @@ const EXTERNAL_CHANNELS = [
   {
     key: 'call',
     label: 'ফোন করুন',
-    subtitle: PHONE_NUMBER,
-    href: `tel:${PHONE_NUMBER.replace(/[^\d+]/g, '')}`,
+    subtitle: '',
+    href: '',
     iconBg: 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30',
     hoverBorder: 'hover:border-emerald-600/40 hover:bg-emerald-600/[0.06]',
     Icon: FiPhoneCall,
@@ -74,6 +52,24 @@ export default function ChatLauncherMenu({
 }) {
   const containerRef = useRef(null)
   const reduceMotion = useReducedMotion()
+  const site = useSiteInfo()
+  const externalChannels = EXTERNAL_CHANNELS.map((channel) => {
+    if (channel.key === 'whatsapp') {
+      return {
+        ...channel,
+        href: whatsappLink(site.whatsapp),
+        subtitle: 'হোয়াটসঅ্যাপে সরাসরি মেসেজ করুন',
+      }
+    }
+    if (channel.key === 'call') {
+      return {
+        ...channel,
+        href: `tel:${site.phone.replace(/[^\d+]/g, '')}`,
+        subtitle: site.phone,
+      }
+    }
+    return channel
+  }).filter((channel) => channel.href)
 
   useEffect(() => {
     if (!isMenuOpen) return undefined
@@ -135,7 +131,7 @@ export default function ChatLauncherMenu({
             </div>
 
             <div className="space-y-2 bg-white p-2.5">
-              {EXTERNAL_CHANNELS.map(({ key, label, subtitle, href, iconBg, hoverBorder, Icon, iconSize }) => (
+              {externalChannels.map(({ key, label, subtitle, href, iconBg, hoverBorder, Icon, iconSize }) => (
                 <a
                   key={key}
                   href={href}

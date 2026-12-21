@@ -1,6 +1,9 @@
-import { FiFacebook, FiInstagram, FiMail, FiMapPin, FiPhone, FiYoutube } from 'react-icons/fi'
+import { FaWhatsapp } from 'react-icons/fa'
+import { FaFacebookF, FaInstagram, FaYoutube } from 'react-icons/fa'
+import { FiMail, FiMapPin, FiPhone } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
-import { useSiteInfo } from '../../hooks/usePublicSettings'
+import ImoIcon from '../common/ImoIcon'
+import { IMO_URL, useSiteInfo, whatsappLink } from '../../hooks/usePublicSettings'
 
 const quickLinks = [
   { key: 'home', to: '/', label: 'হোম' },
@@ -10,14 +13,16 @@ const quickLinks = [
 ]
 
 const socialClass =
-  'rounded-full border border-white/15 p-2.5 text-white/70 transition hover:border-primary hover:text-primary'
+  'rounded-full border border-white/15 p-2.5 transition hover:border-white/35 hover:bg-white/10'
 
 function Footer() {
   const site = useSiteInfo()
   const socials = [
-    { href: site.facebook, label: 'ফেসবুক', icon: <FiFacebook /> },
-    { href: site.instagram, label: 'ইনস্টাগ্রাম', icon: <FiInstagram /> },
-    { href: site.youtube, label: 'ইউটিউব', icon: <FiYoutube /> },
+    { href: site.facebook, label: 'ফেসবুক', icon: <FaFacebookF />, brandClass: 'text-[#1877F2]' },
+    { href: site.instagram, label: 'ইনস্টাগ্রাম', icon: <FaInstagram />, brandClass: 'text-[#E4405F]' },
+    { href: site.youtube, label: 'ইউটিউব', icon: <FaYoutube />, brandClass: 'text-[#FF0000]' },
+    { href: whatsappLink(site.whatsapp), label: 'WhatsApp', icon: <FaWhatsapp />, brandClass: 'text-[#25D366]' },
+    { href: IMO_URL, label: 'imo', icon: <ImoIcon />, brandClass: 'text-[#0099FF]' },
   ].filter((item) => item.href)
 
   return (
@@ -70,6 +75,20 @@ function Footer() {
                 </a>
               </li>
             )}
+            {site.whatsapp && (
+              <li className="flex items-center gap-3">
+                <FaWhatsapp className="shrink-0 text-[#25D366]" />
+                <a href={whatsappLink(site.whatsapp)} target="_blank" rel="noreferrer" className="transition hover:text-[#25D366]">
+                  WhatsApp: {site.whatsapp}
+                </a>
+              </li>
+            )}
+            <li className="flex items-center gap-3">
+              <span className="shrink-0 text-[#0099FF]"><ImoIcon className="h-4 w-4" /></span>
+              <a href={IMO_URL} target="_blank" rel="noreferrer" className="transition hover:text-[#0099FF]">
+                imo-তে চ্যাট করুন
+              </a>
+            </li>
             {site.email && (
               <li className="flex items-center gap-3">
                 <FiMail className="shrink-0 text-primary" />
@@ -88,7 +107,7 @@ function Footer() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={item.label}
-                  className={socialClass}
+                  className={`${socialClass} ${item.brandClass}`}
                 >
                   {item.icon}
                 </a>

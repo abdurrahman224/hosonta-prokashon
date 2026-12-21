@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { storefrontApi } from '../features/storefront/storefrontApi'
 
+export const IMO_URL = 'https://s.imoim.net/NQADQY'
+
 /**
  * Shown until the admin fills Settings → Site & Contact, and for any field
  * left empty there. Empty social links are hidden.
