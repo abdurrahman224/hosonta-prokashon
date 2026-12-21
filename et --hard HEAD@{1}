@@ -1,0 +1,59 @@
+[33md5c99c2[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m HEAD@{0}: commit: style: update PartnerCard and ConcernCard components to use black background and adjust text colors
+[33m1f9e8aa[m HEAD@{1}: commit: feat: integrate WhatsApp and imo chat options in footer and contact pages; refactor social links and add ImoIcon component
+[33mbe34c9a[m HEAD@{2}: commit (merge): fix: update Vite configuration for improved proxy handling and chunking
+[33m6725ce0[m HEAD@{3}: commit: Add new video asset: Hosonta7.mp4
+[33m3b8f010[m HEAD@{4}: commit: feat: add BestSellerSection component and integrate it into Home page; update CustomHomeSections to exclude popular sections
+[33m68ef53f[m HEAD@{5}: commit: feat: update CashMemoModal to hide 'Served By' information and refactor Checkout component for improved flow
+[33ma1351a1[m HEAD@{6}: commit: feat: remove taglines from partner entries for cleaner presentation
+[33mb10cace[m HEAD@{7}: commit: feat: update partner logos to use imported assets for better management
+[33mbb9592e[m HEAD@{8}: commit: Refactor code structure for improved readability and maintainability
+[33mdcdf7f9[m HEAD@{9}: commit: feat: add BookPackageForm component for creating and editing book packages
+[33maca6495[m HEAD@{10}: pull origin main --rebase (finish): returning to refs/heads/main
+[33maca6495[m HEAD@{11}: pull origin main --rebase (pick): feat: update logo imports and modify logo paths in SisterConcernsPage
+[33mcca4c8b[m HEAD@{12}: pull origin main --rebase (start): checkout cca4c8b3ff3de49a15885c468a80c396d9d091e5
+[33m77526da[m HEAD@{13}: commit: feat: update logo imports and modify logo paths in SisterConcernsPage
+[33ma647814[m HEAD@{14}: commit: feat: add react-pdf for PDF rendering and implement book availability management
+[33m7bbafa9[m HEAD@{15}: pull origin bikash2: Fast-forward
+[33ma092674[m HEAD@{16}: pull origin bikash2: Fast-forward
+[33ma7c51bd[m HEAD@{17}: commit: feat: add react-pdf for PDF rendering and implement book availability management
+[33me872125[m HEAD@{18}: commit (merge): fix: uncomment ISBN display in BookDetails component
+[33m6333c50[m HEAD@{19}: pull --tags origin main: Merge made by the 'ort' strategy.
+[33m5421126[m HEAD@{20}: commit: fix: comment out ISBN display in BookDetails component
+[33md7a14af[m HEAD@{21}: commit: feat: implement rich text handling with sanitization and rendering components
+[33mc68813a[m HEAD@{22}: pull origin bikash: Merge made by the 'ort' strategy.
+[33m605524a[m HEAD@{23}: reset: moving to HEAD
+[33m605524a[m HEAD@{24}: pull origin bikash: updating HEAD
+[33m605524a[m HEAD@{25}: commit: feat: update API base URLs for improved backend connectivity
+[33m55a74ff[m HEAD@{26}: pull origin bikash: updating HEAD
+[33m55a74ff[m HEAD@{27}: pull origin bikash: updating HEAD
+[33m55a74ff[m HEAD@{28}: commit (merge): feat: enhance checkout process with customer role validation and redirect
+[33m61043d4[m HEAD@{29}: commit: feat: add AuthTabs component for streamlined login and registration navigation
+[33me470cb1[m HEAD@{30}: commit: feat: implement live chat feature across dashboard and public pages
+[33m9f964d3[m HEAD@{31}: commit: Refactor code structure for improved readability and maintainability
+[33me6e2b94[m HEAD@{32}: commit: Refactor code structure for improved readability and maintainability
+[33m35c66f7[m HEAD@{33}: commit: Refactor: Remove unused payment method and streamline invoice utility
+[33m79397f9[m HEAD@{34}: commit: feat: enhance publishing terms and agreement handling in dashboard
+[33m08d57b4[m HEAD@{35}: commit: feat: add functions to fetch book production costs and employees, and update TotalCost component to utilize them
+[33m5d1d10e[m HEAD@{36}: pull --tags origin main: Merge made by the 'ort' strategy.
+[33mdabd3f6[m HEAD@{37}: commit: feat: enhance loading states with skeleton components across various pages
+[33mb2d77d9[m HEAD@{38}: commit: feat: implement session expiration handling and improve wishlist functionality
+[33m1ed0336[m HEAD@{39}: pull origin main: Fast-forward
+[33mf753747[m HEAD@{40}: pull origin main: Fast-forward
+[33m4b01a96[m HEAD@{41}: commit: feat: add costs API functions for managing book, salary, and marketing costs
+[33m8348646[m HEAD@{42}: commit: - Added `useUser` hook for managing user-related actions and state.
+[33mbf7cb05[m HEAD@{43}: commit: feat: implement user dashboard functionality with Redux integration
+[33md89ad6c[m HEAD@{44}: commit: Summary
+[33m908c603[m HEAD@{45}: commit: uasge
+[33m41ae108[m HEAD@{46}: commit: uasge
+[33mf8ac936[m HEAD@{47}: commit: - Introduced dashboardTranslations.js for managing translations between English and Bengali across the dashboard.
+[33m5b1750c[m HEAD@{48}: commit: - Added new utility functions in invoiceUtils.js for invoice generation and payment method handling.
+[33m980562b[m HEAD@{49}: commit: - Changed Bengali labels to English in OrderDetailsModal.jsx for better accessibility.
+[33ma4a8ade[m HEAD@{50}: commit: refactor: update OrderDetailsModal to use English labels and add invoice utility functions
+[33m11831b4[m HEAD@{51}: commit: refactor: update OrderDetailsModal to use English labels and add invoice utility functions
+[33m970959a[m HEAD@{52}: commit: refactor: update OrderDetailsModal to use English labels and add invoice utility functions.
+[33m4a7fa4d[m HEAD@{53}: commit: refactor: update OrderDetailsModal to use English labels and add invoice utility functions
+[33me58f976[m HEAD@{54}: commit: refactor: update OrderDetailsModal to use English labels and add invoice utility functions
+[33mfad497e[m HEAD@{55}: commit: AchievementsSection
+[33mb26e8a5[m HEAD@{56}: commit: magazine add
+[33md6f5de8[m HEAD@{57}: Branch: renamed refs/heads/master to refs/heads/main
+[33md6f5de8[m HEAD@{59}: commit (initial): first commit
