@@ -1,10 +1,19 @@
-import { useEffect, useRef } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { FaWhatsapp } from 'react-icons/fa'
-import { FiChevronRight, FiExternalLink, FiPhoneCall, FiX } from 'react-icons/fi'
-import { IoChatbubbleEllipses } from 'react-icons/io5'
-import ImoIcon from '../common/ImoIcon'
-import { IMO_URL, useSiteInfo, whatsappLink } from '../../hooks/usePublicSettings'
+import { useEffect, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { FaWhatsapp } from 'react-icons/fa';
+import {
+  FiChevronRight,
+  FiExternalLink,
+  FiPhoneCall,
+  FiX,
+} from 'react-icons/fi';
+import { IoChatbubbleEllipses } from 'react-icons/io5';
+import ImoIcon from '../common/ImoIcon';
+import {
+  IMO_URL,
+  useSiteInfo,
+  whatsappLink,
+} from '../../hooks/usePublicSettings';
 
 const EXTERNAL_CHANNELS = [
   {
@@ -36,7 +45,7 @@ const EXTERNAL_CHANNELS = [
     Icon: FiPhoneCall,
     iconSize: 18,
   },
-]
+];
 
 /**
  * Floating message launcher button with a contact-channel chooser popup.
@@ -50,52 +59,55 @@ export default function ChatLauncherMenu({
   isStaff = false,
   staffOnline = null,
 }) {
-  const containerRef = useRef(null)
-  const reduceMotion = useReducedMotion()
-  const site = useSiteInfo()
-  const externalChannels = EXTERNAL_CHANNELS.map((channel) => {
+  const containerRef = useRef(null);
+  const reduceMotion = useReducedMotion();
+  const site = useSiteInfo();
+  const externalChannels = EXTERNAL_CHANNELS.map(channel => {
     if (channel.key === 'whatsapp') {
       return {
         ...channel,
         href: whatsappLink(site.whatsapp),
         subtitle: 'হোয়াটসঅ্যাপে সরাসরি মেসেজ করুন',
-      }
+      };
     }
     if (channel.key === 'call') {
       return {
         ...channel,
         href: `tel:${site.phone.replace(/[^\d+]/g, '')}`,
         subtitle: site.phone,
-      }
+      };
     }
-    return channel
-  }).filter((channel) => channel.href)
+    return channel;
+  }).filter(channel => channel.href);
 
   useEffect(() => {
-    if (!isMenuOpen) return undefined
+    if (!isMenuOpen) return undefined;
 
-    const handlePointerDown = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
-        onCloseMenu()
+    const handlePointerDown = event => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target)
+      ) {
+        onCloseMenu();
       }
-    }
+    };
 
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onCloseMenu()
-    }
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') onCloseMenu();
+    };
 
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isMenuOpen, onCloseMenu])
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMenuOpen, onCloseMenu]);
 
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-5 right-5 z-[95] flex flex-col items-end gap-3"
+      className="fixed bottom-4 right-4 z-[95] flex flex-col items-end gap-2 sm:bottom-5 sm:right-5 sm:gap-3"
     >
       <AnimatePresence>
         {isMenuOpen && (
@@ -106,18 +118,20 @@ export default function ChatLauncherMenu({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.95 }}
             transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
-            className="w-[300px] overflow-hidden rounded-2xl border border-dark/10 bg-white shadow-[0_18px_40px_rgba(10,10,10,0.2)] sm:w-[316px]"
+            className="w-[216px] overflow-hidden rounded-xl border border-dark/10 bg-white shadow-[0_18px_40px_rgba(10,10,10,0.2)] sm:w-[316px] sm:rounded-2xl"
           >
-            <div className="flex items-center justify-between bg-dark px-4 py-3 text-white">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-dark">
+            <div className="flex items-center justify-between bg-dark px-2.5 py-1.5 text-white sm:px-4 sm:py-3">
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-dark [&>svg]:scale-[0.75] sm:h-8 sm:w-8 sm:[&>svg]:scale-100">
                   <IoChatbubbleEllipses size={17} />
                 </span>
                 <div>
-                  <h3 className="font-heading text-sm font-bold leading-tight text-white">
+                  <h3 className="font-heading text-xs font-bold leading-tight text-white sm:text-sm">
                     যোগাযোগ করুন
                   </h3>
-                  <p className="text-[11px] text-white/70">পছন্দের মাধ্যম বেছে নিন</p>
+                  <p className="hidden text-[11px] text-white/70 sm:block">
+                    পছন্দের মাধ্যম বেছে নিন
+                  </p>
                 </div>
               </div>
               <button
@@ -130,41 +144,56 @@ export default function ChatLauncherMenu({
               </button>
             </div>
 
-            <div className="space-y-2 bg-white p-2.5">
-              {externalChannels.map(({ key, label, subtitle, href, iconBg, hoverBorder, Icon, iconSize }) => (
-                <a
-                  key={key}
-                  href={href}
-                  target={key === 'call' ? undefined : '_blank'}
-                  rel={key === 'call' ? undefined : 'noopener noreferrer'}
-                  onClick={onCloseMenu}
-                  className={`group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 transition duration-150 ${hoverBorder}`}
-                >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform duration-150 group-hover:scale-105 ${iconBg}`}
+            <div className="space-y-1 bg-white p-1.5 sm:space-y-2 sm:p-2.5">
+              {externalChannels.map(
+                ({
+                  key,
+                  label,
+                  subtitle,
+                  href,
+                  iconBg,
+                  hoverBorder,
+                  Icon,
+                  iconSize,
+                }) => (
+                  <a
+                    key={key}
+                    href={href}
+                    target={key === 'call' ? undefined : '_blank'}
+                    rel={key === 'call' ? undefined : 'noopener noreferrer'}
+                    onClick={onCloseMenu}
+                    className={`group flex items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2 py-1 transition duration-150 sm:gap-3 sm:rounded-xl sm:px-3 sm:py-2.5 ${hoverBorder}`}
                   >
-                    <Icon size={iconSize} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-heading text-sm font-bold text-ink">{label}</p>
-                    <p className="truncate text-[11px] text-ink-muted">{subtitle}</p>
-                  </div>
-                  <FiExternalLink
-                    size={15}
-                    className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-ink"
-                  />
-                </a>
-              ))}
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-150 group-hover:scale-105 [&>*]:scale-[0.7] sm:h-10 sm:w-10 sm:[&>*]:scale-100 ${iconBg}`}
+                    >
+                      <Icon size={iconSize} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-heading text-xs font-bold leading-tight text-ink sm:text-sm">
+                        {label}
+                      </p>
+                      <p className="hidden truncate text-[11px] text-ink-muted sm:block">
+                        {subtitle}
+                      </p>
+                    </div>
+                    <FiExternalLink
+                      size={15}
+                      className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-ink"
+                    />
+                  </a>
+                ),
+              )}
 
               <button
                 type="button"
                 onClick={() => {
-                  onCloseMenu()
-                  onOpenLiveChat()
+                  onCloseMenu();
+                  onOpenLiveChat();
                 }}
-                className="group flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 text-left transition duration-150 hover:border-primary/60 hover:bg-primary/[0.08]"
+                className="group flex w-full items-center gap-2 rounded-lg border border-slate-200/80 bg-white px-2 py-1 text-left transition duration-150 hover:border-primary/60 hover:bg-primary/[0.08] sm:gap-3 sm:rounded-xl sm:px-3 sm:py-2.5"
               >
-                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-dark text-primary shadow-sm transition-transform duration-150 group-hover:scale-105">
+                <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-dark text-primary shadow-sm transition-transform duration-150 group-hover:scale-105 [&>svg]:scale-[0.7] sm:h-10 sm:w-10 sm:[&>svg]:scale-100">
                   <IoChatbubbleEllipses size={19} />
                   {staffOnline === true && !isStaff && (
                     <span
@@ -174,9 +203,13 @@ export default function ChatLauncherMenu({
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-heading text-sm font-bold text-ink">লাইভ চ্যাট</p>
-                  <p className="truncate text-[11px] text-ink-muted">
-                    {isStaff ? 'ম্যানেজমেন্ট ইনবক্স খুলুন' : 'ওয়েবসাইটে সরাসরি মেসেজ করুন'}
+                  <p className="font-heading text-xs font-bold leading-tight text-ink sm:text-sm">
+                    লাইভ চ্যাট
+                  </p>
+                  <p className="hidden truncate text-[11px] text-ink-muted sm:block">
+                    {isStaff
+                      ? 'ম্যানেজমেন্ট ইনবক্স খুলুন'
+                      : 'ওয়েবসাইটে সরাসরি মেসেজ করুন'}
                   </p>
                 </div>
                 {badgeCount > 0 ? (
@@ -201,7 +234,7 @@ export default function ChatLauncherMenu({
         aria-expanded={isMenuOpen}
         aria-label={isMenuOpen ? 'চ্যাট মেনু বন্ধ করুন' : 'মেসেজ অপশন খুলুন'}
         title={isMenuOpen ? 'বন্ধ করুন' : 'মেসেজ করুন'}
-        className={`relative flex h-14 w-14 items-center justify-center rounded-full transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+        className={`relative flex h-11 w-11 items-center justify-center rounded-full transition duration-200 [&>svg]:scale-[0.8] sm:h-14 sm:w-14 sm:[&>svg]:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
           isMenuOpen
             ? 'bg-dark text-white ring-2 ring-primary shadow-[0_10px_28px_rgba(10,10,10,0.28)] hover:bg-dark-gray'
             : 'bg-gradient-to-br from-[#FDB82E] to-[#E5A316] text-dark ring-2 ring-white shadow-[0_10px_28px_rgba(10,10,10,0.25)] hover:-translate-y-0.5 hover:scale-105 active:scale-95'
@@ -215,5 +248,5 @@ export default function ChatLauncherMenu({
         )}
       </button>
     </div>
-  )
+  );
 }
