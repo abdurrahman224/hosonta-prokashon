@@ -95,7 +95,7 @@ function PartnerCard({ item, hidden }) {
       href={item.url}
       aria-hidden={hidden}
       tabIndex={hidden ? -1 : 0}
-      className="group mr-3 flex w-56 shrink-0 items-center gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200 transition hover:ring-[#FDB82E] md:mr-5 md:w-72 md:gap-4 md:p-4 my-0.5"
+      className="group mr-3 flex w-56 shrink-0 items-center gap-3 rounded-xl bg-black p-3 ring-1 ring-slate-200 transition hover:ring-[#FDB82E] md:mr-5 md:w-72 md:gap-4 md:p-4 my-0.5"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 md:h-16 md:w-16">
         {item.logo ? (
@@ -106,17 +106,17 @@ function PartnerCard({ item, hidden }) {
             className="h-full w-full object-cover"
           />
         ) : (
-          <span className="font-heading text-lg font-semibold text-slate-400 md:text-2xl">
+          <span className="font-heading text-lg font-semibold text-[#E5A316] md:text-2xl">
             {item.name.charAt(0)}
           </span>
         )}
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-slate-950 md:text-base">
+        <span className="block truncate text-sm font-semibold text-[#E5A316] md:text-base">
           {item.name}
         </span>
-        <span className="block truncate text-xs text-slate-500 md:text-sm">
+        <span className="block truncate text-xs text-white/80 md:text-sm">
           {item.tagline}
         </span>
       </span>
