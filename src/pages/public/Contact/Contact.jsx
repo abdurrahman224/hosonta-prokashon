@@ -1,33 +1,86 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { FiGlobe, FiMail, FiMapPin, FiPhone, FiSend } from 'react-icons/fi';
 import {
-  FiGlobe,
-  FiMail,
-  FiMapPin,
-  FiPhone,
-  FiSend,
-} from 'react-icons/fi';
-import { FaFacebookF, FaInstagram, FaWhatsapp, FaYoutube } from 'react-icons/fa';
+  FaFacebookF,
+  FaInstagram,
+  FaTiktok,
+  FaWhatsapp,
+  FaYoutube,
+} from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import ImoIcon from '../../../components/common/ImoIcon';
 import { storefrontApi } from '../../../features/storefront/storefrontApi';
-import { IMO_URL, useSiteInfo, whatsappLink } from '../../../hooks/usePublicSettings';
+import {
+  IMO_URL,
+  useSiteInfo,
+  whatsappLink,
+} from '../../../hooks/usePublicSettings';
 
-const initialForm = { name: '', email: '', subject: '', message: '', website: '' };
+const initialForm = {
+  name: '',
+  email: '',
+  subject: '',
+  message: '',
+  website: '',
+};
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // ৫ MB
+const INSTAGRAM_URL = 'https://www.instagram.com/bharmmoman';
+const TIKTOK_URL = 'https://www.tiktok.com/@bhrammomandukan';
 
 function Contact() {
   const [form, setForm] = useState(initialForm);
+  const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const fileInputRef = useRef(null);
   // Contact details come from Admin → Settings → Site & Contact.
   const site = useSiteInfo();
   const socials = [
-    { href: site.facebook, icon: <FaFacebookF />, label: 'ফেসবুক', brandClass: 'text-[#1877F2]' },
-    { href: site.instagram, icon: <FaInstagram />, label: 'ইনস্টাগ্রাম', brandClass: 'text-[#E4405F]' },
-    { href: site.youtube, icon: <FaYoutube />, label: 'ইউটিউব', brandClass: 'text-[#FF0000]' },
-    { href: whatsappLink(site.whatsapp), icon: <FaWhatsapp />, label: 'WhatsApp', brandClass: 'text-[#25D366]' },
-    { href: IMO_URL, icon: <ImoIcon />, label: 'imo', brandClass: 'text-[#0099FF]' },
+    {
+      href: site.facebook,
+      icon: <FaFacebookF />,
+      label: 'ফেসবুক',
+      brandClass: 'text-[#1877F2]',
+    },
+    {
+      href: INSTAGRAM_URL,
+      icon: <FaInstagram />,
+      label: 'ইনস্টাগ্রাম',
+      brandClass: 'text-[#E4405F]',
+    },
+    {
+      href: TIKTOK_URL,
+      icon: <FaTiktok />,
+      label: 'টিকটক',
+      brandClass: 'text-black',
+    },
+    {
+      href: site.youtube,
+      icon: <FaYoutube />,
+      label: 'ইউটিউব',
+      brandClass: 'text-[#FF0000]',
+    },
+    {
+      href: whatsappLink(site.whatsapp),
+      icon: <FaWhatsapp />,
+      label: 'WhatsApp',
+      brandClass: 'text-[#25D366]',
+    },
+    {
+      href: IMO_URL,
+      icon: <ImoIcon />,
+      label: 'imo',
+      brandClass: 'text-[#0099FF]',
+    },
     ...(site.website
-      ? [{ href: site.website, icon: <FiGlobe />, label: site.websiteLabel || 'ওয়েবসাইট', brandClass: 'text-dark' }]
+      ? [
+          {
+            href: site.website,
+            icon: <FiGlobe />,
+            label: site.websiteLabel || 'ওয়েবসাইট',
+            brandClass: 'text-dark',
+          },
+        ]
       : []),
   ];
 
@@ -35,6 +88,23 @@ function Contact() {
     const { name, value } = event.target;
     setForm(current => ({ ...current, [name]: value }));
     setErrors(current => ({ ...current, [name]: '' }));
+  };
+
+  const handleFileChange = event => {
+    const selected = event.target.files?.[0] || null;
+
+    if (selected && selected.size > MAX_FILE_SIZE) {
+      setErrors(current => ({
+        ...current,
+        file: 'ফাইল ৫ MB-এর বেশি হতে পারবে না।',
+      }));
+      setFile(null);
+      event.target.value = '';
+      return;
+    }
+
+    setFile(selected);
+    setErrors(current => ({ ...current, file: '' }));
   };
 
   const validate = () => {
@@ -51,7 +121,8 @@ function Contact() {
       try {
         new URL(form.website.trim());
       } catch {
-        nextErrors.website = 'সঠিক ওয়েবসাইট URL দিন (যেমন: https://example.com)।';
+        nextErrors.website =
+          'সঠিক ওয়েবসাইট URL দিন (যেমন: https://example.com)।';
       }
     }
     return nextErrors;
@@ -67,12 +138,26 @@ function Contact() {
 
     setIsSubmitting(true);
     try {
-      await storefrontApi.submitContact(form);
+      // ফাইল থাকলে FormData, না থাকলে আগের মতোই সাধারণ object
+      let payload = form;
+      if (file) {
+        payload = new FormData();
+        Object.entries(form).forEach(([key, value]) =>
+          payload.append(key, value),
+        );
+        payload.append('file', file);
+      }
+
+      await storefrontApi.submitContact(payload);
       toast.success('আপনার বার্তা সফলভাবে পাঠানো হয়েছে।');
       setForm(initialForm);
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setErrors({});
     } catch (err) {
-      toast.error(err?.message || 'বার্তা পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      toast.error(
+        err?.message || 'বার্তা পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -101,7 +186,7 @@ function Contact() {
           <h2 className="font-heading text-base font-bold text-dark md:text-xl">
             বার্তা পাঠান
           </h2>
-          <p className="mt-1 text-xs md:text-sm ">
+          <p className="mt-1 text-xs md:text-sm">
             ফর্মটি পূরণ করুন, আমরা শীঘ্রই যোগাযোগ করব।
           </p>
 
@@ -153,6 +238,32 @@ function Contact() {
               placeholder="আপনার বার্তা লিখুন..."
               textarea
             />
+
+            {/* File input */}
+            <label className="block">
+              <span className="mb-1 block text-sm font-semibold text-dark">
+                ফাইল পাঠান (ঐচ্ছিক)
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                name="file"
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                onChange={handleFileChange}
+                className={`w-full rounded-md border bg-cream px-3 py-2 text-sm text-dark file:mr-3 file:cursor-pointer file:rounded file:border-0 file:bg-[#E5A316] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-dark ${
+                  errors.file ? 'border-red-500' : 'border-dark/10'
+                }`}
+              />
+              <span className="mt-1 block text-xs text-dark/60">
+                PDF, Word, JPG বা PNG, সর্বোচ্চ ৫ MB
+              </span>
+              {errors.file && (
+                <span className="mt-1 block text-xs text-red-600">
+                  {errors.file}
+                </span>
+              )}
+            </label>
+
             <button
               type="submit"
               disabled={isSubmitting}
@@ -200,17 +311,20 @@ function Contact() {
                   href={`mailto:${site.email}`}
                 />
               )}
-              {site.address && <InfoRow icon={<FiMapPin />} text={site.address} />}
+              {site.address && (
+                <InfoRow icon={<FiMapPin />} text={site.address} />
+              )}
             </ul>
 
             {socials.length > 0 && (
-              <div className="mt-4 flex items-center gap-2.5 border-t border-dark/10 pt-4">
+              <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-dark/10 pt-4">
                 {socials.map(item => (
                   <SocialLink
                     key={item.label}
                     href={item.href}
                     icon={item.icon}
                     label={item.label}
+                    brandClass={item.brandClass}
                   />
                 ))}
               </div>
@@ -225,7 +339,9 @@ function Contact() {
 function InfoRow({ icon, iconClass = 'bg-primary text-dark', text, href }) {
   const content = (
     <>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg ${iconClass}`}>
+      <span
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-lg ${iconClass}`}
+      >
         {icon}
       </span>
       <p className="min-w-0 break-words text-sm font-medium text-dark">
@@ -253,8 +369,7 @@ function InfoRow({ icon, iconClass = 'bg-primary text-dark', text, href }) {
 }
 
 function SocialLink({ href, icon, label, brandClass = 'text-dark' }) {
-  const className =
-    `flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg transition hover:border-current hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${brandClass}`;
+  const className = `flex h-9 w-9 items-center justify-center rounded-md border border-dark/10 bg-cream text-lg transition hover:border-current hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${brandClass}`;
 
   if (!href) {
     return (
