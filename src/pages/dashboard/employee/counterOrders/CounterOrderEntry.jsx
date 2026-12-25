@@ -6,18 +6,15 @@ import {
   FiArrowLeft,
   FiCalendar,
   FiCheck,
+  FiChevronRight,
   FiChevronUp,
-  FiMail,
-  FiMapPin,
   FiMinus,
-  FiPhone,
   FiPlus,
   FiRotateCcw,
   FiSave,
   FiSearch,
   FiShoppingBag,
   FiTrash2,
-  FiUser,
   FiUserCheck,
 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
@@ -69,9 +66,9 @@ const cellInputCls =
 const labelCls = 'mb-1 block text-xs font-medium text-gray-600';
 const cardCls = 'rounded-xl border border-gray-200 bg-white';
 const btnPrimary =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#465fff] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#3641f5] disabled:cursor-not-allowed disabled:bg-[#465fff]/40';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FDB82E] px-4 py-2 text-sm font-medium text-black transition hover:bg-[#FDB82E] disabled:cursor-not-allowed disabled:bg-[#FDB82E]/40';
 const btnOutline =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-[#FDB82E] px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 function IconField({ icon: Icon, children }) {
   return (
@@ -147,8 +144,9 @@ export default function CounterOrderEntry() {
   const [orderDate, setOrderDate] = useState(todayLocal());
   const [retailer, setRetailer] = useState(null); // matched saved shop
   const [shopPreviousDue, setShopPreviousDue] = useState(0);
-  const [suggestOpen, setSuggestOpen] = useState(null); // 'phone' | 'shop' | null
   const [isAddShopOpen, setIsAddShopOpen] = useState(false);
+  const [shopSearch, setShopSearch] = useState('');
+  const [shopSearchOpen, setShopSearchOpen] = useState(false);
 
   // Commission / discount / payment
   const [commissionInput, setCommissionInput] = useState('35');
@@ -260,10 +258,12 @@ export default function CounterOrderEntry() {
 
   useEffect(() => {
     const close = e => {
-      if (customerBoxRef.current && !customerBoxRef.current.contains(e.target))
-        setSuggestOpen(null);
-      if (bookBoxRef.current && !bookBoxRef.current.contains(e.target))
+      if (customerBoxRef.current && !customerBoxRef.current.contains(e.target)) {
+        setShopSearchOpen(false);
+      }
+      if (bookBoxRef.current && !bookBoxRef.current.contains(e.target)) {
         setBookOpen(false);
+      }
     };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
@@ -290,31 +290,23 @@ export default function CounterOrderEntry() {
     [shopOptions, shopExtra],
   );
 
-  const customerSuggestions = useMemo(() => {
-    if (suggestOpen === 'phone') {
-      const q = phoneKey(phone);
-      if (!q) return directory.slice(0, 8);
-      const text = phone.trim().toLowerCase();
-      return directory
-        .filter(
-          c =>
-            phoneKey(c.phone).includes(q) ||
-            normalizePhone(c.phone).includes(q) ||
-            c.shopName.toLowerCase().includes(text),
-        )
-        .slice(0, 8);
-    }
-    const q = shopName.trim().toLowerCase();
-    if (!q) return directory.slice(0, 8);
+  const shopSearchResults = useMemo(() => {
+    const query = shopSearch.trim().toLowerCase();
+    const phoneQuery = phoneKey(shopSearch);
+    if (!query) return directory.slice(0, 8);
     return directory
-      .filter(
-        c =>
-          c.shopName.toLowerCase().includes(q) ||
-          c.ownerName.toLowerCase().includes(q) ||
-          normalizePhone(c.phone).includes(normalizePhone(q)),
-      )
+      .filter(shop => {
+        const name = String(shop.shopName || '').toLowerCase();
+        const owner = String(shop.ownerName || '').toLowerCase();
+        const phone = phoneKey(shop.phone);
+        return (
+          name.includes(query) ||
+          owner.includes(query) ||
+          (phoneQuery && phone.includes(phoneQuery))
+        );
+      })
       .slice(0, 8);
-  }, [directory, phone, shopName, suggestOpen]);
+  }, [directory, shopSearch]);
 
   const selectShopOption = async option => {
     if (!option?.id) return;
@@ -331,7 +323,6 @@ export default function CounterOrderEntry() {
     setRetailer(option);
     setPreviousDueInput('');
     setShopPreviousDue(0);
-    setSuggestOpen(null);
 
     try {
       const res = await counterSalesApi.getShopById(option.id);
@@ -352,22 +343,6 @@ export default function CounterOrderEntry() {
       setShopPreviousDue(Number(s.stats?.dueAmount ?? s.dueAmount ?? 0));
     } catch {
       // Keep basic option info if detail request fails
-    }
-  };
-
-  const applyRetailer = c => {
-    selectShopOption(c);
-  };
-
-  const handlePhoneChange = value => {
-    setPhone(value);
-    const n = phoneKey(value);
-    if (n.length >= 11) {
-      const hit = directory.find(c => phoneKey(c.phone) === n);
-      if (hit) {
-        selectShopOption(hit);
-        toast.success(`Shop found: "${hit.shopName}"`);
-      }
     }
   };
 
@@ -677,6 +652,7 @@ export default function CounterOrderEntry() {
     setShopName('');
     setAddress('');
     setEmail('');
+    setShopSearch('');
     setRepresentative('');
     setSalesRep('');
     setRetailer(null);
@@ -748,12 +724,13 @@ export default function CounterOrderEntry() {
 
     const payload = {
       shopId: selectedShopId,
-      repName: (
-        representative ||
-        salesRep ||
-        retailer?.ownerName ||
-        shopName
-      ).trim(),
+      // Representative / receiver name is intentionally not submitted.
+      // repName: (
+      //   representative ||
+      //   salesRep ||
+      //   retailer?.ownerName ||
+      //   shopName
+      // ).trim(),
       items: lines.map(l => ({
         bookId: l.bookId,
         quantity: l.qty,
@@ -766,7 +743,6 @@ export default function CounterOrderEntry() {
 
     const snapshotMemo = {
       shopName: shopName.trim(),
-      repName: payload.repName,
       phone: phone.trim(),
       address: address.trim(),
       createdAt: orderDate,
@@ -828,7 +804,6 @@ export default function CounterOrderEntry() {
           name: snapshotMemo.shopName,
           phone: snapshotMemo.phone,
           address: snapshotMemo.address,
-          ownerName: snapshotMemo.repName,
         },
         items:
           Array.isArray(created.items) && created.items.length > 0
@@ -881,7 +856,6 @@ export default function CounterOrderEntry() {
         e.preventDefault();
         handleConfirm();
       } else if (e.key === 'Escape') {
-        setSuggestOpen(null);
         setBookOpen(false);
         setMobileOpen(false);
       } else if (e.key === 'Delete' && !typing && selectedRowId != null) {
@@ -896,33 +870,6 @@ export default function CounterOrderEntry() {
   }, []);
 
   /* ----- render helpers ----- */
-  const renderSuggest = () =>
-    suggestOpen && customerSuggestions.length > 0 ? (
-      <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
-        {customerSuggestions.map((c, i) => (
-          <button
-            key={`${c.id}-${i}`}
-            type="button"
-            onMouseDown={e => e.preventDefault()}
-            onClick={() => applyRetailer(c)}
-            className="flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left hover:bg-gray-100"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-xs font-medium text-gray-800">
-                {c.shopName || '—'}
-              </span>
-              <span className="block truncate text-[11px] text-gray-500">
-                {c.address || 'No address'}
-              </span>
-            </span>
-            <span className="shrink-0 text-[11px] text-gray-500">
-              {c.phone}
-            </span>
-          </button>
-        ))}
-      </div>
-    ) : null;
-
   const breakdown = (
     <div className="divide-y divide-gray-100">
       <div className="pb-1.5">
@@ -988,7 +935,7 @@ export default function CounterOrderEntry() {
       {/* Page header: title / memo / breadcrumb menu are commented out,
           the "New Shop" button takes their place */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        {/* <div className="flex flex-row justify-between gap-2">
           <Link
             to="/dashboard/counter-orders"
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 transition hover:bg-gray-50"
@@ -996,16 +943,7 @@ export default function CounterOrderEntry() {
           >
             <FiArrowLeft size={15} />
           </Link>
-          {/* <div>
-            <h2 className="text-xl font-semibold text-gray-800">
-              New Counter Order
-            </h2>
-            <p className="text-xs text-gray-500">
-              Memo {orderNumber} · Shortcuts: <Kbd>F2</Kbd> retailer{' '}
-              <Kbd>Ctrl K</Kbd> books <Kbd>F4</Kbd> payment <Kbd>F8</Kbd>{' '}
-              confirm
-            </p>
-          </div> */}
+         
           <button
             type="button"
             onClick={() => setIsAddShopOpen(true)}
@@ -1022,18 +960,8 @@ export default function CounterOrderEntry() {
               <FiPlus size={12} /> New shop
             </span>
           ) : null}
-        </div>
-        {/* <nav className="flex items-center gap-1.5 text-sm text-gray-500">
-          <Link to="/dashboard" className="hover:text-gray-800">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <Link to="/dashboard/counter-orders" className="hover:text-gray-800">
-            Counter Orders
-          </Link>
-          <span>/</span>
-          <span className="text-gray-800">New Order</span>
-        </nav> */}
+        </div> */}
+        
       </div>
 
       {hasDraft && (
@@ -1058,181 +986,186 @@ export default function CounterOrderEntry() {
         </div>
       )}
 
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        {/* ============ LEFT COLUMN ============ */}
+      <div className="grid items-start gap-3">
+        {/* ============ MAIN CONTENT ============ */}
         <div className="min-w-0 space-y-3">
           {/* 1. Shop information */}
           <div className={cardCls}>
-            <div className="p-4">
-              <div ref={customerBoxRef} className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className={labelCls}>
-                    Registered Shop <span className="text-[#f04438]">*</span>
-                  </label>
-                  <select
-                    value={selectedShopId}
-                    onChange={e => {
-                      const id = e.target.value;
-                      if (!id) {
-                        setSelectedShopId('');
-                        setRetailer(null);
-                        setShopPreviousDue(0);
-                        return;
-                      }
-                      const opt = shopOptions.find(
-                        s => String(s.id) === String(id),
-                      );
-                      if (opt) selectShopOption(opt);
-                    }}
-                    className={inputCls}
-                    disabled={loadingInit && shopOptions.length === 0}
+            {/* <CardHeader
+              title="1. Select Shop"
+              desc={selectedShopId ? 'Shop selected successfully' : 'Choose a registered shop to continue'}
+              right={
+                selectedShopId ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ecfdf3] px-2.5 py-1 text-[11px] font-semibold text-[#039855]">
+                    <FiUserCheck size={12} /> Selected
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-500">
+                    Required
+                  </span>
+                )
+              }
+            /> */}
+            <div ref={customerBoxRef} className="border-t border-gray-100 p-4">
+              {!selectedShopId ? (
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <div className="relative">
+                    <label className={labelCls}>
+                      Registered Shop <span className="text-[#f04438]">*</span>
+                    </label>
+                    <IconField icon={FiSearch}>
+                      <input
+                        type="search"
+                        value={shopSearch}
+                        onFocus={() => setShopSearchOpen(true)}
+                        onChange={e => {
+                          setShopSearch(e.target.value);
+                          setShopSearchOpen(true);
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && shopSearchResults[0]) {
+                            e.preventDefault();
+                            const shop = shopSearchResults[0];
+                            setShopSearch(shop.shopName);
+                            setShopSearchOpen(false);
+                            selectShopOption(shop);
+                            setTimeout(() => {
+                              document
+                                .querySelector('[data-counter-books]')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              bookInputRef.current?.focus();
+                            }, 250);
+                          }
+                          if (e.key === 'Escape') setShopSearchOpen(false);
+                        }}
+                        placeholder={
+                          loadingInit && shopOptions.length === 0
+                            ? 'Loading registered shops...'
+                            : 'Search by shop name or phone number'
+                        }
+                        className={`${iconInputCls} h-11 text-sm font-medium`}
+                        disabled={loadingInit && shopOptions.length === 0}
+                      />
+                    </IconField>
+                    {shopSearchOpen && (
+                      <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
+                        {shopSearchResults.length === 0 ? (
+                          <div className="px-3 py-4 text-center">
+                            <p className="text-xs font-medium text-gray-600">No registered shop found</p>
+                            <button
+                              type="button"
+                              onClick={() => setIsAddShopOpen(true)}
+                              className="mt-2 text-xs font-semibold text-[#465fff] hover:underline"
+                            >
+                              Register this shop
+                            </button>
+                          </div>
+                        ) : (
+                          shopSearchResults.map(shop => (
+                            <button
+                              key={shop.id}
+                              type="button"
+                              onMouseDown={e => e.preventDefault()}
+                              onClick={() => {
+                                setShopSearch(shop.shopName);
+                                setShopSearchOpen(false);
+                                selectShopOption(shop);
+                                setTimeout(() => {
+                                  document
+                                    .querySelector('[data-counter-books]')
+                                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                  bookInputRef.current?.focus();
+                                }, 250);
+                              }}
+                              className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition hover:bg-gray-50"
+                            >
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#eff4ff] text-[#465fff]">
+                                <FiShoppingBag size={15} />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold text-gray-800">
+                                  {shop.shopName}
+                                </span>
+                                <span className="block truncate text-[11px] text-gray-500">
+                                  {[shop.phone, shop.address].filter(Boolean).join(' • ') || 'No contact details'}
+                                </span>
+                              </span>
+                              {shop.ownerName && (
+                                <span className="hidden shrink-0 text-[11px] text-gray-500 sm:block">
+                                  {shop.ownerName}
+                                </span>
+                              )}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddShopOpen(true)}
+                    className={`${btnOutline} h-11 whitespace-nowrap`}
                   >
-                    {/* The key remounts the option: React leaves an option's text
-                        stale when only its children change. */}
-                    <option
-                      key={loadingInit && shopOptions.length === 0 ? 'loading' : 'ready'}
-                      value=""
-                    >
-                      {loadingInit && shopOptions.length === 0
-                        ? 'Loading registered shops...'
-                        : 'Select a registered shop'}
-                    </option>
-                    {shopOptions.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                        {s.ownerName ? ` — ${s.ownerName}` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    <FiPlus size={14} /> Register New Shop
+                  </button>
                 </div>
-
-                <div className="relative">
-                  <label className={labelCls}>Phone Number</label>
-                  <IconField icon={FiPhone}>
-                    <input
-                      ref={phoneInputRef}
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="off"
-                      dir="auto"
-                      value={phone}
-                      onFocus={() => setSuggestOpen('phone')}
-                      onChange={e => {
-                        handlePhoneChange(e.target.value);
-                        setSuggestOpen('phone');
-                      }}
-                      placeholder="01711123456"
-                      className={iconInputCls}
-                    />
-                  </IconField>
-                  {suggestOpen === 'phone' && renderSuggest()}
-                </div>
-
-                <div className="relative">
-                  <label className={labelCls}>
-                    Shop Name <span className="text-[#f04438]">*</span>
-                  </label>
-                  <IconField icon={FiShoppingBag}>
-                    <input
-                      type="text"
-                      lang="bn"
-                      dir="auto"
-                      autoComplete="off"
-                      spellCheck="false"
-                      value={shopName}
-                      onFocus={() => setSuggestOpen('shop')}
-                      onCompositionStart={onCompStart}
-                      onCompositionEnd={e =>
-                        onCompEnd(e, v => {
-                          setShopName(v);
-                          setSuggestOpen('shop');
-                        })
-                      }
-                      onChange={e =>
-                        onTextChange(e, v => {
-                          setShopName(v);
-                          setSuggestOpen('shop');
-                        })
-                      }
-                      style={{ unicodeBidi: 'plaintext' }}
-                      placeholder="Search or select a shop"
-                      className={iconInputCls}
-                    />
-                  </IconField>
-                  {suggestOpen === 'shop' && renderSuggest()}
-                </div>
-
-                <div>
-                  <label className={labelCls}>
-                    Person Taking the Books{' '}
-                    <span className="font-normal text-gray-400">
-                      (Optional)
+              ) : (
+                <div className="grid gap-3 lg:grid-cols-[minmax(260px,1.4fr)_minmax(0,1fr)_auto] lg:items-center">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff4ff] text-[#465fff]">
+                      <FiShoppingBag size={19} />
                     </span>
-                  </label>
-                  <IconField icon={FiUser}>
-                    <input
-                      type="text"
-                      lang="bn"
-                      dir="auto"
-                      autoComplete="name"
-                      spellCheck="false"
-                      value={representative}
-                      onCompositionStart={onCompStart}
-                      onCompositionEnd={e => onCompEnd(e, setRepresentative)}
-                      onChange={e => onTextChange(e, setRepresentative)}
-                      style={{ unicodeBidi: 'plaintext' }}
-                      placeholder="Representative name"
-                      className={iconInputCls}
-                    />
-                  </IconField>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-gray-900">{shopName}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-gray-500">
+                        {[phone, address].filter(Boolean).join(' • ') || 'Registered shop'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-gray-50 px-3 py-2">
+                    <div>
+                      <p className="text-[10px] text-gray-500">Previous due</p>
+                      <p className={`text-xs font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}>
+                        {formatCurrency(previousDue)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-gray-500">Commission</p>
+                      <p className="text-xs font-semibold text-gray-800">
+                        {retailerRate != null && retailerRate !== '' ? `${retailerRate}%` : `${globalCommission}%`}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-gray-500">Credit limit</p>
+                      <p className="text-xs font-semibold text-gray-800">
+                        {creditLimit ? formatCurrency(availableCredit) : 'Not set'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedShopId('');
+                      setRetailer(null);
+                      setShopPreviousDue(0);
+                      setPhone('');
+                      setShopName('');
+                      setAddress('');
+                      setEmail('');
+                      setShopSearch('');
+                    }}
+                    className={btnOutline}
+                  >
+                    Change Shop
+                  </button>
                 </div>
+              )}
 
-                <div>
-                  <label className={labelCls}>Address</label>
-                  <IconField icon={FiMapPin}>
-                    <input
-                      type="text"
-                      lang="bn"
-                      dir="auto"
-                      autoComplete="street-address"
-                      spellCheck="false"
-                      value={address}
-                      onCompositionStart={onCompStart}
-                      onCompositionEnd={e => onCompEnd(e, setAddress)}
-                      onChange={e => onTextChange(e, setAddress)}
-                      style={{ unicodeBidi: 'plaintext' }}
-                      placeholder="Banglabazar, Dhaka"
-                      className={iconInputCls}
-                    />
-                  </IconField>
-                </div>
-
-                <div>
-                  <label className={labelCls}>Email</label>
-                  <IconField icon={FiMail}>
-                    <input
-                      type="email"
-                      dir="auto"
-                      autoComplete="email"
-                      autoCapitalize="none"
-                      spellCheck="false"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      placeholder="info@example.com"
-                      className={iconInputCls}
-                    />
-                  </IconField>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
+              {selectedShopId && (
+                <div className="mt-3 grid gap-2 border-t border-gray-100 pt-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_180px]">
                   <div>
                     <label className={labelCls}>Date</label>
-                    <input
-                      type="date"
-                      value={orderDate}
-                      onChange={e => setOrderDate(e.target.value)}
-                      className={inputCls}
-                    />
+                    <input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)} className={inputCls} />
                   </div>
                   <div>
                     <label className={labelCls}>Sales Rep.</label>
@@ -1248,53 +1181,23 @@ export default function CounterOrderEntry() {
                       className={inputCls}
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document.querySelector('[data-counter-books]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      setTimeout(() => bookInputRef.current?.focus(), 250);
+                    }}
+                    className={`${btnPrimary} h-9 self-end`}
+                  >
+                    Add Books
+                  </button>
                 </div>
-              </div>
-
-              {/* Retailer account snapshot */}
-              {(retailer || previousDue > 0) && (
-                <div className="mt-3 grid gap-2 rounded-lg bg-gray-50 px-3 py-2 sm:grid-cols-3">
-                  <div>
-                    <p className="text-[11px] text-gray-500">Previous due</p>
-                    <p
-                      className={`text-xs font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}
-                    >
-                      {formatCurrency(previousDue)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-gray-500">
-                      Default commission
-                    </p>
-                    <p className="text-xs font-semibold text-gray-800">
-                      {retailerRate != null && retailerRate !== ''
-                        ? `${retailerRate}%`
-                        : `${globalCommission}% (general)`}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] text-gray-500">
-                      Credit limit / available
-                    </p>
-                    <p className="text-xs font-semibold text-gray-800">
-                      {creditLimit
-                        ? `${formatCurrency(creditLimit)} / ${formatCurrency(availableCredit)}`
-                        : 'Not set'}
-                    </p>
-                  </div>
-                </div>
-              )}
-              {isNewRetailer && (
-                <p className="mt-2 text-[11px] text-gray-500">
-                  No matching registered shop found. Click &ldquo;New
-                  Shop&rdquo; above to register this shop first.
-                </p>
               )}
             </div>
           </div>
 
           {/* 2. Books (commission + order discount now sit in one slim row here) */}
-          <div className={cardCls}>
+          <div data-counter-books className={cardCls}>
             <CardHeader
               title="Add Books"
               desc={`${lines.length} books • ${totals.copies} copies`}
@@ -1791,8 +1694,8 @@ export default function CounterOrderEntry() {
           </div>
         </div>
 
-        {/* ============ RIGHT COLUMN: sticky live invoice (same layout as the confirmed memo) ============ */}
-        <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+        {/* ============ BILL MEMO: bottom of the full-width workflow ============ */}
+        <aside className="min-w-0">
           <div className={cardCls}>
             <CardHeader
               title="Bill Summary"
