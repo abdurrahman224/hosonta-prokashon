@@ -1,6 +1,6 @@
 const REMOTE_API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  'https://book-backend-dx0t.onrender.com/api/v1';
+  'https://api.hosontoprokashon.tech/api/v1';
 
 function resolveApiBaseUrl() {
   if (typeof window !== 'undefined') {
@@ -96,9 +96,12 @@ function notifySessionExpired() {
   }
 }
 
-function extractErrorMessage(payload, status, authRequired) {
+function extractErrorMessage(payload, status, authRequired, endpoint) {
   if (status === 401 && authRequired) {
     return SESSION_EXPIRED_MESSAGE
+  }
+  if (status === 409 && endpoint === '/auth/register') {
+    return 'এই ইমেইল অথবা ফোন নম্বর দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে।'
   }
   if (payload && typeof payload === 'object') {
     if (Array.isArray(payload.message) && payload.message.length > 0) {
@@ -111,8 +114,12 @@ function extractErrorMessage(payload, status, authRequired) {
       return payload.error
     }
   }
-  if (status === 401) return 'ইমেইল/ফোন নম্বর বা পাসওয়ার্ড সঠিক নয়, অথবা ইমেইল ভেরিফাই করা হয়নি।'
-  if (status === 409) return 'এই ইমেইল অথবা ফোন নম্বর দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে।'
+  if (status === 401) return 'ইমেইল/ফোন নম্বর বা পাসওয়ার্ড সঠিক নয়।'
+  if (status === 403) return 'এই কাজটি করার অনুমতি আপনার নেই।'
+  if (status === 404) return 'অনুরোধ করা তথ্যটি পাওয়া যায়নি বা আর উপলব্ধ নেই।'
+  if (status === 400 && endpoint === '/auth/register') {
+    return 'নাম, ইমেইল বা সঠিক বাংলাদেশি ফোন নম্বর, এবং অক্ষর ও সংখ্যা-সহ অন্তত ৮ অক্ষরের পাসওয়ার্ড দিন।'
+  }
   if (status >= 500) return 'সার্ভারে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।'
   return `Request failed (${status})`
 }
@@ -162,7 +169,11 @@ export async function apiRequest(endpoint, options = {}) {
       clearAuthTokens()
       notifySessionExpired()
     }
-    throw new Error(extractErrorMessage(payload, response.status, auth))
+    const error = new Error(
+      extractErrorMessage(payload, response.status, auth, endpoint),
+    )
+    error.status = response.status
+    throw error
   }
 
   return payload

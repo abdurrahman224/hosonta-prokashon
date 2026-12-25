@@ -1,20 +1,20 @@
-import { useRef, useState } from 'react';
-import { FiGlobe, FiMail, FiMapPin, FiPhone, FiSend } from 'react-icons/fi';
+import { useEffect, useRef, useState } from 'react';
+import {
+  FiClock,
+  FiMail,
+  FiMapPin,
+  FiPhone,
+  FiSend,
+} from 'react-icons/fi';
 import {
   FaFacebookF,
   FaInstagram,
-  FaTiktok,
   FaWhatsapp,
   FaYoutube,
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import ImoIcon from '../../../components/common/ImoIcon';
 import { storefrontApi } from '../../../features/storefront/storefrontApi';
-import {
-  IMO_URL,
-  useSiteInfo,
-  whatsappLink,
-} from '../../../hooks/usePublicSettings';
+import { whatsappLink } from '../../../hooks/usePublicSettings';
 
 const initialForm = {
   name: '',
@@ -24,65 +24,62 @@ const initialForm = {
   website: '',
 };
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // ৫ MB
-const INSTAGRAM_URL = 'https://www.instagram.com/bharmmoman';
-const TIKTOK_URL = 'https://www.tiktok.com/@bhrammomandukan';
 
 function Contact() {
   const [form, setForm] = useState(initialForm);
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [contactInfo, setContactInfo] = useState(null);
+  const [contactInfoError, setContactInfoError] = useState('');
   const fileInputRef = useRef(null);
-  // Contact details come from Admin → Settings → Site & Contact.
-  const site = useSiteInfo();
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getPublicContactInfo()
+      .then(response => {
+        if (active) {
+          setContactInfo(response?.data || {});
+          setContactInfoError('');
+        }
+      })
+      .catch(error => {
+        if (active) {
+          setContactInfoError(
+            error.message || 'যোগাযোগের তথ্য লোড করা যায়নি।',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const value = key =>
+    typeof contactInfo?.[key] === 'string' ? contactInfo[key].trim() : '';
+  const whatsapp = value('whatsapp');
+  const address = value('address');
+  const mapUrl = value('mapUrl');
   const socials = [
     {
-      href: site.facebook,
+      href: value('facebookUrl'),
       icon: <FaFacebookF />,
       label: 'ফেসবুক',
       brandClass: 'text-[#1877F2]',
     },
     {
-      href: INSTAGRAM_URL,
+      href: value('instagramUrl'),
       icon: <FaInstagram />,
       label: 'ইনস্টাগ্রাম',
       brandClass: 'text-[#E4405F]',
     },
     {
-      href: TIKTOK_URL,
-      icon: <FaTiktok />,
-      label: 'টিকটক',
-      brandClass: 'text-black',
-    },
-    {
-      href: site.youtube,
+      href: value('youtubeUrl'),
       icon: <FaYoutube />,
       label: 'ইউটিউব',
       brandClass: 'text-[#FF0000]',
     },
-    {
-      href: whatsappLink(site.whatsapp),
-      icon: <FaWhatsapp />,
-      label: 'WhatsApp',
-      brandClass: 'text-[#25D366]',
-    },
-    {
-      href: IMO_URL,
-      icon: <ImoIcon />,
-      label: 'imo',
-      brandClass: 'text-[#0099FF]',
-    },
-    ...(site.website
-      ? [
-          {
-            href: site.website,
-            icon: <FiGlobe />,
-            label: site.websiteLabel || 'ওয়েবসাইট',
-            brandClass: 'text-dark',
-          },
-        ]
-      : []),
-  ];
+  ].filter(item => item.href);
 
   const handleChange = event => {
     const { name, value } = event.target;
@@ -283,36 +280,40 @@ function Contact() {
             </h2>
 
             <ul className="mt-4 divide-y divide-dark/10">
-              {site.whatsapp && (
+              {whatsapp && (
                 <InfoRow
                   icon={<FaWhatsapp />}
                   iconClass="bg-[#25D366]/10 text-[#25D366]"
-                  text={site.whatsapp}
-                  href={whatsappLink(site.whatsapp)}
+                  text={whatsapp}
+                  href={whatsappLink(whatsapp)}
                 />
               )}
-              <InfoRow
-                icon={<ImoIcon />}
-                iconClass="bg-[#0099FF]/10 text-[#0099FF]"
-                text="imo-তে চ্যাট করুন"
-                href={IMO_URL}
-              />
-              {site.phone && (
+              {value('phone') && (
                 <InfoRow
                   icon={<FiPhone />}
-                  text={site.phone}
-                  href={`tel:${site.phone.replace(/[^\d+]/g, '')}`}
+                  text={value('phone')}
+                  href={`tel:${value('phone').replace(/[^\d+]/g, '')}`}
                 />
               )}
-              {site.email && (
+              {value('email') && (
                 <InfoRow
                   icon={<FiMail />}
-                  text={site.email}
-                  href={`mailto:${site.email}`}
+                  text={value('email')}
+                  href={`mailto:${value('email')}`}
                 />
               )}
-              {site.address && (
-                <InfoRow icon={<FiMapPin />} text={site.address} />
+              {(address || mapUrl) && (
+                <InfoRow
+                  icon={<FiMapPin />}
+                  text={address || 'মানচিত্র দেখুন'}
+                  href={mapUrl || undefined}
+                />
+              )}
+              {value('officeHours') && (
+                <InfoRow
+                  icon={<FiClock />}
+                  text={value('officeHours')}
+                />
               )}
             </ul>
 
@@ -328,6 +329,11 @@ function Contact() {
                   />
                 ))}
               </div>
+            )}
+            {contactInfoError && (
+              <p role="alert" className="mt-4 text-sm text-red-600">
+                যোগাযোগের তথ্য লোড করা যায়নি।
+              </p>
             )}
           </div>
         </aside>

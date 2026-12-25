@@ -10,6 +10,8 @@ import { useAuth } from '../../features/auth/useAuth'
 const SUCCESS_TEXT = 'আপনার ইমেইল সফলভাবে যাচাই করা হয়েছে। ধন্যবাদ!'
 const FAILED_TEXT =
   'লিংকটি কাজ করছে না — হয়তো মেয়াদ (২৪ ঘণ্টা) শেষ হয়েছে বা আগেই ব্যবহার করা হয়েছে। লগইন করে নতুন লিংক চাইতে পারেন।'
+const NO_EMAIL_TEXT =
+  'এই অ্যাকাউন্টে ইমেইল ঠিকানা নেই, তাই ইমেইল ভেরিফিকেশন বা ইমেইল লিংক পাওয়া যাবে না।'
 
 function VerifyEmail() {
   const { verifyEmail, currentUser } = useAuth()
@@ -37,27 +39,24 @@ function VerifyEmail() {
         setMessage(SUCCESS_TEXT)
       } else {
         setStatus('error')
-        setMessage(FAILED_TEXT)
+        setMessage(currentUser && !currentUser.email ? NO_EMAIL_TEXT : FAILED_TEXT)
       }
     },
-    [verifyEmail],
+    [currentUser, verifyEmail],
   )
 
   useEffect(() => {
     if (!urlToken || attemptedTokenRef.current === urlToken) return
     attemptedTokenRef.current = urlToken
-    verifyEmail(urlToken).then((result) => {
-      if (result.success) {
-        setStatus('success')
-        setMessage(SUCCESS_TEXT)
-      } else {
-        setStatus('error')
-        setMessage(FAILED_TEXT)
-      }
-    })
-  }, [urlToken, verifyEmail])
+    runVerify(urlToken)
+  }, [runVerify, urlToken])
 
   const handleResend = async () => {
+    if (!currentUser?.email) {
+      setStatus('error')
+      setMessage(NO_EMAIL_TEXT)
+      return
+    }
     setResending(true)
     try {
       const res = await authApi.resendVerification()
@@ -115,6 +114,20 @@ function VerifyEmail() {
 
         {(status === 'idle' || status === 'error') && (
           <div className="mt-6 space-y-5 text-left">
+            {currentUser && !currentUser.email ? (
+              <>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+                  {NO_EMAIL_TEXT}
+                </p>
+                <Link
+                  to="/dashboard"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 font-semibold text-dark transition hover:bg-primary-hover"
+                >
+                  ড্যাশবোর্ডে যান <FiArrowRight />
+                </Link>
+              </>
+            ) : (
+              <>
             {status === 'error' && (
               <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
                 <FiXCircle className="mt-1 shrink-0 text-base" />
@@ -158,6 +171,8 @@ function VerifyEmail() {
                 লগইন পেজে ফিরে যান
               </Link>
             </p>
+              </>
+            )}
           </div>
         )}
       </div>

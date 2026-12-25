@@ -75,6 +75,11 @@ export const adminApi = {
     apiRequest('/authors/summary', { method: 'GET' }),
   getAuthorById: (id) =>
     apiRequest(`/authors/${encodeURIComponent(id)}`, { method: 'GET' }),
+  updateAuthorProfile: (id, body) =>
+    apiRequest(`/authors/${encodeURIComponent(id)}/profile`, {
+      method: 'PATCH',
+      body,
+    }),
   updateAuthorStatus: ({ id, status }) =>
     apiRequest(`/authors/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',

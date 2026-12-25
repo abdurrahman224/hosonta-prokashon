@@ -54,7 +54,8 @@ function Login() {
     toast(`${provider} লগইন শীঘ্রই Firebase দিয়ে যুক্ত করা হবে।`)
   }
 
-  const needsVerifyHint = /verify|ভেরিফাই/i.test(error)
+  const needsVerifyHint =
+    form.identifier.includes('@') && /verify|ভেরিফাই/i.test(error)
 
   return (
     <AuthShell>

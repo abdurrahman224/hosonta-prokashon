@@ -71,14 +71,25 @@ export const registerUserThunk = createAsyncThunk(
   async ({ name, email, phone, password, language = 'bn' }, { rejectWithValue }) => {
     try {
       const response = await authApi.register({
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim(),
+        name: String(name || '').trim(),
+        email,
+        phone,
         password,
         language,
       })
+      const payload = response?.data || {}
+      const sessionUser = normalizeAuthUser(payload.user)
+      const accessToken = payload.accessToken || ''
+      const refreshToken = payload.refreshToken || ''
+      if (!sessionUser || !accessToken || !refreshToken) {
+        return rejectWithValue('সার্ভার থেকে সঠিক রেজিস্ট্রেশন তথ্য পাওয়া যায়নি।')
+      }
+
+      saveAuthTokens({ accessToken, refreshToken })
       return {
-        user: normalizeAuthUser(response?.data),
+        user: sessionUser,
+        accessToken,
+        refreshToken,
         message: response?.message || 'রেজিস্ট্রেশন সম্পন্ন হয়েছে।',
       }
     } catch (error) {
@@ -232,6 +243,9 @@ const authSlice = createSlice({
       })
       .addCase(registerUserThunk.fulfilled, (state, action) => {
         state.status = 'succeeded'
+        state.currentUser = action.payload.user
+        state.accessToken = action.payload.accessToken
+        localStorage.setItem(SESSION_KEY, JSON.stringify(action.payload.user))
         if (action.payload.user) {
           const exists = state.users.some((u) => u.id === action.payload.user.id)
           if (!exists) {

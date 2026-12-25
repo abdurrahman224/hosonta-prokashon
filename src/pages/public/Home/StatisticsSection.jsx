@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiBookOpen, FiCheckCircle, FiPenTool, FiUsers } from 'react-icons/fi';
+import { storefrontApi } from '../../../features/storefront/storefrontApi';
 
 const bn = new Intl.NumberFormat('bn-BD');
 
@@ -65,12 +66,62 @@ function CountUp({ end, suffix = '', start, duration = 2000 }) {
 
 function StatisticsSection() {
   const [sectionRef, inView] = useInView(0.3);
+  const [statisticsData, setStatisticsData] = useState(null);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    storefrontApi
+      .getPublicStats()
+      .then(response => {
+        if (!active) return;
+        const data = response?.data;
+        if (!data || typeof data !== 'object') {
+          throw new Error('Public statistics are unavailable.');
+        }
+        const foundedYear =
+          data.foundedYear === null || data.foundedYear === undefined
+            ? null
+            : Number(data.foundedYear);
+        const count = value => {
+          const parsed = Number(value);
+          return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
+        };
+        setStatisticsData({
+          publishedBooks: count(data.publishedBooks),
+          authors: count(data.authors),
+          readers: count(data.readers),
+          foundedYear,
+          years:
+            foundedYear === null
+              ? 0
+              : data.years !== undefined
+                ? count(data.years)
+                : Math.max(0, new Date().getFullYear() - foundedYear),
+        });
+        setLoadError('');
+      })
+      .catch(error => {
+        if (active) setLoadError(error.message || 'Statistics could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const statistics = [
-    { icon: FiBookOpen, end: 80, suffix: '+', label: 'প্রকাশিত বই' },
-    { icon: FiPenTool, end: 45, suffix: '+', label: 'নিবেদিত লেখক' },
-    { icon: FiUsers, end: 12, suffix: ' হাজার+', label: 'আনন্দিত পাঠক' },
-    { icon: FiCheckCircle, end: 4, suffix: '', label: 'বছরের যাত্রা' },
+    { icon: FiBookOpen, end: statisticsData?.publishedBooks, label: 'প্রকাশিত বই' },
+    { icon: FiPenTool, end: statisticsData?.authors, label: 'নিবেদিত লেখক' },
+    { icon: FiUsers, end: statisticsData?.readers, label: 'আনন্দিত পাঠক' },
+    ...(statisticsData?.foundedYear === null
+      ? []
+      : [
+          {
+            icon: FiCheckCircle,
+            end: statisticsData?.years,
+            label: 'বছরের যাত্রা',
+          },
+        ]),
   ];
 
   return (
@@ -88,12 +139,21 @@ function StatisticsSection() {
               <stat.icon />
             </span>
             <p className="mt-4 font-heading text-3xl font-bold text-white md:text-4xl">
-              <CountUp end={stat.end} suffix={stat.suffix} start={inView} />
+              {statisticsData ? (
+                <CountUp end={stat.end} start={inView} />
+              ) : (
+                '—'
+              )}
             </p>
             <p className="mt-1 text-sm text-white/60">{stat.label}</p>
           </div>
         ))}
       </div>
+      {loadError && (
+        <p role="status" className="mt-5 text-center text-xs text-white/60">
+          পরিসংখ্যান লোড করা যায়নি।
+        </p>
+      )}
     </section>
   );
 }

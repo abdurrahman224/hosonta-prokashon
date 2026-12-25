@@ -10,7 +10,8 @@ export function normalizePhoneInput(value = '') {
 }
 
 export function isValidEmail(value = '') {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())
+  const email = String(value).trim()
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
 export function isValidBangladeshPhone(value = '') {

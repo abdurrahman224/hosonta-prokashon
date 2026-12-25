@@ -23,6 +23,12 @@ import {
 import { isStrongBackendPassword, PASSWORD_RULE_MESSAGE } from '../../auth/authValidation';
 
 const BIO_LIMIT = 300;
+const MAX_AUTHOR_PHOTO_SIZE = 5 * 1024 * 1024;
+const ALLOWED_AUTHOR_PHOTO_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 
 function getStrength(password) {
   let score = 0;
@@ -50,7 +56,7 @@ function MyProfile() {
     facebook: currentUser.facebook ?? '',
     instagram: currentUser.instagram ?? '',
     website: currentUser.website ?? '',
-    avatar: currentUser.avatar,
+    avatar: currentUser.avatarUrl || '',
   });
   const [passwords, setPasswords] = useState({
     current: '',
@@ -62,6 +68,7 @@ function MyProfile() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarChanged, setAvatarChanged] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +83,7 @@ function MyProfile() {
           facebook: author.facebookUrl || '',
           instagram: author.instagramUrl || '',
           website: author.websiteUrl || '',
+          avatar: author.user?.avatarUrl ?? author.avatarUrl ?? '',
         }));
       })
       .catch(error => {
@@ -91,7 +99,15 @@ function MyProfile() {
   const handleAvatar = async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file) return;
+    if (!ALLOWED_AUTHOR_PHOTO_TYPES.has(file.type)) {
+      toast.error('Choose a JPEG, PNG, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_AUTHOR_PHOTO_SIZE) {
+      toast.error('The photo must be 5 MB or smaller.');
+      return;
+    }
     setUploadingAvatar(true);
     try {
       const response = await uploadsApi.uploadImage(file);
@@ -99,6 +115,7 @@ function MyProfile() {
         ...current,
         avatar: getUploadedFileUrl(response),
       }));
+      setAvatarChanged(true);
     } catch (error) {
       toast.error(error.message || 'Failed to upload photo.');
     } finally {
@@ -106,15 +123,9 @@ function MyProfile() {
     }
   };
 
-  const removeAvatar = async () => {
-    try {
-      const response = await userApi.deleteMyAvatar();
-      setProfile(current => ({ ...current, avatar: '' }));
-      if (response?.data) syncCurrentUser(response.data);
-      toast.success('Profile photo removed.');
-    } catch (error) {
-      toast.error(error.message || 'Failed to remove photo.');
-    }
+  const removeAvatar = () => {
+    setProfile(current => ({ ...current, avatar: '' }));
+    setAvatarChanged(true);
   };
 
   const saveProfile = async event => {
@@ -125,11 +136,10 @@ function MyProfile() {
     }
     setSavingProfile(true);
     try {
-      const [userResponse] = await Promise.all([
+      const [userResponse, authorResponse] = await Promise.all([
         userApi.updateMyProfile({
           name: profile.name.trim(),
           phone: currentUser.phone || '',
-          avatarUrl: profile.avatar || '',
           language: currentUser.language || 'bn',
         }),
         authorApi.updateMyAuthorProfile({
@@ -137,9 +147,21 @@ function MyProfile() {
           facebookUrl: profile.facebook.trim(),
           instagramUrl: profile.instagram.trim(),
           websiteUrl: profile.website.trim(),
+          ...(avatarChanged
+            ? { avatarUrl: profile.avatar.trim() || null }
+            : {}),
         }),
       ]);
-      if (userResponse?.data) syncCurrentUser(userResponse.data);
+      const savedAvatar =
+        authorResponse?.data?.user?.avatarUrl ??
+        (avatarChanged ? profile.avatar.trim() || null : currentUser.avatarUrl);
+      syncCurrentUser({
+        ...currentUser,
+        ...(userResponse?.data || {}),
+        avatarUrl: savedAvatar,
+        avatar: savedAvatar || '',
+      });
+      setAvatarChanged(false);
       setProfileError('');
       toast.success('Profile updated.');
     } catch (error) {
@@ -217,7 +239,7 @@ function MyProfile() {
                   <span className="sr-only">Change photo</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleAvatar}
                     disabled={uploadingAvatar}
                     className="sr-only"

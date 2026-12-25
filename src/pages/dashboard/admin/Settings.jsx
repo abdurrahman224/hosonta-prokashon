@@ -27,11 +27,27 @@ import {
 
 const TABS = [
   { id: 'site', label: 'Site & Contact', icon: FiGlobe },
+  { id: 'publicInfo', label: 'Public stats & contact', icon: FiGlobe },
   { id: 'homepage', label: 'Homepage Sections', icon: FiLayers },
   { id: 'commerce', label: 'Delivery & Payout', icon: FiTruck },
   { id: 'terms', label: 'Publishing Terms', icon: FiBookOpen },
   { id: 'advanced', label: 'Advanced', icon: FiCode },
 ];
+
+const CONTACT_INFO_FIELDS = [
+  { key: 'phone', label: 'Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'address', label: 'Address' },
+  { key: 'officeHours', label: 'Office hours' },
+  { key: 'mapUrl', label: 'Map URL', type: 'url' },
+  { key: 'facebookUrl', label: 'Facebook URL', type: 'url' },
+  { key: 'youtubeUrl', label: 'YouTube URL', type: 'url' },
+  { key: 'instagramUrl', label: 'Instagram URL', type: 'url' },
+];
+const CONTACT_INFO_DEFAULTS = Object.fromEntries(
+  CONTACT_INFO_FIELDS.map(field => [field.key, '']),
+);
 
 const SITE_FIELDS = [
   { key: 'siteName', label: 'প্রতিষ্ঠানের নাম', placeholder: 'হসন্ত প্রকাশন' },
@@ -84,6 +100,7 @@ const BOOK_SOURCES = [
 const inputCls =
   'mt-1.5 w-full rounded-lg border border-dark/15 bg-white px-3 py-2 text-sm font-normal text-dark outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20';
 const labelCls = 'block text-sm font-semibold text-dark';
+const CURRENT_YEAR = new Date().getFullYear();
 const AMOUNT = /^\d+(?:\.\d{1,2})?$/;
 
 const rowCls =
@@ -403,6 +420,11 @@ function Settings() {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState('');
+  const [apiSettingsLoading, setApiSettingsLoading] = useState(true);
+  const [apiSettingsError, setApiSettingsError] = useState('');
+  const [foundedYear, setFoundedYear] = useState('');
+  const [contactInfo, setContactInfo] = useState({});
+  const [contactInfoLoaded, setContactInfoLoaded] = useState(false);
 
   const [site, setSite] = useState(() => mergeSiteInfo({}));
   const [charges, setCharges] = useState({ insideDhaka: '', outsideDhaka: '' });
@@ -457,6 +479,62 @@ function Settings() {
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      adminApi.getSetting('founded_year'),
+      adminApi.getSetting('contact_info'),
+    ])
+      .then(([yearResponse, contactResponse]) => {
+        if (!active) return;
+        const yearValue =
+          yearResponse?.data?.value ?? yearResponse?.value ?? '';
+        const rawContactInfo =
+          contactResponse?.data?.value ?? contactResponse?.value;
+        if (
+          !rawContactInfo ||
+          typeof rawContactInfo !== 'object' ||
+          Array.isArray(rawContactInfo)
+        ) {
+          throw new Error('Stored contact_info must be an object.');
+        }
+        if (Object.keys(rawContactInfo).length > 30) {
+          throw new Error('Stored contact_info has more than 30 fields.');
+        }
+        const fields = { ...rawContactInfo };
+        if (
+          Object.values(fields).some(
+            value => typeof value !== 'string' || value.length > 1000,
+          )
+        ) {
+          throw new Error(
+            'Stored contact_info must contain no more than 30 strings of up to 1,000 characters.',
+          );
+        }
+        setFoundedYear(
+          yearValue === null || yearValue === undefined
+            ? ''
+            : String(yearValue),
+        );
+        setContactInfo(fields);
+        setContactInfoLoaded(true);
+      })
+      .catch(error => {
+        if (active) {
+          setContactInfoLoaded(false);
+          setApiSettingsError(
+            error.message || 'Public settings could not be loaded.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setApiSettingsLoading(false);
       });
     return () => {
       active = false;
@@ -576,6 +654,56 @@ function Settings() {
   const setSiteField = (key, value) =>
     setSite(current => ({ ...current, [key]: value }));
 
+  const saveFoundedYear = async () => {
+    const year = Number(foundedYear);
+    if (
+      !/^\d{4}$/.test(foundedYear) ||
+      !Number.isInteger(year) ||
+      year < 1900 ||
+      year > CURRENT_YEAR
+    ) {
+      toast.error(`Enter a whole year from 1900 to ${CURRENT_YEAR}.`);
+      return;
+    }
+
+    setSaving('founded_year');
+    try {
+      await adminApi.updateSetting('founded_year', year);
+      toast.success('Founded year saved.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to save founded year.');
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const saveContactInfo = async () => {
+    if (!contactInfoLoaded) {
+      toast.error('Load the current contact settings before saving.');
+      return;
+    }
+    const fields = Object.entries(contactInfo);
+    if (
+      fields.length > 30 ||
+      fields.some(
+        ([, value]) => typeof value !== 'string' || value.length > 1000,
+      )
+    ) {
+      toast.error('Contact info must have up to 30 string fields, each up to 1,000 characters.');
+      return;
+    }
+
+    setSaving('contact_info');
+    try {
+      await adminApi.updateSetting('contact_info', contactInfo);
+      toast.success('Contact information saved.');
+    } catch (error) {
+      toast.error(error.message || 'Failed to save contact information.');
+    } finally {
+      setSaving('');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -614,6 +742,8 @@ function Settings() {
             type="button"
             onClick={() => {
               setLoading(true);
+              setApiSettingsLoading(true);
+              setApiSettingsError('');
               setReloadKey(key => key + 1);
             }}
             className="inline-flex items-center gap-1.5 font-semibold"
@@ -701,6 +831,104 @@ function Settings() {
                 </div>
               </Card>
             </div>
+          )}
+
+          {tab === 'publicInfo' && (
+            apiSettingsLoading ? (
+              <p className="py-10 text-center text-sm text-dark-muted">
+                Loading public settings...
+              </p>
+            ) : apiSettingsError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                <span>{apiSettingsError}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApiSettingsLoading(true);
+                    setApiSettingsError('');
+                    setReloadKey(key => key + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 font-semibold"
+                >
+                  <FiRefreshCw /> Retry loading
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <Card
+                  title="Founded year"
+                  description="The public years statistic is calculated from this setting. The value shown by public stats may also use a book-based fallback."
+                  footer={
+                    <SaveButton
+                      saving={saving === 'founded_year'}
+                      onClick={saveFoundedYear}
+                    />
+                  }
+                >
+                  <label className={labelCls}>
+                    Year
+                    <input
+                      type="number"
+                      min="1900"
+                      max={CURRENT_YEAR}
+                      step="1"
+                      value={foundedYear}
+                      onChange={event => setFoundedYear(event.target.value)}
+                      className={inputCls}
+                    />
+                  </label>
+                </Card>
+
+                <Card
+                  title="Public contact information"
+                  description={`The whole object is replaced when saved. Existing fields and extras are preserved (${Object.keys(contactInfo).length}/30).`}
+                  footer={
+                    <SaveButton
+                      saving={saving === 'contact_info'}
+                      onClick={saveContactInfo}
+                      label="Save all contact fields"
+                    />
+                  }
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {[
+                      ...CONTACT_INFO_FIELDS,
+                      ...Object.keys(contactInfo)
+                        .filter(
+                          key =>
+                            !CONTACT_INFO_FIELDS.some(
+                              field => field.key === key,
+                            ),
+                        )
+                        .map(key => ({ key, label: key })),
+                    ].map(field => (
+                      <label key={field.key} className={labelCls}>
+                        {field.label}
+                        <input
+                          type={field.type || 'text'}
+                          value={
+                            contactInfo[field.key] ??
+                            CONTACT_INFO_DEFAULTS[field.key] ??
+                            ''
+                          }
+                          maxLength={1000}
+                          onChange={event =>
+                            setContactInfo(current => ({
+                              ...current,
+                              [field.key]: event.target.value,
+                            }))
+                          }
+                          className={inputCls}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+            )
           )}
 
           {tab === 'homepage' && (

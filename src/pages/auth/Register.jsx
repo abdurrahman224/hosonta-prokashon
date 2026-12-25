@@ -19,8 +19,7 @@ function Register() {
   const navigate = useNavigate()
   const [form, setForm] = useState({
     name: '',
-    email: '',
-    phone: '',
+    identifier: '',
     password: '',
     language: 'bn',
   })
@@ -36,12 +35,28 @@ function Register() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    const normalizedPhone = normalizePhoneInput(form.phone)
+    const identifier = form.identifier.trim()
+    let email = ''
+    let normalizedPhone = ''
     const nextErrors = {}
-    if (!form.name.trim()) nextErrors.name = 'আপনার নাম লিখুন।'
-    if (!isValidEmail(form.email)) nextErrors.email = 'সঠিক ইমেইল ঠিকানা লিখুন।'
-    if (!isValidBangladeshPhone(normalizedPhone)) {
-      nextErrors.phone = 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর (01XXXXXXXXX) লিখুন।'
+    if (!form.name.trim()) {
+      nextErrors.name = 'আপনার নাম লিখুন।'
+    } else if (form.name.trim().length > 120) {
+      nextErrors.name = 'নাম ১২০ অক্ষরের মধ্যে লিখুন।'
+    }
+    if (!identifier) {
+      nextErrors.identifier = 'ইমেইল অথবা ফোন নম্বর দিন।'
+    } else if (identifier.includes('@')) {
+      if (!isValidEmail(identifier)) {
+        nextErrors.identifier = 'সঠিক ইমেইল ঠিকানা লিখুন (সর্বোচ্চ ২৫৪ অক্ষর)।'
+      } else {
+        email = identifier
+      }
+    } else {
+      normalizedPhone = normalizePhoneInput(identifier)
+      if (!isValidBangladeshPhone(normalizedPhone)) {
+        nextErrors.identifier = 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর (01XXXXXXXXX) লিখুন।'
+      }
     }
     if (!isStrongBackendPassword(form.password)) {
       nextErrors.password = PASSWORD_RULE_MESSAGE
@@ -54,7 +69,7 @@ function Register() {
     setIsSubmitting(true)
     const result = await register({
       name: form.name,
-      email: form.email,
+      email,
       phone: normalizedPhone,
       password: form.password,
       language: form.language,
@@ -66,8 +81,8 @@ function Register() {
       return
     }
 
-    toast.success('রেজিস্ট্রেশন সম্পন্ন হয়েছে। এখন লগইন করুন।')
-    navigate('/login', { replace: true })
+    toast.success('রেজিস্ট্রেশন সম্পন্ন হয়েছে এবং আপনি সাইন ইন করেছেন।')
+    navigate('/dashboard', { replace: true })
   }
 
   return (
@@ -88,24 +103,15 @@ function Register() {
             error={errors.name}
             onChange={handleChange}
             placeholder="আপনার নাম"
+            maxLength={120}
           />
           <FormField
-            label="Phone Number"
-            name="phone"
-            type="tel"
-            value={form.phone}
-            error={errors.phone}
+            label="ইমেইল অথবা ফোন নম্বর"
+            name="identifier"
+            value={form.identifier}
+            error={errors.identifier}
             onChange={handleChange}
-            placeholder="01XXXXXXXXX"
-          />
-          <FormField
-            label="Email"
-            name="email"
-            type="email"
-            value={form.email}
-            error={errors.email}
-            onChange={handleChange}
-            placeholder="you@example.com"
+            placeholder="you@example.com অথবা 01XXXXXXXXX"
           />
           <PasswordField
             label="Password"
@@ -131,7 +137,16 @@ function Register() {
   )
 }
 
-function FormField({ label, name, type = 'text', value, error, onChange, placeholder }) {
+function FormField({
+  label,
+  name,
+  type = 'text',
+  value,
+  error,
+  onChange,
+  placeholder,
+  maxLength,
+}) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-semibold text-dark">{label}</span>
@@ -141,6 +156,7 @@ function FormField({ label, name, type = 'text', value, error, onChange, placeho
         value={value}
         onChange={onChange}
         placeholder={placeholder}
+        maxLength={maxLength}
         className={`w-full rounded-lg border bg-cream px-3 py-2.5 text-sm text-dark outline-none transition placeholder:text-dark-light focus:border-primary focus:ring-2 focus:ring-primary/20 ${
           error ? 'border-red-500' : 'border-dark/10'
         }`}

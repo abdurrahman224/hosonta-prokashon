@@ -130,10 +130,22 @@ export const authorApi = {
       if (!trimmed) return null
       return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
     }
+    const entries = Object.entries(payload || {}).filter(([, value]) => value !== undefined)
+    if (entries.length === 0) {
+      throw new Error('At least one author profile field is required.')
+    }
     const body = Object.fromEntries(
-      Object.entries(payload || {}).map(([key, value]) => [
+      entries.map(([key, value]) => [
         key,
-        typeof value === 'string' && key.endsWith('Url') ? normalizeLink(value) : value,
+        key === 'avatarUrl'
+          ? value === null || !String(value).trim()
+            ? null
+            : String(value).trim()
+          : typeof value === 'string' && key.endsWith('Url')
+            ? normalizeLink(value)
+            : typeof value === 'string'
+              ? value.trim()
+              : value,
       ]),
     )
     return apiRequest('/authors/me', { method: 'PATCH', body })

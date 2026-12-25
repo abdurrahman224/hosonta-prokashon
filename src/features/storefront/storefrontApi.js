@@ -175,6 +175,14 @@ export const storefrontApi = {
     return apiRequest('/settings/public', { method: 'GET', auth: false })
   },
 
+  getPublicStats() {
+    return apiRequest('/public/stats', { method: 'GET', auth: false })
+  },
+
+  getPublicContactInfo() {
+    return apiRequest('/public/contact-info', { method: 'GET', auth: false })
+  },
+
   async getCategories() {
     const response = await apiRequest('/categories', { method: 'GET', auth: false })
     const rawList = Array.isArray(response?.data) ? response.data : []
@@ -280,11 +288,22 @@ export const storefrontApi = {
     }
   },
 
-  getPublicAuthorById(id) {
-    return apiRequest(`/public/authors/${encodeURIComponent(id)}`, {
+  async getPublicAuthorById(id) {
+    const response = await apiRequest(`/public/authors/${encodeURIComponent(id)}`, {
       method: 'GET',
       auth: false,
     })
+    return {
+      ...response,
+      data: response?.data
+        ? {
+            ...response.data,
+            books: Array.isArray(response.data.books)
+              ? response.data.books.map(normalizeStoreBook).filter(Boolean)
+              : [],
+          }
+        : null,
+    }
   },
 
   async getBookReviews(bookId, { page = 1, limit = 20 } = {}) {

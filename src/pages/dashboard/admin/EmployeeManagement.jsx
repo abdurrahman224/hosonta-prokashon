@@ -1355,7 +1355,7 @@ function EmployeeManagement() {
       if (!q) return true;
       return (
         emp.name.toLowerCase().includes(q) ||
-        emp.email.toLowerCase().includes(q) ||
+        String(emp.email || '').toLowerCase().includes(q) ||
         emp.designation.toLowerCase().includes(q) ||
         emp.department.toLowerCase().includes(q) ||
         emp.phone.toLowerCase().includes(q)

@@ -16,6 +16,7 @@ function AuthorProfile() {
   const [isLoading, setIsLoading] = useState(true);
   const [storeBooks, setStoreBooks] = useState([]);
   const [authorDetails, setAuthorDetails] = useState(null);
+  const [publicAuthorNotFound, setPublicAuthorNotFound] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -56,15 +57,31 @@ function AuthorProfile() {
   useEffect(() => {
     // Authors without an approved profile are keyed by name; there is no
     // public profile to fetch for them, so skip the request instead of a 404.
-    if (!author?.id || !author.hasProfile) return undefined;
+    if (!author?.id || !author.hasProfile) {
+      setAuthorDetails(null);
+      setPublicAuthorNotFound(false);
+      return undefined;
+    }
     let active = true;
+    setAuthorDetails(null);
+    setPublicAuthorNotFound(false);
     storefrontApi
       .getPublicAuthorById(author.id)
       .then(response => {
-        if (active) setAuthorDetails(response?.data || null);
+        if (!active) return;
+        if (response?.data) {
+          setAuthorDetails(response.data);
+        } else {
+          setPublicAuthorNotFound(true);
+        }
       })
       .catch(error => {
-        if (active) toast.error(error.message || 'Failed to load author profile.');
+        if (!active) return;
+        if (error?.status === 404) {
+          setPublicAuthorNotFound(true);
+          return;
+        }
+        toast.error(error.message || 'Failed to load author profile.');
       });
     return () => {
       active = false;
@@ -75,16 +92,22 @@ function AuthorProfile() {
     return <AuthorProfileSkeleton />;
   }
 
-  if (!author) return <AuthorNotFound />;
+  if (!author || publicAuthorNotFound) return <AuthorNotFound />;
 
-  const authorBooks = storeBooks.filter(book => {
-    const key = String(book.authorId || book.authorName || book.author || '');
-    return key === String(author.id) || String(book.authorName || book.author) === String(author.name);
-  });
+  const authorBooks = Array.isArray(authorDetails?.books)
+    ? authorDetails.books
+    : storeBooks.filter(book => {
+        const key = String(book.authorId || book.authorName || book.author || '');
+        return key === String(author.id) || String(book.authorName || book.author) === String(author.name);
+      });
 
   return (
     <AuthorProfileContent
-      author={{ ...author, ...(authorDetails || {}) }}
+      author={{
+        ...author,
+        ...(authorDetails || {}),
+        photo: authorDetails ? authorDetails.imageUrl || '' : author.photo,
+      }}
       books={authorBooks}
     />
   );

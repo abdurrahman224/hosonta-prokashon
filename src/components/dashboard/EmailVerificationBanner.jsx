@@ -22,7 +22,9 @@ export default function EmailVerificationBanner() {
       return false
     }
   })
-  const required = Boolean(currentUser?.emailVerificationRequired)
+  const required = Boolean(
+    currentUser?.email && currentUser?.emailVerificationRequired,
+  )
   const unknown = required && currentUser.emailVerified === undefined
 
   // Sessions saved before this feature have no flag yet: look it up once.

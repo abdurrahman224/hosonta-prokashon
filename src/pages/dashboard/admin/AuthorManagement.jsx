@@ -27,6 +27,10 @@ import { useAdmin } from '../../../features/dashboard/admin/useAdmin';
 import { useModerator } from '../../../features/dashboard/moderator/useModerator';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
+import {
+  getUploadedFileUrl,
+  uploadsApi,
+} from '../../../features/uploads/uploadsApi';
 import { PERMISSIONS, ROLES } from '../../../utils/roles';
 import { getKpiTone } from '../../../utils/statCardTones';
 
@@ -42,6 +46,174 @@ const formatTime = iso =>
     hour: '2-digit',
     minute: '2-digit',
   });
+
+const MAX_AUTHOR_PHOTO_SIZE = 5 * 1024 * 1024;
+const ALLOWED_AUTHOR_PHOTO_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+function AuthorProfileEditor({ author, onSaved }) {
+  const [form, setForm] = useState(() => ({
+    avatarUrl: author.user?.avatarUrl ?? author.avatarUrl ?? author.photo ?? '',
+    bio: author.bio || '',
+    facebookUrl: author.facebookUrl || '',
+    instagramUrl: author.instagramUrl || '',
+    websiteUrl: author.websiteUrl || '',
+  }));
+  const [avatarChanged, setAvatarChanged] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const handleUpload = async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!ALLOWED_AUTHOR_PHOTO_TYPES.has(file.type)) {
+      toast.error('Choose a JPEG, PNG, or WebP image.');
+      return;
+    }
+    if (file.size > MAX_AUTHOR_PHOTO_SIZE) {
+      toast.error('The photo must be 5 MB or smaller.');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const response = await uploadsApi.uploadImage(file);
+      setForm(current => ({
+        ...current,
+        avatarUrl: getUploadedFileUrl(response),
+      }));
+      setAvatarChanged(true);
+    } catch (error) {
+      toast.error(error.message || 'Failed to upload photo.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSubmit = async event => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const response = await adminApi.updateAuthorProfile(author.id, {
+        bio: form.bio.trim(),
+        facebookUrl: form.facebookUrl.trim(),
+        instagramUrl: form.instagramUrl.trim(),
+        websiteUrl: form.websiteUrl.trim(),
+        ...(avatarChanged
+          ? { avatarUrl: form.avatarUrl.trim() || null }
+          : {}),
+      });
+      const savedAvatar =
+        response?.data?.user?.avatarUrl ??
+        (avatarChanged ? form.avatarUrl.trim() || '' : form.avatarUrl);
+      setForm(current => ({ ...current, avatarUrl: savedAvatar || '' }));
+      setAvatarChanged(false);
+      toast.success('Author profile updated.');
+      onSaved();
+    } catch (error) {
+      toast.error(error.message || 'Failed to update author profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs"
+    >
+      <div>
+        <h2 className="font-heading text-lg font-semibold text-slate-900">
+          Edit author profile
+        </h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Update the author photo, biography, and social links.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        {form.avatarUrl ? (
+          <img
+            src={form.avatarUrl}
+            alt=""
+            className="h-16 w-16 rounded-xl border border-slate-200 object-cover"
+          />
+        ) : (
+          <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-slate-100 text-xl font-semibold text-slate-500">
+            {String(author.name || 'A').charAt(0).toUpperCase()}
+          </div>
+        )}
+        <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          {uploading ? 'Uploading…' : 'Upload photo'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleUpload}
+            disabled={uploading}
+            className="sr-only"
+          />
+        </label>
+        {form.avatarUrl && (
+          <button
+            type="button"
+            onClick={() => {
+              setForm(current => ({ ...current, avatarUrl: '' }));
+              setAvatarChanged(true);
+            }}
+            className="text-sm font-medium text-red-600 hover:text-red-700"
+          >
+            Remove photo
+          </button>
+        )}
+      </div>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-medium text-slate-700">Biography</span>
+        <textarea
+          value={form.bio}
+          onChange={event =>
+            setForm(current => ({ ...current, bio: event.target.value }))
+          }
+          maxLength={300}
+          rows={4}
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary"
+        />
+        <span className="text-xs text-slate-500">{form.bio.length}/300</span>
+      </label>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[
+          ['facebookUrl', 'Facebook URL'],
+          ['instagramUrl', 'Instagram URL'],
+          ['websiteUrl', 'Website URL'],
+        ].map(([field, label]) => (
+          <label key={field} className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-700">{label}</span>
+            <input
+              type="url"
+              value={form[field]}
+              onChange={event =>
+                setForm(current => ({
+                  ...current,
+                  [field]: event.target.value,
+                }))
+              }
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-primary"
+            />
+          </label>
+        ))}
+      </div>
+      <button
+        type="submit"
+        disabled={saving || uploading}
+        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {saving ? 'Saving…' : 'Save profile'}
+      </button>
+    </form>
+  );
+}
 
 const formatCurrency = value => {
   const num = Number(value || 0);
@@ -368,7 +540,7 @@ export default function AuthorManagement() {
     const royalty = raw.royalty || {};
     return {
       ...raw,
-      photo: raw.avatarUrl || raw.photo || '',
+      photo: raw.avatarUrl || raw.user?.avatarUrl || raw.photo || '',
       booksCount: Number(raw.publishedBooksCount ?? raw.booksCount ?? 0),
       totalEarned: Number(royalty.earned ?? raw.totalEarned ?? 0),
       paidAmount: Number(royalty.paid ?? raw.paidAmount ?? 0),
@@ -1267,6 +1439,17 @@ export default function AuthorManagement() {
             </div>
           </div>
         </div>
+
+        {currentUser?.role === ROLES.ADMIN && (
+          <AuthorProfileEditor
+            author={currentAuthor}
+            onSaved={() =>
+              loadAuthorById(currentAuthor.id).catch(() =>
+                toast.error('Profile saved, but author details could not refresh.'),
+              )
+            }
+          />
+        )}
 
         {/* 4 Summary Stat Cards */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

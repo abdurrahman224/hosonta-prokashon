@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FiBookOpen } from 'react-icons/fi';
+import { FiBookOpen, FiCheckCircle } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import BookCard from '../../../components/books/BookCard';
 import useFormat from '../../../hooks/useFormat';
@@ -11,6 +11,13 @@ import {
 } from '../../../components/filters/FilterComponents';
 import { buildActiveChips } from '../../../components/filters/FilterUtils';
 import { getBookPricing } from '../../../utils/bookHelpers';
+
+function formatJoinedDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('bn-BD', { year: 'numeric', month: 'long' });
+}
 
 function AuthorProfileContent({ author, books: authorBooks }) {
   const { formatNumber } = useFormat();
@@ -113,6 +120,8 @@ function AuthorProfileContent({ author, books: authorBooks }) {
 
   const filterValues = { ...filters, price: priceRange };
   const chips = buildActiveChips(sections, filterValues, formatNumber);
+  const publishedBookCount = Number(author.bookCount ?? authorBooks.length);
+  const joinedDate = formatJoinedDate(author.joinedAt);
 
   return (
     <div className="bg-cream">
@@ -150,6 +159,12 @@ function AuthorProfileContent({ author, books: authorBooks }) {
               <h1 className="mt-2 font-heading text-2xl font-bold text-dark md:text-3xl">
                 {author.name?.bn || author.name}
               </h1>
+              {author.isVerified && (
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                  <FiCheckCircle aria-hidden="true" />
+                  যাচাইকৃত লেখক
+                </span>
+              )}
               {(author.bio?.bn || author.bio) && (
                 <p className="mt-3 leading-7 text-dark-muted">
                   {author.bio?.bn || author.bio}
@@ -157,8 +172,13 @@ function AuthorProfileContent({ author, books: authorBooks }) {
               )}
               <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary-hover">
                 <FiBookOpen />
-                {formatNumber(authorBooks.length)}টি প্রকাশিত বই
+                {formatNumber(publishedBookCount)}টি প্রকাশিত বই
               </span>
+              {joinedDate && (
+                <p className="mt-2 text-xs text-dark-muted">
+                  যোগ দিয়েছেন: {joinedDate}
+                </p>
+              )}
             </div>
           </div>
         </section>

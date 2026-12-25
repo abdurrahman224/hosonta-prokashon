@@ -143,7 +143,7 @@ export function useAuth() {
       if (!name?.trim() || !normalizedEmail || !password) {
         return { success: false, message: 'Name, email, and password are required.' }
       }
-      if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+      if (users.some((u) => String(u.email || '').toLowerCase() === normalizedEmail)) {
         return { success: false, message: 'An account with this email already exists.' }
       }
       const newEmployee = {
