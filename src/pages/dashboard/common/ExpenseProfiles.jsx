@@ -28,6 +28,7 @@ import {
   createSalaryCost,
   deleteCost,
   getAllCosts,
+  getBookProductionCosts,
   getCostBooks,
   getCostsSummary,
   updateCost,
@@ -192,6 +193,15 @@ function resolveProfileForCost(record) {
   if (bookId) return 'prof-other';
 
   return 'prof-other';
+}
+
+function isBookProductionCost(record) {
+  if (!record || typeof record !== 'object') return false;
+  return EXPENSE_PROFILES_META.some(
+    (profile) =>
+      profile.costKind === 'book' &&
+      profile.id === resolveProfileForCost(record),
+  );
 }
 
 function normalizeCostToEntry(record, books, staffList) {
@@ -465,15 +475,38 @@ export default function ExpenseProfiles() {
     setLoading(true);
     setLoadError('');
     try {
-      const [costsRes, booksRes, summaryRes, staffRes] = await Promise.allSettled([
+      const [
+        costsRes,
+        bookProductionCostsRes,
+        booksRes,
+        summaryRes,
+        staffRes,
+      ] = await Promise.allSettled([
         getAllCosts(),
+        getBookProductionCosts(),
         getCostBooks(),
         getCostsSummary(),
         canLoadStaff ? ordersApi.getStaffUsers() : Promise.resolve([]),
       ]);
 
+      const nonBookCosts =
+        costsRes.status === 'fulfilled' && Array.isArray(costsRes.value)
+          ? costsRes.value.filter((cost) => !isBookProductionCost(cost))
+          : [];
+      const bookProductionCosts =
+        bookProductionCostsRes.status === 'fulfilled' &&
+        Array.isArray(bookProductionCostsRes.value)
+          ? bookProductionCostsRes.value
+          : [];
+      setRawCosts([...nonBookCosts, ...bookProductionCosts]);
+
       if (costsRes.status === 'fulfilled') {
-        setRawCosts(Array.isArray(costsRes.value) ? costsRes.value : []);
+        if (bookProductionCostsRes.status === 'rejected') {
+          setLoadError(
+            bookProductionCostsRes.reason?.message ||
+              'Unable to load book production expenses.',
+          );
+        }
       } else {
         setLoadError(costsRes.reason?.message || 'Unable to load expense records.');
       }

@@ -3,8 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 
 const DEFAULT_API_ORIGIN = 'https://book-backend-dx0t.onrender.com/';
 
-// The browser always calls the relative /api/v1 on localhost; this proxy sends
-// those calls to the backend named in VITE_API_BASE_URL (or VITE_API_PROXY_TARGET).
+
 function resolveProxyTarget(env) {
   const raw = env.VITE_API_PROXY_TARGET || env.VITE_API_BASE_URL || ''
   try {
@@ -24,7 +23,7 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       secure: target.startsWith('https://'),
     },
-    // Live chat realtime (socket.io, with WebSocket upgrade).
+  
     '/socket.io': {
       target,
       changeOrigin: true,

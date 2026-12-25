@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   FiEdit2,
   FiEye,
@@ -53,6 +53,10 @@ const getSale = book =>
   book.salePrice != null
     ? Number(book.salePrice)
     : calcSale(getRetail(book), getOffer(book));
+const truncateToThreeWords = value => {
+  const words = String(value ?? '').trim().split(/\s+/).filter(Boolean);
+  return words.length > 2 ? `${words.slice(0, 2).join(' ')}...` : words.join(' ');
+};
 
 /* ---------- Small UI pieces ---------- */
 
@@ -290,6 +294,7 @@ const ACTION_LABELS = {
 /* ---------- Main view ---------- */
 
 function BooksView() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('catalog');
 
   // Catalog state
@@ -589,6 +594,7 @@ function BooksView() {
                 loading={loadingBooks}
                 pagination={false}
                 selectable={false}
+                onRowClick={book => navigate(`/dashboard/books/${book.id}`)}
                 searchKeys={['title', 'authorName', 'sku', 'category', 'publisher']}
                 searchPlaceholder="Search title, SKU, author, category..."
                 filters={[
@@ -634,7 +640,7 @@ function BooksView() {
                     key: 'title',
                     header: 'Book',
                     render: book => (
-                      <div className="flex min-w-[200px] items-center gap-3">
+                      <div className="flex min-w-[10px] items-center gap-3">
                         <img
                           src={book.coverImageUrl || book.cover || FALLBACK_COVER}
                           alt=""
@@ -645,10 +651,10 @@ function BooksView() {
                         />
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-slate-900">
-                            {book.title}
+                            {truncateToThreeWords(book.title)}
                           </p>
                           <p className="truncate text-xs text-slate-500">
-                            {book.authorName || book.author}
+                            {truncateToThreeWords(book.authorName || book.author)}
                             {/* {book.sku ? ` • ${book.sku}` : ''} */}
                           </p>
                         </div>
@@ -667,9 +673,10 @@ function BooksView() {
                   {
                     key: 'wholesalePrice',
                     header: 'Wholesale',
+                    align: 'center',
                     sortValue: book => Number(book.wholesalePrice ?? 0),
                     render: book => (
-                      <span className="whitespace-nowrap text-slate-700 text-center">
+                      <span className="whitespace-nowrap text-slate-700">
                         {book.wholesalePrice != null
                           ? formatTaka(book.wholesalePrice)
                           : 'N/A'}
@@ -679,6 +686,7 @@ function BooksView() {
                   {
                     key: 'retailPrice',
                     header: 'Retail',
+                    align: 'center',
                     sortValue: book => getRetail(book),
                     render: book => (
                       <span
@@ -695,11 +703,12 @@ function BooksView() {
                   {
                     key: 'offer',
                     header: 'Offer',
+                    align: 'center',
                     sortValue: book => getOffer(book),
                     render: book =>
                       getOffer(book) ? (
                         <span className="whitespace-nowrap text-xs font-medium text-slate-700">
-                          {getOffer(book)}% OFF
+                          {getOffer(book)}
                         </span>
                       ) : (
                         <span className="text-xs text-slate-400">—</span>
@@ -708,6 +717,7 @@ function BooksView() {
                   {
                     key: 'salePrice',
                     header: 'Sale Price',
+                    align: 'center',
                     sortValue: book => getSale(book),
                     render: book => (
                       <span className="whitespace-nowrap font-semibold text-slate-900">
@@ -718,6 +728,7 @@ function BooksView() {
                   {
                     key: 'profit',
                     header: 'Profit',
+                    align: 'center',
                     sortValue: book =>
                       book.wholesalePrice != null
                         ? getSale(book) - Number(book.wholesalePrice || 0)
@@ -732,6 +743,7 @@ function BooksView() {
                   {
                     key: 'stock',
                     header: 'Stock',
+                    align: 'center',
                     sortValue: book => Number(book.stock || 0),
                     render: book => {
                       const stock = Number(book.stock || 0);
@@ -753,12 +765,14 @@ function BooksView() {
                   },
                   {
                     key: 'status',
-                    header: 'Publication Status',
+                    header: ' Status',
+                    align: 'center',
                     render: book => <StatusBadge status={book.status} />,
                   },
                   {
                     key: 'availability',
                     header: 'Book Status',
+                    align: 'center',
                     sortValue: book => getBookAvailability(book),
                     render: book => (
                       <StatusBadge status={getBookAvailability(book)} />
@@ -767,9 +781,12 @@ function BooksView() {
                   {
                     key: 'actions',
                     header: 'Actions',
-                    align: 'right',
+                    align: 'center',
                     render: book => (
-                      <div className="flex items-center justify-end gap-1">
+                      <div
+                        className="flex items-center justify-center gap-1"
+                        onClick={event => event.stopPropagation()}
+                      >
                         <Link
                           to={`/dashboard/books/${book.id}`}
                           className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"

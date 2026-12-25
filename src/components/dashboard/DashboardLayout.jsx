@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FiChevronDown, FiGlobe, FiLogOut, FiMenu, FiMessageCircle, FiX } from 'react-icons/fi'
+import {
+  FiChevronDown,
+  FiChevronLeft,
+  FiChevronRight,
+  FiGlobe,
+  FiLogOut,
+  FiMenu,
+  FiMessageCircle,
+  FiX,
+} from 'react-icons/fi'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { FEATURES, isFeatureEnabled } from '../../config/features'
 import { useAuth } from '../../features/auth/useAuth'
@@ -24,6 +33,7 @@ function DashboardLayout() {
   const { language, setLanguage } = useCommon()
   const isStaff = isManagementRole(currentUser.role)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [openFolders, setOpenFolders] = useState({})
   const mainRef = useRef(null)
   const location = useLocation()
@@ -137,6 +147,11 @@ function DashboardLayout() {
     navigate('/')
   }
 
+  const handleMenuItemClick = () => {
+    setIsSidebarOpen(false)
+    setIsSidebarCollapsed(false)
+  }
+
   return (
     <div className="min-h-screen bg-white">
       <a href="#main-content" className="sr-only fixed left-4 top-4 z-[130] rounded-md bg-primary px-4 py-2 font-semibold text-dark focus:not-sr-only">
@@ -152,17 +167,23 @@ function DashboardLayout() {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-72 transform bg-dark text-white transition-transform duration-300 lg:translate-x-0 ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-72 transform bg-dark text-white transition-[width,transform] duration-300 lg:translate-x-0 ${
+          isSidebarCollapsed ? 'lg:w-20' : 'lg:w-52'
+        } ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex h-full flex-col">
-          <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
+          <div
+            className={`flex items-center justify-between border-b border-white/10 px-6 py-5 ${
+              isSidebarCollapsed ? 'lg:justify-center lg:px-2 lg:py-3' : ''
+            }`}
+          >
             <Link
               to="/"
               onClick={() => setIsSidebarOpen(false)}
               title="Visit Website"
-              className="group block leading-none transition"
+              className={`group block leading-none transition ${
+                isSidebarCollapsed ? 'lg:hidden' : ''
+              }`}
             >
               <span className="block font-heading text-2xl font-bold text-primary transition duration-200 group-hover:text-primary-hover">
                 Hosonta
@@ -172,6 +193,27 @@ function DashboardLayout() {
                 <span className="text-[10px] text-primary transition duration-200 group-hover:translate-x-0.5">↗</span>
               </span>
             </Link>
+            {isSidebarCollapsed && (
+              <Link
+                to="/"
+                onClick={() => setIsSidebarOpen(false)}
+                title="Visit Website"
+                className="hidden h-9 w-9 items-center justify-center rounded-lg bg-primary font-heading text-xl font-bold text-dark lg:flex"
+              >
+                H
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsSidebarCollapsed((collapsed) => !collapsed)}
+              className="hidden h-7 w-7 items-center justify-center rounded-lg text-base text-white/70 transition hover:bg-white/10 hover:text-white lg:inline-flex"
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isSidebarCollapsed}
+              aria-controls="dashboard-sidebar-navigation"
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? <FiChevronRight /> : <FiChevronLeft />}
+            </button>
             <button
               type="button"
               onClick={() => setIsSidebarOpen(false)}
@@ -181,8 +223,15 @@ function DashboardLayout() {
               <FiX />
             </button>
           </div>
-          <nav className="flex-1 overflow-y-auto px-4 py-5 [scrollbar-width:thin]">
-            <p className="px-3 pb-3 text-xs font-semibold uppercase tracking-widest text-white/40">
+          <nav
+            id="dashboard-sidebar-navigation"
+            className="flex-1 overflow-y-auto px-4 py-5 [scrollbar-width:thin] lg:px-1"
+          >
+            <p
+              className={`px-3 pb-3 text-xs font-semibold uppercase tracking-widest text-white/40 ${
+                isSidebarCollapsed ? 'lg:hidden' : ''
+              }`}
+            >
               {language === 'bn' ? 'মেনু' : 'MENU'}
             </p>
             <div className="space-y-1">
@@ -198,18 +247,29 @@ function DashboardLayout() {
                       key={item.path}
                       to={item.path}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition duration-200 ${
+                        `relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition duration-200 ${
                           isActive
                             ? 'bg-primary font-bold text-dark shadow-sm shadow-primary/20'
                             : 'text-white/70 hover:bg-white/10 hover:text-white'
-                        }`
+                        } ${isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`
                       }
-                      onClick={() => setIsSidebarOpen(false)}
+                      onClick={handleMenuItemClick}
+                      title={isSidebarCollapsed ? translateLabel(item.label) : undefined}
                     >
                       <Icon className="text-lg shrink-0" />
-                      <span className="flex-1 truncate">{translateLabel(item.label)}</span>
+                      <span
+                        className={`flex-1 truncate ${
+                          isSidebarCollapsed ? 'lg:hidden' : ''
+                        }`}
+                      >
+                        {translateLabel(item.label)}
+                      </span>
                       {item.path === '/dashboard/live-chat' && totalStaffUnreadCount > 0 && (
-                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-bold text-white">
+                        <span
+                          className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-bold text-white ${
+                            isSidebarCollapsed ? 'lg:absolute lg:right-1 lg:top-1' : ''
+                          }`}
+                        >
                           {totalStaffUnreadCount > 99 ? '99+' : totalStaffUnreadCount}
                         </span>
                       )}
@@ -224,15 +284,20 @@ function DashboardLayout() {
                         hasActiveChild
                           ? 'bg-primary font-bold text-dark shadow-sm shadow-primary/20'
                           : 'text-white/70 hover:bg-white/10 hover:text-white'
-                      }`}
+                      } ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}
                     >
                       <NavLink
                         to={children[0].path}
-                        className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5"
-                        onClick={() => setIsSidebarOpen(false)}
+                        className={`flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 ${
+                          isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                        }`}
+                        onClick={handleMenuItemClick}
+                        title={isSidebarCollapsed ? translateLabel(item.label) : undefined}
                       >
                         <Icon className="text-lg shrink-0" />
-                        <span className="truncate">{translateLabel(item.label)}</span>
+                        <span className={`truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+                          {translateLabel(item.label)}
+                        </span>
                       </NavLink>
                       <button
                         type="button"
@@ -244,7 +309,9 @@ function DashboardLayout() {
                             [item.path]: !isFolderOpen,
                           }))
                         }
-                        className="px-3.5 py-2.5"
+                        className={`px-3.5 py-2.5 ${
+                          isSidebarCollapsed ? 'lg:hidden' : ''
+                        }`}
                       >
                         <FiChevronDown
                           className={`transition-transform ${isFolderOpen ? 'rotate-180' : ''}`}
@@ -252,7 +319,11 @@ function DashboardLayout() {
                       </button>
                     </div>
                     {isFolderOpen && (
-                      <div className="ml-5 mt-1 space-y-1 border-l border-white/15 pl-3">
+                      <div
+                        className={`ml-5 mt-1 space-y-1 border-l border-white/15 pl-3 ${
+                          isSidebarCollapsed ? 'lg:hidden' : ''
+                        }`}
+                      >
                         {children.map((child) => {
                           const ChildIcon = child.icon
                           return (
@@ -266,7 +337,7 @@ function DashboardLayout() {
                                     : 'text-white/60 hover:bg-white/10 hover:text-white'
                                 }`
                               }
-                              onClick={() => setIsSidebarOpen(false)}
+                              onClick={handleMenuItemClick}
                             >
                               <ChildIcon className="text-base shrink-0" />
                               <span className="truncate">{translateLabel(child.label)}</span>
@@ -280,20 +351,33 @@ function DashboardLayout() {
               })}
             </div>
           </nav>
-          <div className="border-t border-white/10 p-4">
+          <div
+            className={`border-t border-white/10 p-4 ${
+              isSidebarCollapsed ? 'lg:px-2' : ''
+            }`}
+          >
             <button
               type="button"
               onClick={handleLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/10 hover:text-red-300 ${
+                isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+              }`}
+              title={isSidebarCollapsed ? (language === 'bn' ? 'লগআউট' : 'Logout') : undefined}
             >
               <FiLogOut className="text-lg" />
-              <span>{language === 'bn' ? 'লগআউট' : 'Logout'}</span>
+              <span className={isSidebarCollapsed ? 'lg:hidden' : ''}>
+                {language === 'bn' ? 'লগআউট' : 'Logout'}
+              </span>
             </button>
           </div>
         </div>
       </aside>
 
-      <div className="lg:pl-72 bg-white min-h-screen">
+      <div
+        className={`bg-white min-h-screen transition-[padding] duration-300 ${
+          isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-52'
+        }`}
+      >
         <header className="sticky top-0 z-20 border-b border-dark/10 bg-white">
           <div className="flex min-h-18 items-center justify-between gap-4 px-5 py-3 md:px-8">
             <div className="flex items-center gap-3 min-w-0">
