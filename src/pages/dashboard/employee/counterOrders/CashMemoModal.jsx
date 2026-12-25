@@ -31,8 +31,8 @@ export default function CashMemoModal({ order, onClose }) {
 
   const shopName =
     order.shop?.name || order.shopName || order.customerName || '—'
-  const repName =
-    order.repName || order.representative || order.shop?.ownerName || ''
+  // const repName =
+  //   order.repName || order.representative || order.shop?.ownerName || ''
   const phone = order.shop?.phone || order.phone || '—'
   const address =
     order.shop?.address || order.address || 'Showroom Counter'
@@ -84,13 +84,15 @@ export default function CashMemoModal({ order, onClose }) {
           <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
             <div>
               <p>
-                <strong>Wholesale:</strong> {shopName}
+                <strong>Shop:</strong> {shopName}
               </p>
+              {/* Receiver / representative name is not needed for counter sales.
               {repName && (
                 <p>
                   <strong>Representative:</strong> {repName}
                 </p>
               )}
+              */}
               <p>
                 <strong>Phone:</strong> {phone}
               </p>
@@ -100,7 +102,8 @@ export default function CashMemoModal({ order, onClose }) {
             </div>
             <div className="text-right">
               <p>
-                <strong>Memo No:</strong> {order.orderNo || order.orderNumber || order.id}
+                <strong>Memo No:</strong>{' '}
+                {order.orderNo || order.orderNumber || order.id}
               </p>
               <p>
                 <strong>Date:</strong> {formattedDate}
@@ -129,14 +132,14 @@ export default function CashMemoModal({ order, onClose }) {
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {items.map((item, index) => {
-                  const title = item.book?.title || item.title || 'Book'
+                  const title = item.book?.title || item.title || 'Book';
                   const price = Number(
                     item.unitPrice ?? item.price ?? item.book?.price ?? 0,
-                  )
-                  const qty = Number(item.quantity ?? item.qty ?? 1)
+                  );
+                  const qty = Number(item.quantity ?? item.qty ?? 1);
                   const lineTotal = Number(
                     item.lineTotal ?? item.total ?? price * qty,
-                  )
+                  );
                   return (
                     <tr key={item.id || index}>
                       <td className="px-2 py-2 text-center text-gray-400">
@@ -149,7 +152,7 @@ export default function CashMemoModal({ order, onClose }) {
                         {lineTotal}
                       </td>
                     </tr>
-                  )
+                  );
                 })}
               </tbody>
             </table>
@@ -193,5 +196,5 @@ export default function CashMemoModal({ order, onClose }) {
         </div>
       </div>
     </div>
-  )
+  );
 }

@@ -9,7 +9,7 @@ export const esc = s =>
 
 export const PUBLISHER = {
   name: 'হসন্ত প্রকাশনী',
-  address: 'Banglabazer, Sutrapur, Bangladesh, Dhaka',
+  address: '38/4 Banglabazar,Mannan Market(2nd floor), Dhaka,',
   phone: '01628-037591',
 };
 
@@ -58,7 +58,7 @@ export function buildInvoiceHtml(d) {
 <div class="meta">
  <div><b>Order Number</b>${esc(d.orderNumber)}</div><div><b>Date</b>${esc(d.orderDate)}</div>
  <div><b>Shop Name</b>${esc(d.shopName)}</div><div><b>Phone Number</b>${esc(d.phone)}</div>
- <div><b>Address</b>${esc(d.address)}</div>${d.representative ? `<div><b>Person Taking the Books</b>${esc(d.representative)}</div>` : ''}
+ <div><b>Address</b>${esc(d.address)}</div>
 </div>
 <table><thead><tr><th>Sl</th><th>Product</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Dis. Price</th><th class="r">Subtotal</th></tr></thead>
 <tbody>${rows}</tbody>

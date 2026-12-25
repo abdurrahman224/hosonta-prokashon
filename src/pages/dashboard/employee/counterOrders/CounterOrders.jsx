@@ -243,17 +243,19 @@ export default function CounterOrders() {
         render: order => {
           const shopName =
             order.shop?.name || order.shopName || order.customerName || '—';
-          const repName = order.repName || order.representative;
+          // Receiver / representative name is not needed for counter sales.
           return (
             <div>
               <span className="block font-semibold text-slate-800">
                 {shopName}
               </span>
+              {/* Receiver / representative name is not needed for counter sales.
               {repName && (
                 <span className="mt-0.5 block text-[11px] text-slate-400">
                   Rep: {repName}
                 </span>
               )}
+              */}
             </div>
           );
         },

@@ -55,8 +55,8 @@ export default function OrderDetailsModal({
   const phone = order.shop?.phone || order.phone || '—'
   const address =
     order.shop?.address || order.address || 'Showroom Counter'
-  const repName =
-    order.repName || order.representative || order.shop?.ownerName || ''
+  // const repName =
+  //   order.repName || order.representative || order.shop?.ownerName || ''
   const rawDate = order.createdAt || order.date
   const formattedDate = rawDate ? String(rawDate).slice(0, 10) : '—'
 
@@ -125,12 +125,14 @@ export default function OrderDetailsModal({
               <span className="block text-gray-500">Date:</span>
               <span className="font-semibold text-gray-900">{formattedDate}</span>
             </div>
+            {/* Receiver / representative name is not needed for counter sales.
             {repName && (
               <div>
                 <span className="block text-gray-500">Representative:</span>
                 <span className="font-semibold text-gray-900">{repName}</span>
               </div>
             )}
+            */}
             <div>
               <span className="block text-gray-500">Address:</span>
               <span className="block truncate font-semibold text-gray-900">
