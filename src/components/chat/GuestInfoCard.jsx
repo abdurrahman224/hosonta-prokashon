@@ -70,7 +70,7 @@ export default function GuestInfoCard({ profile, onSave, compact = false }) {
 
   return (
     <form onSubmit={submit} className={`space-y-1.5 border-t border-slate-200 bg-slate-50 ${compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         <input
           className={inputCls}
           placeholder="আপনার নাম"
