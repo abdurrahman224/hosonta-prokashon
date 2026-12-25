@@ -11,6 +11,7 @@ import {
   FiTrash2,
   FiUsers,
   FiWifiOff,
+  FiX,
   FiZap,
 } from 'react-icons/fi'
 import toast from 'react-hot-toast'
@@ -74,6 +75,7 @@ export default function LiveChat() {
   const [tab, setTab] = useState('support')
   const [contactId, setContactId] = useState(null)
   const [showInfo, setShowInfo] = useState(true)
+  const [mobileInfoOpen, setMobileInfoOpen] = useState(false)
   const [lightboxImage, setLightboxImage] = useState(null)
   const [groupModal, setGroupModal] = useState(null) // { group|null }
   const [showDirect, setShowDirect] = useState(false)
@@ -138,9 +140,26 @@ export default function LiveChat() {
   })()
 
   const canEditActiveGroup = chat.canManageGroups && activeThread?.type === 'GROUP'
+  const canShowInfo = Boolean(activeSupport || activeThread?.type === 'GROUP')
+  const infoPanel = activeSupport ? (
+    <SupportInfoPanel
+      conversation={activeSupport}
+      team={chat.team}
+      busy={busy}
+      onAssign={(id) => runSupportUpdate({ assignedToId: id }, 'দায়িত্ব পরিবর্তন হয়েছে।')}
+      onToggleStatus={() =>
+        runSupportUpdate(
+          { status: activeSupport.status === 'OPEN' ? 'RESOLVED' : 'OPEN' },
+          activeSupport.status === 'OPEN' ? 'চ্যাটটি সমাধান হিসেবে চিহ্নিত হয়েছে।' : 'চ্যাটটি আবার খোলা হয়েছে।',
+        )
+      }
+    />
+  ) : (
+    <GroupMembersPanel thread={activeThread} team={chat.team} />
+  )
 
   return (
-    <div className="flex h-[calc(100vh-7.25rem)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+    <div className="relative flex h-[calc(100dvh-7rem)] min-h-0 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs sm:rounded-2xl lg:h-[calc(100vh-7.25rem)] lg:min-h-[540px]">
       {/* ------------------------------------------------ left: lists */}
       <aside
         className={`${threadOpen ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-slate-200 lg:w-[340px]`}
@@ -270,7 +289,15 @@ export default function LiveChat() {
         ) : (
           <>
             <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-3">
-              <button type="button" onClick={chat.close} className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="ফিরে যান">
+              <button
+                type="button"
+                onClick={() => {
+                  chat.close()
+                  setMobileInfoOpen(false)
+                }}
+                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+                aria-label="ফিরে যান"
+              >
                 <FiArrowLeft size={18} />
               </button>
               {header.avatar}
@@ -299,6 +326,17 @@ export default function LiveChat() {
                     </button>
                   )}
                 </>
+              )}
+              {canShowInfo && (
+                <button
+                  type="button"
+                  onClick={() => setMobileInfoOpen(true)}
+                  className="inline-flex rounded-lg p-2 text-slate-500 hover:bg-slate-100 xl:hidden"
+                  title="তথ্য"
+                  aria-label="চ্যাটের তথ্য দেখুন"
+                >
+                  <FiInfo size={15} />
+                </button>
               )}
               <button
                 type="button"
@@ -377,23 +415,33 @@ export default function LiveChat() {
       {/* ------------------------------------------------ right: info */}
       {tab !== 'contact' && active && showInfo && (activeSupport || activeThread?.type === 'GROUP') && (
         <aside className="hidden w-[280px] shrink-0 overflow-y-auto border-l border-slate-200 xl:block">
-          {activeSupport ? (
-            <SupportInfoPanel
-              conversation={activeSupport}
-              team={chat.team}
-              busy={busy}
-              onAssign={(id) => runSupportUpdate({ assignedToId: id }, 'দায়িত্ব পরিবর্তন হয়েছে।')}
-              onToggleStatus={() =>
-                runSupportUpdate(
-                  { status: activeSupport.status === 'OPEN' ? 'RESOLVED' : 'OPEN' },
-                  activeSupport.status === 'OPEN' ? 'চ্যাটটি সমাধান হিসেবে চিহ্নিত হয়েছে।' : 'চ্যাটটি আবার খোলা হয়েছে।',
-                )
-              }
-            />
-          ) : (
-            <GroupMembersPanel thread={activeThread} team={chat.team} />
-          )}
+          {infoPanel}
         </aside>
+      )}
+
+      {mobileInfoOpen && tab !== 'contact' && active && canShowInfo && (
+        <div className="absolute inset-0 z-30 xl:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-900/35"
+            onClick={() => setMobileInfoOpen(false)}
+            aria-label="তথ্য প্যানেল বন্ধ করুন"
+          />
+          <aside className="absolute inset-y-0 right-0 flex w-[min(88vw,320px)] flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
+              <h2 className="font-heading text-sm font-bold text-slate-900">চ্যাটের তথ্য</h2>
+              <button
+                type="button"
+                onClick={() => setMobileInfoOpen(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                aria-label="তথ্য প্যানেল বন্ধ করুন"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+            {infoPanel}
+          </aside>
+        </div>
       )}
 
       {groupModal && (

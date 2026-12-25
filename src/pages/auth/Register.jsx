@@ -87,7 +87,11 @@ function Register() {
 
   return (
     <main className="flex min-h-[65vh] items-center justify-center bg-cream px-4 py-8">
-      <SEO title="রেজিস্টার | হসন্ত প্রকাশন" description="হসন্ত প্রকাশনে নতুন অ্যাকাউন্ট তৈরি করুন।" noIndex />
+      <SEO
+        title="রেজিস্টার | হসন্ত প্রকাশন"
+        description="হসন্ত প্রকাশনে নতুন অ্যাকাউন্ট তৈরি করুন।"
+        noIndex
+      />
       <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl sm:p-6">
         <AuthTabs active="register" />
         <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
@@ -114,12 +118,12 @@ function Register() {
             placeholder="you@example.com অথবা 01XXXXXXXXX"
           />
           <PasswordField
-            label="Password"
+            label="পাসওয়ার্ড"
             name="password"
             value={form.password}
             error={errors.password}
             visible={showPassword}
-            onToggle={() => setShowPassword((v) => !v)}
+            onToggle={() => setShowPassword(v => !v)}
             onChange={handleChange}
             placeholder="At least 8 characters (letters and numbers)"
             hint="কমপক্ষে ৮ অক্ষর ও অন্তত ১টি ইংরেজি অক্ষর এবং ১টি সংখ্যা থাকতে হবে"
@@ -129,12 +133,18 @@ function Register() {
             disabled={isSubmitting}
             className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-dark transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isSubmitting ? <LoadingSpinner label="রেজিস্টার করা হচ্ছে..." /> : <>রেজিস্টার করুন <FiUserPlus /></>}
+            {isSubmitting ? (
+              <LoadingSpinner label="রেজিস্টার করা হচ্ছে..." />
+            ) : (
+              <>
+                রেজিস্টার করুন <FiUserPlus />
+              </>
+            )}
           </button>
         </form>
       </div>
     </main>
-  )
+  );
 }
 
 function FormField({
