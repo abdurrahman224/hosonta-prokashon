@@ -44,14 +44,14 @@ export default function CashMemoModal({ order, onClose }) {
       <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-xl print:max-h-none print:w-full print:rounded-none print:shadow-none">
         {/* Print Controls */}
         <div className="flex items-center justify-between border-b border-gray-100 p-4 print:hidden">
-          <span className="text-sm font-bold text-gray-800">
+          <span className="text-[4px] font-bold text-gray-800">
             Cash Memo Preview
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-dark shadow-2xs transition hover:bg-primary-hover"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-[4px] font-bold text-dark shadow-2xs transition hover:bg-primary-hover"
             >
               <FiPrinter size={14} />
               <span>Print</span>
@@ -68,20 +68,20 @@ export default function CashMemoModal({ order, onClose }) {
         </div>
 
         {/* Printable Receipt */}
-        <div className="p-6 text-gray-800 md:p-8 print:p-4">
+        <div className="invoice-text-4 p-6 text-[4px] text-gray-800 md:p-8 print:p-4">
           <div className="border-b border-gray-300 pb-3 text-center">
-            <h1 className="font-heading text-2xl font-bold tracking-tight text-gray-900">
+            <h1 className="font-heading text-[4px] font-bold tracking-tight text-gray-900">
               {PUBLISHER.name}
             </h1>
-            <p className="text-xs text-gray-500">
+            <p className="text-[4px] text-gray-500">
               {PUBLISHER.address} • Phone: {PUBLISHER.phone}
             </p>
-            <span className="mt-1.5 inline-block rounded bg-gray-100 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-gray-700">
+            <span className="mt-1.5 inline-block rounded bg-gray-100 px-3 py-0.5 text-[4px] font-bold uppercase tracking-wider text-gray-700">
               Counter Cash Memo / Invoice
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+          <div className="mt-4 grid grid-cols-2 gap-2 text-[4px]">
             <div>
               <p>
                 <strong>Shop:</strong> {shopName}
@@ -120,7 +120,7 @@ export default function CashMemoModal({ order, onClose }) {
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full border border-gray-200 text-left text-xs">
+            <table className="w-full border border-gray-200 text-left text-[4px]">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50 font-bold">
                   <th className="w-8 px-2 py-2 text-center">#</th>
@@ -158,7 +158,7 @@ export default function CashMemoModal({ order, onClose }) {
             </table>
           </div>
 
-          <div className="mt-3 flex justify-end text-xs">
+          <div className="mt-3 flex justify-end text-[4px]">
             <div className="w-56 space-y-1">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal:</span>
@@ -168,7 +168,7 @@ export default function CashMemoModal({ order, onClose }) {
                 <span>Commission Discount ({commission}%):</span>
                 <span>- ৳{commissionDeduction}</span>
               </div>
-              <div className="flex justify-between border-t border-gray-300 pt-1 text-sm font-bold text-gray-900">
+              <div className="flex justify-between border-t border-gray-300 pt-1 text-[4px] font-bold text-gray-900">
                 <span>Grand Total:</span>
                 <span>৳{total}</span>
               </div>
@@ -185,7 +185,7 @@ export default function CashMemoModal({ order, onClose }) {
             </div>
           </div>
 
-          <div className="mt-10 grid grid-cols-2 gap-4 text-center text-xs text-gray-400">
+          <div className="mt-10 grid grid-cols-2 gap-4 text-center text-[4px] text-gray-400">
             <div className="border-t border-dashed border-gray-300 pt-1">
               Customer Signature
             </div>

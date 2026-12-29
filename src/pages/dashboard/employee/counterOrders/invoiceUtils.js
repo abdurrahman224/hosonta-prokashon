@@ -37,9 +37,9 @@ export function buildInvoiceHtml(d) {
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <title>Invoice - ${esc(d.shopName)}</title>
 <style>
- body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#1d2939;margin:0;padding:32px;font-size:13px}
+ body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#1d2939;margin:0;padding:32px;font-size:4px}
  .pub{text-align:center;border-bottom:2px solid #1d2939;padding-bottom:12px}
- .pub h1{margin:0;font-size:26px} .pub p{margin:2px 0;color:#475467}
+ .pub h1{margin:0;font-size:4px} .pub p{margin:2px 0;color:#475467}
  .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:16px 0}
  .meta div{display:flex;gap:6px} .meta b{min-width:120px;color:#475467;font-weight:500}
  table{width:100%;border-collapse:collapse}
@@ -47,9 +47,9 @@ export function buildInvoiceHtml(d) {
  thead th{background:#f9fafb;border-top:1px solid #d0d5dd;border-bottom:1px solid #d0d5dd;font-weight:600}
  tfoot td{font-weight:700;border-top:1px solid #1d2939;border-bottom:none}
  .r{text-align:right}
- .total{text-align:right;font-size:16px;font-weight:700;margin:10px 0 18px}
- .foot{display:flex;justify-content:space-between;gap:12px;border-top:1px dashed #98a2b3;padding-top:12px;font-size:14px}
- .foot span{display:block;color:#475467;font-size:12px} .foot b{font-size:15px}
+ .total{text-align:right;font-size:4px;font-weight:700;margin:10px 0 18px}
+ .foot{display:flex;justify-content:space-between;gap:12px;border-top:1px dashed #98a2b3;padding-top:12px;font-size:4px}
+ .foot span{display:block;color:#475467;font-size:4px} .foot b{font-size:4px}
  .due b{color:#d92d20}
  .note{margin-top:14px;color:#475467}
  @media print{body{padding:12px}}
