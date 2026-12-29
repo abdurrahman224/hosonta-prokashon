@@ -32,12 +32,6 @@ import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import CourierDispatchPanel from '../../../components/dashboard/courier/CourierDispatchPanel';
 import BulkCourierDialog from '../../../components/dashboard/courier/BulkCourierDialog';
-import {
-  FraudBadge,
-  FraudCheckModal,
-  FraudCheckPanel,
-} from '../../../components/dashboard/fraud/FraudCheck';
-import { useFraudLookup } from '../../../features/dashboard/fraud/useFraudLookup';
 import { useAuth } from '../../../features/auth/useAuth';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
@@ -144,16 +138,16 @@ const DELIVERY_TO_API = {
 };
 
 const COLUMNS = [
-  { id: 'id', label: 'Order ID', sort: 'id', show: true },
-  { id: 'customer', label: 'Name', sort: 'customer', show: true },
+  { id: 'id', label: 'Order ID',show: true },
+  { id: 'customer', label: 'Name',  show: true },
   { id: 'phone', label: 'Phone', show: true },
-  { id: 'items', label: 'Items', sort: 'items', show: true },
-  { id: 'amount', label: 'Order Amount', sort: 'amount', align: 'center', show: true },
-  { id: 'charge', label: 'Delivery Charge', align: 'center', show: true },
-  { id: 'netProfit', label: 'Net Profit', sort: 'netProfit', align: 'center', show: true },
+  { id: 'items', label: 'Items', show: true },
+  { id: 'amount', label: 'Amount', align: 'center', show: true },
+  { id: 'charge', label: 'Charge',  show: true },
+  { id: 'netProfit', label: 'Profit',  align: 'center', show: true },
   { id: 'payment', label: 'Payment', show: true },
-  { id: 'orderStatus', label: 'Order Status', show: true },
-  { id: 'date', label: 'Order Date', sort: 'date', show: true },
+  { id: 'orderStatus', label: 'Status', show: true },
+  { id: 'date', label: 'Date',  show: true },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -315,6 +309,12 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
 
   // The list API sends orderStatus; the detail API may send status.
   const orderStatus = normalizeOrderStatus(rawOrder.orderStatus ?? rawOrder.status);
+  const isPreOrder =
+    Array.isArray(rawOrder.fulfillments) &&
+    rawOrder.fulfillments.some(
+      (fulfillment) =>
+        String(fulfillment?.type || '').toUpperCase() === 'PRE_ORDER',
+    );
   const deliveryStatus = normalizeDeliveryStatus(rawOrder.deliveryStatus, orderStatus);
 
   const computedSubtotal = items.reduce(
@@ -443,6 +443,7 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     isCounter: false,
     channel: String(rawOrder.channel || 'website').toLowerCase(),
     orderStatus,
+    isPreOrder,
     deliveryStatus,
     paymentMethod,
     paymentStatus,
@@ -581,7 +582,11 @@ const exportColumns = [
   ['Order Amount', (r) => r.payable],
   ['Delivery Charge', (r) => r.charge],
   ['Payment Status', (r) => labelOf(PAYMENT_STATUSES, r.paymentStatus)],
-  ['Order Status', (r) => labelOf(ORDER_STATUSES, r.orderStatus)],
+  [
+    'Order Status',
+    (r) =>
+      r.isPreOrder ? 'প্রি-অর্ডার' : labelOf(ORDER_STATUSES, r.orderStatus),
+  ],
   ['Delivery Status', (r) => labelOf(DELIVERY_STATUSES, r.deliveryStatus)],
   ['Order Date', (r) => fmtDate(r.order.date)],
   ['Courier', (r) => r.courier],
@@ -648,6 +653,17 @@ function Pill({ list, value }) {
       {labelOf(list, value)}
     </span>
   );
+}
+
+function OrderStatusPill({ row }) {
+  if (row.isPreOrder) {
+    return (
+      <span className="inline-flex whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+        Pre-Orders
+      </span>
+    );
+  }
+  return <Pill list={ORDER_STATUSES} value={row.orderStatus} />;
 }
 
 function Field({ label, children, hint }) {
@@ -792,8 +808,6 @@ function OrderDetailsModal({
   staffOptions,
   api,
   isAdmin,
-  fraudSaved,
-  onFraudResult,
   onClose,
 }) {
   const [detailRow, setDetailRow] = useState(row);
@@ -974,7 +988,7 @@ function OrderDetailsModal({
               <h2 className="font-heading text-lg font-bold text-slate-900">
                 {activeRow.displayId}
               </h2>
-              <Pill list={ORDER_STATUSES} value={activeRow.orderStatus} />
+              <OrderStatusPill row={activeRow} />
               <Pill list={DELIVERY_STATUSES} value={activeRow.deliveryStatus} />
               <Pill list={PAYMENT_METHODS} value={activeRow.paymentMethod} />
               {loadingDetail && (
@@ -1138,16 +1152,6 @@ function OrderDetailsModal({
                 ['Note', order.note],
                 ['Previous Orders', String(previousOrders)],
               ]}
-            />
-          </Section>
-
-          {/* Courier history of this phone (FraudBD) */}
-          <Section title="Fraud Check">
-            <FraudCheckPanel
-              key={activeRow.id}
-              orderId={activeRow.id}
-              saved={fraudSaved}
-              onResult={onFraudResult}
             />
           </Section>
 
@@ -1589,7 +1593,6 @@ function Orders() {
   const [bulkMenu, setBulkMenu] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
   const [detailId, setDetailId] = useState(null);
-  const [fraudOrder, setFraudOrder] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [bulkDef, setBulkDef] = useState(null);
   const [bulkCourierOpen, setBulkCourierOpen] = useState(false);
@@ -1895,6 +1898,7 @@ function Orders() {
   /* ----- summary cards ----- */
   const QUICK = {
     all: () => true,
+    preOrder: (r) => r.isPreOrder,
     new: (r) => r.orderStatus === 'new',
     pending: (r) => r.orderStatus === 'pending',
     processing: (r) => r.orderStatus === 'processing',
@@ -1914,11 +1918,11 @@ function Orders() {
       r.deliveryStatus !== 'returned',
   };
 
-  const trend = (id) => {
+  const trend = (id, days = 7) => {
     const test = QUICK[id];
-    const curFrom = shiftDay(today, -6);
-    const prevFrom = shiftDay(today, -13);
-    const prevTo = shiftDay(today, -7);
+    const curFrom = shiftDay(today, -(days - 1));
+    const prevFrom = shiftDay(today, -(days * 2 - 1));
+    const prevTo = shiftDay(today, -days);
     const cur = rows.filter(
       (r) => test(r) && r.day >= curFrom && r.day <= today,
     ).length;
@@ -1942,11 +1946,19 @@ function Orders() {
       trend: true,
     },
     {
+      id: 'preOrder',
+      label: 'Pre-Orders',
+      icon: FiTag,
+      value: rows.filter(QUICK.preOrder).length,
+      trend: true,
+    },
+    {
       id: 'new',
       label: 'New Orders',
       icon: FiInbox,
       value: statOrFallback('newOrders', rows.filter(QUICK.new).length),
       trend: true,
+      trendDays: 3,
     },
     {
       id: 'pending',
@@ -1960,6 +1972,7 @@ function Orders() {
       icon: FiPackage,
       value: statOrFallback('processingOrders', rows.filter(QUICK.processing).length),
     },
+    /*
     {
       id: 'ready',
       label: 'Ready to Ship',
@@ -1972,6 +1985,7 @@ function Orders() {
       icon: FiTruck,
       value: statOrFallback('inTransitOrders', rows.filter(QUICK.transit).length),
     },
+    */
     {
       id: 'deliveredToday',
       label: 'Delivered Today',
@@ -2062,7 +2076,6 @@ function Orders() {
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
   const pageRows = filtered.slice(start, start + pageSize);
-  const fraud = useFraudLookup(pageRows.map((r) => r.id));
   const cols = COLUMNS;
 
   const activeFilterCount = [
@@ -2326,17 +2339,6 @@ function Orders() {
         return (
           <span className="inline-flex items-center gap-2 whitespace-nowrap text-slate-600">
             {toEnglishDigits(r.order.phone) || '—'}
-            {r.order.phone && (
-              <FraudBadge
-                result={fraud.results[r.id]}
-                onClick={() =>
-                  setFraudOrder({
-                    ...r.order,
-                    phone: toEnglishDigits(r.order.phone),
-                  })
-                }
-              />
-            )}
           </span>
         );
       case 'items':
@@ -2370,7 +2372,7 @@ function Orders() {
       case 'payment':
         return <Pill list={PAYMENT_METHODS} value={r.paymentMethod} />;
       case 'orderStatus':
-        return <Pill list={ORDER_STATUSES} value={r.orderStatus} />;
+        return <OrderStatusPill row={r} />;
       case 'date':
         return (
           <span className="whitespace-nowrap text-slate-600">
@@ -2459,11 +2461,12 @@ function Orders() {
       {mainSection === 'orders' && (
         <>
           {/* Summary cards */}
-          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="mb-5 grid grid-cols-[repeat(auto-fill,minmax(130px,150px))] gap-2">
             {cards.map((card, idx) => {
               const Icon = card.icon;
               const tone = getKpiTone(idx);
-              const t = card.trend ? trend(card.id) : null;
+              const trendDays = card.trendDays ?? 7;
+              const t = card.trend ? trend(card.id, trendDays) : null;
               const pct =
                 t && t.prev > 0
                   ? Math.round(((t.cur - t.prev) / t.prev) * 100)
@@ -2477,52 +2480,60 @@ function Orders() {
                     setQuick(active && card.id !== 'all' ? 'all' : card.id)
                   }
                   aria-pressed={active}
-                  className={`rounded-xl border p-3.5 text-left transition ${tone.card} ${
-                    active ? 'ring-2 ring-dark ring-offset-1' : 'hover:opacity-95'
+                  className={`flex min-h-[72px] w-full items-center gap-2 rounded-lg border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ${tone.card} ${
+                    active
+                      ? 'ring-2 ring-white/80 ring-offset-2'
+                      : 'hover:brightness-110'
                   }`}
                 >
                   <span
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${tone.icon}`}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${tone.icon}`}
                   >
-                    <Icon size={15} />
+                    <Icon size={13} />
                   </span>
-                  <p className={`mt-2 text-xs font-medium ${tone.label}`}>
-                    {card.label}
-                  </p>
-                  <p className={`truncate text-lg font-bold ${tone.value}`}>
-                    {loading ? '...' : card.value}
-                  </p>
-                  {t && (
-                    <p className={`mt-0.5 text-[11px] ${tone.muted}`}>
-                      {t.cur} in last 7 days
-                      {pct !== null && (
-                        <span
-                          className={
-                            pct >= 0 ? ' text-emerald-200' : ' text-rose-200'
-                          }
-                        >{` · ${pct >= 0 ? '+' : ''}${pct}%`}</span>
-                      )}
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-[11px] font-medium leading-tight ${tone.label}`}>
+                      {card.label}
                     </p>
-                  )}
+                    <p className={`truncate text-base font-bold leading-tight ${tone.value}`}>
+                      {loading ? '...' : card.value}
+                    </p>
+                    {t && (
+                      <div className={`mt-0.5 flex items-center justify-between gap-1 text-[9px] leading-tight ${tone.muted}`}>
+                        <span className="truncate">
+                          {t.cur} in last {trendDays} days
+                        </span>
+                        {pct !== null && (
+                          <span
+                            className={`shrink-0 ${
+                              pct >= 0 ? 'text-emerald-200' : 'text-rose-200'
+                            }`}
+                          >
+                            {`${pct >= 0 ? '+' : ''}${pct}%`}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </button>
               );
             })}
           </div>
 
           <section className="overflow-visible rounded-2xl border border-slate-200 bg-white shadow-xs">
-            <div className="border-b border-slate-100 p-4 sm:p-5">
+            {/* <div className="border-b border-slate-100 p-4 sm:p-5">
               <h2 className="font-heading text-base font-bold text-slate-900 sm:text-lg">
                 Delivery Activities
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 Track orders from placement to delivery, courier dispatch, and payment verification
               </p>
-            </div>
+            </div> */}
 
             {/* Toolbar */}
             <div className="space-y-3 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="relative min-w-[180px] flex-1 sm:max-w-[260px]">
                   <FiSearch
                     size={15}
                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -2535,14 +2546,56 @@ function Orders() {
                     className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-blue-500"
                   />
                 </div>
-
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
+                    From
+                  </span>
+                  <input
+                    type="date"
+                    value={filters.from}
+                    max={filters.to || undefined}
+                    onChange={(e) => setFilter('from')(e.target.value)}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  />
+                </label>
+                <span className="pb-2 text-sm text-slate-400">to</span>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
+                    To
+                  </span>
+                  <input
+                    type="date"
+                    value={filters.to}
+                    min={filters.from || undefined}
+                    onChange={(e) => setFilter('to')(e.target.value)}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  />
+                </label>
+                {[
+                  ['Today', today, today],
+                  ['Last 7 days', shiftDay(today, -6), today],
+                  ['Last 30 days', shiftDay(today, -29), today],
+                ].map(([label, from, to]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, from, to }))}
+                    className={`h-9 rounded-lg px-3 text-xs font-semibold transition ${
+                      filters.from === from && filters.to === to
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setFilterMenu((o) => !o)}
                     className={`${btnOutline} !py-1.5`}
                   >
-                    <FiSliders size={14} /> Filters
+                    <FiSliders size={14} />
                     {activeFilterCount > 0 && (
                       <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         {activeFilterCount}
@@ -2601,17 +2654,6 @@ function Orders() {
                     </>
                   )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadCsv(selectedRows.length ? selectedRows : filtered)
-                  }
-                  className={`${btnOutline} !py-1.5`}
-                >
-                  <FiDownload size={14} /> Export{' '}
-                  {selectedRows.length ? 'selected' : 'CSV'}
-                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -2625,54 +2667,8 @@ function Orders() {
                   }
                   className={`${btnOutline} !py-1.5`}
                 >
-                  <FiPrinter size={14} /> Print report
+                  <FiPrinter size={14} />
                 </button>
-              </div>
-
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                    From
-                  </span>
-                  <input
-                    type="date"
-                    value={filters.from}
-                    max={filters.to || undefined}
-                    onChange={(e) => setFilter('from')(e.target.value)}
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-                  />
-                </label>
-                <span className="pb-2 text-sm text-slate-400">to</span>
-                <label className="block">
-                  <span className="mb-1 block text-[11px] font-medium text-slate-500">
-                    To
-                  </span>
-                  <input
-                    type="date"
-                    value={filters.to}
-                    min={filters.from || undefined}
-                    onChange={(e) => setFilter('to')(e.target.value)}
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-                  />
-                </label>
-                {[
-                  ['Today', today, today],
-                  ['Last 7 days', shiftDay(today, -6), today],
-                  ['Last 30 days', shiftDay(today, -29), today],
-                ].map(([label, from, to]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => setFilters((prev) => ({ ...prev, from, to }))}
-                    className={`h-9 rounded-lg px-3 text-xs font-semibold transition ${
-                      filters.from === from && filters.to === to
-                        ? 'bg-blue-600 text-white'
-                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
                 {hasFilters && (
                   <button
                     type="button"
@@ -2788,7 +2784,7 @@ function Orders() {
               <table className="w-full min-w-[1000px] text-left">
                 <thead>
                   <tr className="border-y border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="w-10 px-4 py-3">
+                    <th className="w-8 px-2 py-2">
                       <input
                         type="checkbox"
                         aria-label="Select page"
@@ -2799,7 +2795,7 @@ function Orders() {
                     {cols.map((c) => (
                       <th
                         key={c.id}
-                        className={`whitespace-nowrap px-4 py-3 ${
+                        className={`whitespace-nowrap px-2 py-2 ${
                           c.align === 'center'
                             ? 'text-center'
                             : c.align === 'right'
@@ -2840,7 +2836,7 @@ function Orders() {
                         )}
                       </th>
                     ))}
-                    <th className="whitespace-nowrap px-4 py-3 text-right">
+                    <th className="whitespace-nowrap px-2 py-2 text-right">
                       Actions
                     </th>
                   </tr>
@@ -2860,7 +2856,7 @@ function Orders() {
                       }`}
                     >
                       <td
-                        className={`whitespace-nowrap px-4 py-3 ${
+                        className={`whitespace-nowrap px-2 py-2 ${
                           r.pinned ? 'border-l-4 border-l-amber-400' : ''
                         }`}
                         onClick={(e) => e.stopPropagation()}
@@ -2875,7 +2871,7 @@ function Orders() {
                       {cols.map((c) => (
                         <td
                           key={c.id}
-                          className={`whitespace-nowrap px-4 py-3 ${
+                          className={`whitespace-nowrap px-2 py-2 ${
                             c.align === 'center'
                               ? 'text-center'
                               : c.align === 'right'
@@ -2887,7 +2883,7 @@ function Orders() {
                         </td>
                       ))}
                       <td
-                        className="whitespace-nowrap px-4 py-3"
+                        className="whitespace-nowrap px-2 py-2"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center justify-end gap-1 whitespace-nowrap">
@@ -3163,17 +3159,7 @@ function Orders() {
           staffOptions={staffOptions}
           api={api}
           isAdmin={canLoadStaff}
-          fraudSaved={fraud.results[detailRow.id]}
-          onFraudResult={fraud.remember}
           onClose={() => setDetailId(null)}
-        />
-      )}
-
-      {fraudOrder && (
-        <FraudCheckModal
-          order={fraudOrder}
-          onClose={() => setFraudOrder(null)}
-          onResult={fraud.remember}
         />
       )}
 

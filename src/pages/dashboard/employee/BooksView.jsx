@@ -159,6 +159,9 @@ function BookStatusModal({ book, onClose, onUpdated }) {
   const [status, setStatus] = useState(
     String(book?.status || 'DRAFT').toUpperCase(),
   );
+  const [availability, setAvailability] = useState(
+    getBookAvailability(book),
+  );
   const [scheduledAt, setScheduledAt] = useState(() => {
     if (book?.scheduledAt) {
       const parsed = new Date(book.scheduledAt);
@@ -168,19 +171,42 @@ function BookStatusModal({ book, onClose, onUpdated }) {
     d.setHours(10, 0, 0, 0);
     return d;
   });
+  const [preOrderReleaseDate, setPreOrderReleaseDate] = useState(() => {
+    if (book?.preOrderReleaseDate) {
+      const parsed = new Date(book.preOrderReleaseDate);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    const d = new Date(Date.now() + 10 * 86400000);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  });
+  const [dateBounds] = useState(() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    const tomorrowDate = new Date(date);
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    return { today: date, tomorrow: tomorrowDate };
+  });
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async e => {
     e.preventDefault();
     setSaving(true);
     try {
+      await booksApi.updateBook(book.id, {
+        availability,
+        preOrderReleaseDate:
+          availability === 'PRE_ORDER'
+            ? preOrderReleaseDate.toISOString()
+            : null,
+      });
       await booksApi.updateBookStatus(book.id, {
         status,
         ...(status === 'SCHEDULED'
           ? { scheduledAt: scheduledAt.toISOString() }
           : {}),
       });
-      toast.success(`Status updated to ${status}.`);
+      toast.success('Publication and availability status updated.');
       onUpdated();
       onClose();
     } catch (err) {
@@ -238,6 +264,39 @@ function BookStatusModal({ book, onClose, onUpdated }) {
             </select>
           </div>
 
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Availability
+            </label>
+            <select
+              value={availability}
+              onChange={e => setAvailability(e.target.value)}
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 outline-none focus:border-primary"
+            >
+              {BOOK_AVAILABILITY_OPTIONS.map(option => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {availability === 'PRE_ORDER' && (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Pre-Order Release Date
+              </label>
+              <DatePicker
+                selected={preOrderReleaseDate}
+                onChange={date => date && setPreOrderReleaseDate(date)}
+                dateFormat="dd MMM yyyy"
+                minDate={dateBounds.tomorrow}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-primary"
+                wrapperClassName="w-full"
+              />
+            </div>
+          )}
+
           {status === 'SCHEDULED' && (
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700">
@@ -250,7 +309,7 @@ function BookStatusModal({ book, onClose, onUpdated }) {
                 timeFormat="HH:mm"
                 timeIntervals={15}
                 dateFormat="dd MMM yyyy, h:mm aa"
-                minDate={new Date()}
+                minDate={dateBounds.today}
                 className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-primary"
                 wrapperClassName="w-full"
               />

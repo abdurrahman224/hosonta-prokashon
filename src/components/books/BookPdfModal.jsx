@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
+import { createPortal } from 'react-dom';
 import { FiDownload, FiX } from 'react-icons/fi';
 import { getBookSlug } from '../../utils/bookSlug';
 
@@ -56,6 +63,42 @@ function PdfPages({ url }) {
 }
 
 function BookPdfModal({ book, onClose }) {
+  const closeButtonRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const body = document.body;
+    const previousActiveElement = document.activeElement;
+    const previousStyles = {
+      rootOverflow: root.style.overflow,
+      rootScrollBehavior: root.style.scrollBehavior,
+      overflow: body.style.overflow,
+      paddingRight: body.style.paddingRight,
+    };
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+    root.style.overflow = 'hidden';
+    root.style.scrollBehavior = 'auto';
+    body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    closeButtonRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      root.style.overflow = previousStyles.rootOverflow;
+      root.style.scrollBehavior = previousStyles.rootScrollBehavior;
+      body.style.overflow = previousStyles.overflow;
+      body.style.paddingRight = previousStyles.paddingRight;
+      if (
+        previousActiveElement instanceof HTMLElement &&
+        previousActiveElement.isConnected
+      ) {
+        previousActiveElement.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = event => {
       if (event.key === 'Escape') onClose();
@@ -70,9 +113,9 @@ function BookPdfModal({ book, onClose }) {
   const url = book.samplePdfUrl;
   const fileName = book.samplePdfName || `${getBookSlug(book)}.pdf`;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`${title} PDF`}
@@ -93,6 +136,7 @@ function BookPdfModal({ book, onClose }) {
             </a>
           )}
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="বন্ধ করুন"
@@ -103,7 +147,7 @@ function BookPdfModal({ book, onClose }) {
         </div>
 
         {/* স্ক্রলবারের জায়গা সবসময় রাখা হয়েছে, তাই প্রস্থ বারবার বদলায় না */}
-        <div className="min-h-0 flex-1 overflow-y-scroll px-3 pb-3 [scrollbar-gutter:stable]">
+        <div className="min-h-0 flex-1 overflow-y-scroll px-3 pb-3 [scrollbar-gutter:stable] [overflow-anchor:none]">
           {url ? (
             <PdfPages key={url} url={url} />
           ) : (
@@ -113,7 +157,8 @@ function BookPdfModal({ book, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

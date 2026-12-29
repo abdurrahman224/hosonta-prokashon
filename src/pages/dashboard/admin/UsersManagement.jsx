@@ -30,7 +30,6 @@ import { TableSkeletonRows } from '../../../components/common/Skeleton';
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
-import { PhoneFraudPanel } from '../../../components/dashboard/fraud/FraudCheck';
 import UserBookList from '../../../components/dashboard/users/UserBookList';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
@@ -909,13 +908,6 @@ export function UserDetailsView({
   const wishlistCount = Array.isArray(user.wishlist)
     ? wishlistItems.length
     : Number(user.wishlistCount ?? user._count?.wishlist ?? 0);
-  // Phone the courier calls: account phone, else the default/first address.
-  const deliveryPhone =
-    user.phone ||
-    (Array.isArray(user.addresses)
-      ? (user.addresses.find((a) => a.isDefault) || user.addresses[0])?.phone
-      : '') ||
-    '';
   const hasOwnFollowUpData = followUpData.userId === user.id;
   const userFollowUpLogs = useMemo(
     () =>
@@ -1149,8 +1141,6 @@ export function UserDetailsView({
           </p>
         </div>
       </div>
-
-      {isCustomer && <PhoneFraudPanel phone={deliveryPhone} />}
 
       {/* Tabs: Orders / Cart / Wishlist / Follow-Up History / Contact Info */}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">

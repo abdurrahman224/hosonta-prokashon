@@ -33,6 +33,25 @@ import useFormat from '../../hooks/useFormat';
 
 const TYPING_PROMPT = 'বইটি একটু পড়ুন';
 
+const AVAILABILITY_STATUS = {
+  IN_STOCK: {
+    label: 'স্টকে আছে',
+    className: 'bg-emerald-50 text-emerald-700',
+  },
+  LOW_STOCK: {
+    label: 'স্টক সীমিত',
+    className: 'bg-amber-50 text-amber-700',
+  },
+  OUT_OF_STOCK: {
+    label: 'স্টকে নেই',
+    className: 'bg-rose-50 text-rose-700',
+  },
+  PRE_ORDER: {
+    label: 'প্রি-অর্ডার',
+    className: 'bg-violet-50 text-violet-700',
+  },
+};
+
 function TypingReadPrompt({ onClick }) {
   const [charCount, setCharCount] = useState(TYPING_PROMPT.length);
 
@@ -248,7 +267,28 @@ function BookDetails() {
   );
 
   const stockedBook = book;
+  const availabilityType = String(stockedBook.availability || '').toUpperCase();
+  const isPreOrder = availabilityType === 'PRE_ORDER';
   const outOfStock = Number(stockedBook.stock ?? 0) <= 0;
+  const availability =
+    AVAILABILITY_STATUS[availabilityType] ||
+    AVAILABILITY_STATUS.IN_STOCK;
+  const releaseDate = stockedBook.preOrderReleaseDate
+    ? new Date(stockedBook.preOrderReleaseDate)
+    : null;
+  const releaseDateLabel =
+    releaseDate && !Number.isNaN(releaseDate.getTime())
+      ? releaseDate.toLocaleDateString('bn-BD', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
+      : '';
+  const cartButtonLabel = isPreOrder
+    ? 'প্রি-অর্ডার করুন'
+    : outOfStock
+      ? 'স্টকে নেই'
+      : 'কার্টে যোগ করুন';
   const bookCategories = getBookCategories(stockedBook);
   const { originalPrice, sellingPrice, discountPercent, hasDiscount } =
     getBookPricing(stockedBook);
@@ -375,113 +415,115 @@ function BookDetails() {
             moreBooks.length ? 'lg:grid-cols-[minmax(0,1fr)_16rem]' : ''
           }`}
         >
-        <section className="grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
-          <div className="mx-auto w-full min-w-0 max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
-            <TypingReadPrompt onClick={() => setIsPdfOpen(true)} />
-            <div
-              onClick={() => setIsPdfOpen(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  setIsPdfOpen(true);
-                }
-              }}
-              aria-label="বইটি একটু পড়ুন প্রিভিউ খুলুন"
-              className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-lg border border-dark/10 bg-dark-gray shadow-lg"
-            >
-              {book.cover && failedCoverUrl !== book.cover ? (
-                <img
-                  src={book.cover}
-                  alt={book.title?.bn || book.title}
-                  onError={() => setFailedCoverUrl(book.cover)}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              ) : (
-                <div
-                  role="img"
-                  aria-label={`${book.title?.bn || book.title} - প্রচ্ছদ পাওয়া যায়নি`}
-                  className="flex h-full w-full items-center justify-center bg-cream text-primary-hover"
-                >
-                  <FiBookOpen aria-hidden="true" className="text-6xl" />
-                </div>
-              )}
-              {hasDiscount && (
-                <span className="absolute right-2.5 top-2.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-md sm:px-3 sm:text-xs">
-                  {formatNumber(discountPercent)}% ডিসকাউন্ট
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex min-w-0 flex-col">
-            <div className="rounded-md bg-white  shadow-xs sm:p-5">
-              <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
-                {book.title?.bn || book.title}
-              </h1>
-              <div className="mt-3 space-y-1.5 text-xs leading-relaxed text-dark-muted sm:text-sm">
-                <p>
-                  লেখক:{' '}
-                  <Link
-                    to={getAuthorPath({
-                      id: book.authorId,
-                      name: book.authorName || book.author,
-                    })}
-                    className="font-semibold text-dark transition hover:text-primary-hover"
+          <section className="grid gap-5 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:items-start lg:gap-8">
+            <div className="mx-auto w-full min-w-0 max-w-[230px] sm:max-w-[270px] lg:max-w-[310px]">
+              <TypingReadPrompt onClick={() => setIsPdfOpen(true)} />
+              <div
+                onClick={() => setIsPdfOpen(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setIsPdfOpen(true);
+                  }
+                }}
+                aria-label="বইটি একটু পড়ুন প্রিভিউ খুলুন"
+                className="group relative aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-lg border border-dark/10 bg-dark-gray shadow-lg"
+              >
+                {book.cover && failedCoverUrl !== book.cover ? (
+                  <img
+                    src={book.cover}
+                    alt={book.title?.bn || book.title}
+                    onError={() => setFailedCoverUrl(book.cover)}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <div
+                    role="img"
+                    aria-label={`${book.title?.bn || book.title} - প্রচ্ছদ পাওয়া যায়নি`}
+                    className="flex h-full w-full items-center justify-center bg-cream text-primary-hover"
                   >
-                    {book.authorName || book.author}
-                  </Link>
-                </p>
-                {(book.publisher || book.publisherName) && (
-                  <p>
-                    প্রকাশনী:{' '}
-                    <span className="font-semibold text-dark">
-                      {book.publisher || book.publisherName}
-                    </span>
-                  </p>
+                    <FiBookOpen aria-hidden="true" className="text-6xl" />
+                  </div>
                 )}
-                {book.translatorName && (
-                  <p>
-                    অনুবাদক:{' '}
-                    <span className="font-semibold text-dark">
-                      {book.translatorName}
-                    </span>
-                  </p>
-                )}
-                {subject && (
-                  <p>
-                    বিষয়:{' '}
-                    {categoryLink ? (
-                      <Link
-                        to={categoryLink}
-                        className="font-semibold text-dark transition hover:text-primary-hover"
-                      >
-                        {subject}
-                      </Link>
-                    ) : (
-                      <span className="font-semibold text-dark">{subject}</span>
-                    )}
-                  </p>
+                {hasDiscount && (
+                  <span className="absolute right-2.5 top-2.5 rounded-full bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-md sm:px-3 sm:text-xs">
+                    {formatNumber(discountPercent)}% ডিসকাউন্ট
+                  </span>
                 )}
               </div>
-              <dl className="mt-3 flex flex-wrap items-baseline gap-x-1 border-t border-dark/10 pt-3 text-[11px] leading-relaxed sm:text-xs">
-                {bookMetadata.map((item, index) => (
-                  <div
-                    key={item.label}
-                    className="inline-flex items-baseline gap-1"
-                  >
-                    <dt className="text-dark-muted">{item.label}:</dt>
-                    <dd className="font-semibold text-dark">{item.value}</dd>
-                    {index < bookMetadata.length - 1 && (
-                      <span aria-hidden="true">,</span>
-                    )}
-                  </div>
-                ))}
-              </dl>
             </div>
 
-            {/* <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <div className="flex min-w-0 flex-col">
+              <div className="rounded-md bg-white  shadow-xs sm:p-5">
+                <h1 className="font-heading text-lg font-bold leading-snug text-dark sm:text-xl md:text-2xl">
+                  {book.title?.bn || book.title}
+                </h1>
+                <div className="mt-3 space-y-1.5 text-xs leading-relaxed text-dark-muted sm:text-sm">
+                  <p>
+                    লেখক:{' '}
+                    <Link
+                      to={getAuthorPath({
+                        id: book.authorId,
+                        name: book.authorName || book.author,
+                      })}
+                      className="font-semibold text-dark transition hover:text-primary-hover"
+                    >
+                      {book.authorName || book.author}
+                    </Link>
+                  </p>
+                  {(book.publisher || book.publisherName) && (
+                    <p>
+                      প্রকাশনী:{' '}
+                      <span className="font-semibold text-dark">
+                        {book.publisher || book.publisherName}
+                      </span>
+                    </p>
+                  )}
+                  {book.translatorName && (
+                    <p>
+                      অনুবাদক:{' '}
+                      <span className="font-semibold text-dark">
+                        {book.translatorName}
+                      </span>
+                    </p>
+                  )}
+                  {subject && (
+                    <p>
+                      বিষয়:{' '}
+                      {categoryLink ? (
+                        <Link
+                          to={categoryLink}
+                          className="font-semibold text-dark transition hover:text-primary-hover"
+                        >
+                          {subject}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold text-dark">
+                          {subject}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <dl className="mt-3 flex flex-wrap items-baseline gap-x-1 border-t border-dark/10 pt-3 text-[11px] leading-relaxed sm:text-xs">
+                  {bookMetadata.map((item, index) => (
+                    <div
+                      key={item.label}
+                      className="inline-flex items-baseline gap-1"
+                    >
+                      <dt className="text-dark-muted">{item.label}:</dt>
+                      <dd className="font-semibold text-dark">{item.value}</dd>
+                      {index < bookMetadata.length - 1 && (
+                        <span aria-hidden="true">,</span>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              {/* <div className="mt-3 flex flex-wrap items-center gap-2.5">
               {ratingStats.total > 0 ? (
                 <>
                   <span className="font-heading text-base font-bold text-dark sm:text-lg">
@@ -499,129 +541,140 @@ function BookDetails() {
               )}
             </div> */}
 
-            <div className="mt-3">
-              <RichTextContent
-                content={book.description}
-                className={`max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm ${
-                  hasLongDescription && !isDescriptionExpanded
-                    ? 'max-h-28 overflow-hidden'
-                    : ''
-                }`}
+              <div className="mt-3">
+                <RichTextContent
+                  content={book.description}
+                  className={`max-w-2xl text-[13.5px] leading-7 text-dark-muted sm:text-sm ${
+                    hasLongDescription && !isDescriptionExpanded
+                      ? 'max-h-28 overflow-hidden'
+                      : ''
+                  }`}
+                />
+                {hasLongDescription && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedDescriptionSlug(
+                        isDescriptionExpanded ? '' : slug,
+                      )
+                    }
+                    aria-expanded={isDescriptionExpanded}
+                    className="mt-1 text-xs font-semibold text-primary-hover transition hover:text-dark"
+                  >
+                    {isDescriptionExpanded ? 'সংক্ষিপ্ত করুন' : 'আরও পড়ুন'}
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
+                <p className="font-heading text-xl font-bold text-dark sm:text-2xl">
+                  {formatCurrency(sellingPrice)}
+                </p>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${availability.className}`}
+                >
+                  {availability.label}
+                </span>
+                {hasDiscount && (
+                  <>
+                    <span className="text-sm font-medium text-dark-muted line-through">
+                      {formatCurrency(originalPrice)}
+                    </span>
+                    <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      {formatNumber(discountPercent)}% ডিসকাউন্ট
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {isPreOrder && releaseDateLabel && (
+                <p className="mt-2 text-xs leading-relaxed text-black bg-[#FFEED4] p-2">
+                  প্রি-অর্ডারের এই বইটি {releaseDateLabel} তারিখে প্রকাশ পেতে
+                  পারে। তবে বিশেষ কোনো কারণে প্রকাশের তারিখ পরিবর্তিত হতে পারে।
+                </p>
+              )}
+
+              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="flex items-center justify-between gap-2 sm:contents">
+                  <div className="flex items-center rounded-lg border border-dark/15 bg-white">
+                    <button
+                      type="button"
+                      disabled={quantity <= 1}
+                      onClick={() => setQuantity(value => value - 1)}
+                      className="flex h-10 w-9 items-center justify-center text-dark disabled:opacity-30 sm:h-11 sm:w-10"
+                      aria-label="সংখ্যা কমান"
+                    >
+                      <FiMinus size={14} />
+                    </button>
+                    <span className="min-w-8 text-center text-sm font-semibold">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={outOfStock || quantity >= stockedBook.stock}
+                      onClick={() => setQuantity(value => value + 1)}
+                      className="flex h-10 w-9 items-center justify-center text-dark disabled:opacity-30 sm:h-11 sm:w-10"
+                      aria-label="সংখ্যা বাড়ান"
+                    >
+                      <FiPlus size={14} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 sm:order-4">
+                    <button
+                      type="button"
+                      onClick={handleShare}
+                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-dark/15 bg-white text-dark transition hover:border-primary hover:bg-primary/10 sm:h-11 sm:w-11"
+                      aria-label="শেয়ার করুন"
+                    >
+                      <FiShare2 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleWishlist}
+                      className={`flex h-10 w-10 items-center justify-center rounded-lg border bg-white transition hover:border-primary sm:h-11 sm:w-11 ${isInWishlist(book.id) ? 'border-red-200 text-red-500' : 'border-dark/15 text-dark'}`}
+                      aria-label="উইশলিস্টে যোগ করুন"
+                    >
+                      <FiHeart
+                        size={15}
+                        className={isInWishlist(book.id) ? 'fill-current' : ''}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:order-2 sm:flex sm:items-center">
+                  <button
+                    type="button"
+                    onClick={handleCart}
+                    disabled={outOfStock}
+                    className="hidden h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted sm:inline-flex sm:px-6 sm:text-sm"
+                  >
+                    <FiShoppingBag /> {cartButtonLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPdfOpen(true)}
+                    className="col-span-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-dark px-4 text-xs font-semibold text-white transition hover:bg-dark-gray sm:col-span-1 sm:px-5 sm:text-sm"
+                  >
+                    <FiBookOpen /> একটু পড়ুন
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          {moreBooks.length > 0 && (
+            <aside className="hidden lg:block" aria-label="আরও বই">
+              <h2 className="mb-3 font-heading text-base font-semibold text-dark">
+                আরও দেখুন...
+              </h2>
+              <MoreBooksList
+                items={moreBooks}
+                formatCurrency={formatCurrency}
+                className="space-y-2"
               />
-              {hasLongDescription && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedDescriptionSlug(
-                      isDescriptionExpanded ? '' : slug,
-                    )
-                  }
-                  aria-expanded={isDescriptionExpanded}
-                  className="mt-1 text-xs font-semibold text-primary-hover transition hover:text-dark"
-                >
-                  {isDescriptionExpanded ? 'সংক্ষিপ্ত করুন' : 'আরও পড়ুন'}
-                </button>
-              )}
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
-              <p className="font-heading text-xl font-bold text-dark sm:text-2xl">
-                {formatCurrency(sellingPrice)}
-              </p>
-              {hasDiscount && (
-                <>
-                  <span className="text-sm font-medium text-dark-muted line-through">
-                    {formatCurrency(originalPrice)}
-                  </span>
-                  <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                    {formatNumber(discountPercent)}% ডিসকাউন্ট
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-              <div className="flex items-center justify-between gap-2 sm:contents">
-                <div className="flex items-center rounded-lg border border-dark/15 bg-white">
-                  <button
-                    type="button"
-                    disabled={quantity <= 1}
-                    onClick={() => setQuantity(value => value - 1)}
-                    className="flex h-10 w-9 items-center justify-center text-dark disabled:opacity-30 sm:h-11 sm:w-10"
-                    aria-label="সংখ্যা কমান"
-                  >
-                    <FiMinus size={14} />
-                  </button>
-                  <span className="min-w-8 text-center text-sm font-semibold">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={outOfStock || quantity >= stockedBook.stock}
-                    onClick={() => setQuantity(value => value + 1)}
-                    className="flex h-10 w-9 items-center justify-center text-dark disabled:opacity-30 sm:h-11 sm:w-10"
-                    aria-label="সংখ্যা বাড়ান"
-                  >
-                    <FiPlus size={14} />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 sm:order-4">
-                  <button
-                    type="button"
-                    onClick={handleShare}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-dark/15 bg-white text-dark transition hover:border-primary hover:bg-primary/10 sm:h-11 sm:w-11"
-                    aria-label="শেয়ার করুন"
-                  >
-                    <FiShare2 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleWishlist}
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg border bg-white transition hover:border-primary sm:h-11 sm:w-11 ${isInWishlist(book.id) ? 'border-red-200 text-red-500' : 'border-dark/15 text-dark'}`}
-                    aria-label="উইশলিস্টে যোগ করুন"
-                  >
-                    <FiHeart
-                      size={15}
-                      className={isInWishlist(book.id) ? 'fill-current' : ''}
-                    />
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 sm:order-2 sm:flex sm:items-center">
-                <button
-                  type="button"
-                  onClick={handleCart}
-                  disabled={outOfStock}
-                  className="hidden h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted sm:inline-flex sm:px-6 sm:text-sm"
-                >
-                  <FiShoppingBag />{' '}
-                  {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPdfOpen(true)}
-                  className="col-span-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-dark px-4 text-xs font-semibold text-white transition hover:bg-dark-gray sm:col-span-1 sm:px-5 sm:text-sm"
-                >
-                  <FiBookOpen /> একটু পড়ুন
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-        {moreBooks.length > 0 && (
-          <aside className="hidden lg:block" aria-label="আরও বই">
-            <h2 className="mb-3 font-heading text-base font-semibold text-dark">
-              আরও দেখুন...
-            </h2>
-            <MoreBooksList
-              items={moreBooks}
-              formatCurrency={formatCurrency}
-              className="space-y-2"
-            />
-          </aside>
-        )}
+            </aside>
+          )}
         </div>
 
         <section className="pt-6" id="reviews">
@@ -723,7 +776,7 @@ function BookDetails() {
             disabled={outOfStock}
             className="h-11 min-w-0 flex-1 rounded-lg bg-primary px-3 text-xs font-bold text-dark shadow-xs transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:bg-dark/15 disabled:text-dark-muted"
           >
-            {outOfStock ? 'স্টকে নেই' : 'কার্টে যোগ করুন'}
+            {cartButtonLabel}
           </button>
         </div>
       </div>

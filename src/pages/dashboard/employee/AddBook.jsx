@@ -24,6 +24,7 @@ import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
+  BOOK_AVAILABILITY_OPTIONS,
   booksApi,
   flattenCategories,
   getBookAvailability,
@@ -228,9 +229,9 @@ export default function AddBook() {
   const [existingBook, setExistingBook] = useState(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
 
-  // Tab: 'book' (normal) or 'preorder'
-  const [mode, setMode] = useState('book');
-  const isPreOrder = mode === 'preorder';
+  const [availability, setAvailability] = useState('IN_STOCK');
+  const isPreOrder = availability === 'PRE_ORDER';
+  const mode = isPreOrder ? 'preorder' : 'book';
   const [releaseDate, setReleaseDate] = useState(() => {
     const d = new Date(Date.now() + 10 * 86400000);
     d.setHours(0, 0, 0, 0);
@@ -420,7 +421,13 @@ export default function AddBook() {
         setStockQuantity(Number(book.stock ?? 0));
         setAlertLimit(Number(book.alertLimit ?? 5));
         const loadedAvailability = getBookAvailability(book);
-        setMode(loadedAvailability === 'PRE_ORDER' ? 'preorder' : 'book');
+        setAvailability(loadedAvailability);
+        if (book.preOrderReleaseDate) {
+          const parsedReleaseDate = new Date(book.preOrderReleaseDate);
+          if (!Number.isNaN(parsedReleaseDate.getTime())) {
+            setReleaseDate(parsedReleaseDate);
+          }
+        }
         setCoverImageUrl(book.coverImageUrl || '');
         setImageUrlsInput(
           Array.isArray(book.imageUrls) ? book.imageUrls.join('\n') : '',
@@ -654,6 +661,8 @@ export default function AddBook() {
         wholesalePrice: parseFloat(wholesalePrice) || 0,
         royaltyRate: parseFloat(royaltyRate) || 0,
         alertLimit: parseInt(alertLimit, 10) || 5,
+        availability,
+        preOrderReleaseDate: isPreOrder ? releaseDate.toISOString() : null,
         coverImageUrl: uploadedCoverUrl,
         imageUrls: parsedImageUrls,
         samplePdfUrl: uploadedPdfUrl,
@@ -898,7 +907,9 @@ export default function AddBook() {
             type="button"
             role="tab"
             aria-selected={mode === key}
-            onClick={() => setMode(key)}
+            onClick={() =>
+              setAvailability(key === 'preorder' ? 'PRE_ORDER' : 'IN_STOCK')
+            }
             className={`rounded-lg px-5 py-1.5 text-sm font-semibold transition ${
               mode === key
                 ? 'bg-primary text-dark'
@@ -1201,7 +1212,7 @@ export default function AddBook() {
       <Section title="Pricing & Inventory">
         <div
           className={`grid grid-cols-1 gap-4 sm:grid-cols-3 ${
-            isAuthor ? 'lg:grid-cols-6' : 'lg:grid-cols-7'
+            isAuthor ? 'lg:grid-cols-6' : 'lg:grid-cols-8'
           }`}
         >
           <div>
@@ -1262,6 +1273,23 @@ export default function AddBook() {
               className={inputCls}
             />
           </div>
+
+          {!isAuthor && (
+            <div>
+              <label className={labelCls}>Availability</label>
+              <select
+                value={availability}
+                onChange={e => setAvailability(e.target.value)}
+                className={inputCls}
+              >
+                {BOOK_AVAILABILITY_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className={labelCls}>
