@@ -28,238 +28,6 @@ export const MARKETING_CHANNELS = [
   'Other',
 ];
 
-// Realistic seed data across current month (2026-11) and previous month (2026-10)
-const initialBookCosts = [
-  {
-    id: 'BC-101',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    costType: 'Printing',
-    amount: 35000,
-    date: '2026-11-05',
-    note: '২০০০ কপি অফসেট প্রিন্ট অর্ডার',
-  },
-  {
-    id: 'BC-102',
-    bookId: 2,
-    bookName: 'নেককার সঙ্গীর খোঁজে',
-    costType: 'Paper',
-    amount: 28500,
-    date: '2026-11-08',
-    note: '৭০ জিএসএম সুইডিশ পেপার রিম ক্রয়',
-  },
-  {
-    id: 'BC-103',
-    bookId: 3,
-    bookName: 'বুকের ভেতর এক ফালি রোদ',
-    costType: 'Design',
-    amount: 8000,
-    date: '2026-11-12',
-    note: 'প্রচ্ছদ আর্টওয়ার্ক ও ইনার লেআউট',
-  },
-  {
-    id: 'BC-104',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    costType: 'Binding',
-    amount: 14000,
-    date: '2026-11-14',
-    note: 'হার্ডকাভার গ্লু বাইন্ডিং চার্জ',
-  },
-  {
-    id: 'BC-105',
-    bookId: 4,
-    bookName: 'বেলা ফুরাবার আগে',
-    costType: 'Editing',
-    amount: 6500,
-    date: '2026-11-15',
-    note: 'পাণ্ডুলিপি প্রুফরিডিং ও রিভিউ সম্মানী',
-  },
-  // Previous month data for comparison
-  {
-    id: 'BC-091',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    costType: 'Printing',
-    amount: 32000,
-    date: '2026-10-10',
-    note: 'প্রথম সংস্করণ প্রিন্ট',
-  },
-  {
-    id: 'BC-092',
-    bookId: 2,
-    bookName: 'নেককার সঙ্গীর খোঁজে',
-    costType: 'Paper',
-    amount: 26000,
-    date: '2026-10-18',
-    note: 'কাগজ ক্রয়',
-  },
-];
-
-const initialAuthorCommissions = [
-  {
-    id: 'AC-201',
-    authorId: '1',
-    authorName: 'সায়ন্তনী রায়',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    amount: 24500,
-    date: '2026-11-06',
-    method: 'bKash',
-    note: 'অক্টোবর মাসের বিক্রয় রয়্যালটি কমিশন',
-  },
-  {
-    id: 'AC-202',
-    authorId: '2',
-    authorName: 'আব্দুর রহমান আল আনসারী',
-    bookId: 2,
-    bookName: 'নেককার সঙ্গীর খোঁজে',
-    amount: 38000,
-    date: '2026-11-10',
-    method: 'Bank',
-    note: 'ইসলামী ব্যাংক অ্যাকাউন্টে ট্রান্সফার',
-  },
-  {
-    id: 'AC-203',
-    authorId: '3',
-    authorName: "মনজুর সা'দ",
-    bookId: 3,
-    bookName: 'বুকের ভেতর এক ফালি রোদ',
-    amount: 18200,
-    date: '2026-11-15',
-    method: 'Nagad',
-    note: 'বইমেলা আগাম বিক্রয় কমিশন',
-  },
-  // Previous month data
-  {
-    id: 'AC-191',
-    authorId: '1',
-    authorName: 'সায়ন্তনী রায়',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    amount: 22000,
-    date: '2026-10-12',
-    method: 'bKash',
-    note: 'সেপ্টেম্বর রয়্যালটি',
-  },
-];
-
-const initialEmployeeExpenses = [
-  {
-    id: 'EE-301',
-    employeeId: 'user-employee-1',
-    employeeName: 'নুসরাত জাহান',
-    expenseType: 'Salary',
-    amount: 25000,
-    date: '2026-11-01',
-    note: 'নভেম্বর মাসের মূল বেতন',
-  },
-  {
-    id: 'EE-302',
-    employeeId: 'user-employee-2',
-    employeeName: 'তানভীর আহমেদ',
-    expenseType: 'Salary',
-    amount: 22000,
-    date: '2026-11-01',
-    note: 'নভেম্বর মাসের মূল বেতন',
-  },
-  {
-    id: 'EE-303',
-    employeeId: 'user-employee-1',
-    employeeName: 'নুসরাত জাহান',
-    expenseType: 'Bonus',
-    amount: 5000,
-    date: '2026-11-14',
-    note: 'কাউন্টার সেলস টার্গেট বোনাস',
-  },
-  {
-    id: 'EE-304',
-    employeeId: 'custom-emp-1',
-    employeeName: 'আরিফুল ইসলাম (ডেলিভারি ম্যান)',
-    expenseType: 'Transport',
-    amount: 3500,
-    date: '2026-11-16',
-    note: 'শোরুম ও কুরিয়ার ডেলিভারি কনভেন্স',
-  },
-  // Previous month data
-  {
-    id: 'EE-291',
-    employeeId: 'user-employee-1',
-    employeeName: 'নুসরাত জাহান',
-    expenseType: 'Salary',
-    amount: 25000,
-    date: '2026-10-01',
-    note: 'অক্টোবর মাসের মূল বেতন',
-  },
-  {
-    id: 'EE-292',
-    employeeId: 'user-employee-2',
-    employeeName: 'তানভীর আহমেদ',
-    expenseType: 'Salary',
-    amount: 22000,
-    date: '2026-10-01',
-    note: 'অক্টোবর মাসের মূল বেতন',
-  },
-];
-
-const initialMarketingCosts = [
-  {
-    id: 'MC-401',
-    channel: 'Facebook Ads',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    amount: 12000,
-    date: '2026-11-03',
-    note: 'অফিসিয়াল পেজ বুস্টিং ক্যাম্পেইন (Meta Ads)',
-  },
-  {
-    id: 'MC-402',
-    channel: 'Influencer',
-    bookId: 2,
-    bookName: 'নেককার সঙ্গীর খোঁজে',
-    amount: 15000,
-    date: '2026-11-09',
-    note: 'ইউটিউব বুক টিউবার ও রিভিউয়ার স্পন্সরশিপ',
-  },
-  {
-    id: 'MC-403',
-    channel: 'Offline',
-    bookId: '',
-    bookName: 'সাধারণ পাবলিকেশন ব্র্যান্ডিং',
-    amount: 8500,
-    date: '2026-11-11',
-    note: 'বইয়ের মেলা স্ট্যান্ডি, বুকমার্ক ও লিফলেট প্রিন্টিং',
-  },
-  {
-    id: 'MC-404',
-    channel: 'Google Ads',
-    bookId: 3,
-    bookName: 'বুকের ভেতর এক ফালি রোদ',
-    amount: 6000,
-    date: '2026-11-15',
-    note: 'সার্চ ক্যাম্পেইন ও ওয়েবসাইট ট্রাফিক অ্যাড',
-  },
-  // Previous month data
-  {
-    id: 'MC-391',
-    channel: 'Facebook Ads',
-    bookId: 1,
-    bookName: 'আপনার স্বামীকে আগলে রাখুন',
-    amount: 10000,
-    date: '2026-10-05',
-    note: 'ফেসবুক ক্যাম্পেইন',
-  },
-  {
-    id: 'MC-392',
-    channel: 'Offline',
-    bookId: '',
-    bookName: 'সাধারণ ব্র্যান্ডিং',
-    amount: 5000,
-    date: '2026-10-15',
-    note: 'পোস্টার ও ব্যানার',
-  },
-];
-
 // Storage Helpers
 function readStorage(key, fallback) {
   try {
@@ -285,7 +53,7 @@ function writeStorage(key, data) {
 
 // ---------------- Table 1: Book Production Costs ----------------
 export function getBookCosts(monthStr) {
-  const all = readStorage(BOOK_COSTS_KEY, initialBookCosts);
+  const all = readStorage(BOOK_COSTS_KEY, []);
   if (!monthStr) return all;
   return all.filter(item => (item.date || '').slice(0, 7) === monthStr);
 }
@@ -302,7 +70,7 @@ export function addBookCost({
   date,
   note,
 }) {
-  const all = readStorage(BOOK_COSTS_KEY, initialBookCosts);
+  const all = readStorage(BOOK_COSTS_KEY, []);
   const newRecord = {
     id: `BC-${Date.now().toString().slice(-4)}`,
     bookId: Number(bookId) || bookId,
@@ -322,7 +90,7 @@ export function addBookCost({
 }
 
 export function updateBookCost(id, data) {
-  const all = readStorage(BOOK_COSTS_KEY, initialBookCosts);
+  const all = readStorage(BOOK_COSTS_KEY, []);
   const updated = all.map(item =>
     item.id === id ? { ...item, ...data, amount: Number(data.amount || item.amount) } : item,
   );
@@ -331,14 +99,14 @@ export function updateBookCost(id, data) {
 }
 
 export function deleteBookCost(id) {
-  const all = readStorage(BOOK_COSTS_KEY, initialBookCosts);
+  const all = readStorage(BOOK_COSTS_KEY, []);
   const updated = all.filter(item => item.id !== id);
   writeStorage(BOOK_COSTS_KEY, updated);
 }
 
 // ---------------- Table 2: Author Commissions ----------------
 export function getAuthorCommissions(monthStr) {
-  const all = readStorage(AUTHOR_COMMISSIONS_KEY, initialAuthorCommissions);
+  const all = readStorage(AUTHOR_COMMISSIONS_KEY, []);
   if (!monthStr) return all;
   return all.filter(item => (item.date || '').slice(0, 7) === monthStr);
 }
@@ -353,7 +121,7 @@ export function addAuthorCommission({
   method,
   note,
 }) {
-  const all = readStorage(AUTHOR_COMMISSIONS_KEY, initialAuthorCommissions);
+  const all = readStorage(AUTHOR_COMMISSIONS_KEY, []);
   const newRecord = {
     id: `AC-${Date.now().toString().slice(-4)}`,
     authorId: String(authorId),
@@ -371,7 +139,7 @@ export function addAuthorCommission({
 }
 
 export function updateAuthorCommission(id, data) {
-  const all = readStorage(AUTHOR_COMMISSIONS_KEY, initialAuthorCommissions);
+  const all = readStorage(AUTHOR_COMMISSIONS_KEY, []);
   const updated = all.map(item =>
     item.id === id ? { ...item, ...data, amount: Number(data.amount || item.amount) } : item,
   );
@@ -380,14 +148,14 @@ export function updateAuthorCommission(id, data) {
 }
 
 export function deleteAuthorCommission(id) {
-  const all = readStorage(AUTHOR_COMMISSIONS_KEY, initialAuthorCommissions);
+  const all = readStorage(AUTHOR_COMMISSIONS_KEY, []);
   const updated = all.filter(item => item.id !== id);
   writeStorage(AUTHOR_COMMISSIONS_KEY, updated);
 }
 
 // ---------------- Table 3: Employee Expenses ----------------
 export function getEmployeeExpenses(monthStr) {
-  const all = readStorage(EMPLOYEE_EXPENSES_KEY, initialEmployeeExpenses);
+  const all = readStorage(EMPLOYEE_EXPENSES_KEY, []);
   if (!monthStr) return all;
   return all.filter(item => (item.date || '').slice(0, 7) === monthStr);
 }
@@ -402,7 +170,7 @@ export function addEmployeeExpense({
   date,
   note,
 }) {
-  const all = readStorage(EMPLOYEE_EXPENSES_KEY, initialEmployeeExpenses);
+  const all = readStorage(EMPLOYEE_EXPENSES_KEY, []);
   const newRecord = {
     id: `EE-${Date.now().toString().slice(-4)}`,
     employeeId: employeeId || 'custom',
@@ -420,7 +188,7 @@ export function addEmployeeExpense({
 }
 
 export function updateEmployeeExpense(id, data) {
-  const all = readStorage(EMPLOYEE_EXPENSES_KEY, initialEmployeeExpenses);
+  const all = readStorage(EMPLOYEE_EXPENSES_KEY, []);
   const updated = all.map(item =>
     item.id === id ? { ...item, ...data, amount: Number(data.amount || item.amount) } : item,
   );
@@ -429,14 +197,14 @@ export function updateEmployeeExpense(id, data) {
 }
 
 export function deleteEmployeeExpense(id) {
-  const all = readStorage(EMPLOYEE_EXPENSES_KEY, initialEmployeeExpenses);
+  const all = readStorage(EMPLOYEE_EXPENSES_KEY, []);
   const updated = all.filter(item => item.id !== id);
   writeStorage(EMPLOYEE_EXPENSES_KEY, updated);
 }
 
 // ---------------- Table 4: Marketing Costs ----------------
 export function getMarketingCosts(monthStr) {
-  const all = readStorage(MARKETING_COSTS_KEY, initialMarketingCosts);
+  const all = readStorage(MARKETING_COSTS_KEY, []);
   if (!monthStr) return all;
   return all.filter(item => (item.date || '').slice(0, 7) === monthStr);
 }
@@ -451,7 +219,7 @@ export function addMarketingCost({
   date,
   note,
 }) {
-  const all = readStorage(MARKETING_COSTS_KEY, initialMarketingCosts);
+  const all = readStorage(MARKETING_COSTS_KEY, []);
   const newRecord = {
     id: `MC-${Date.now().toString().slice(-4)}`,
     channel: channel || 'Facebook Ads',
@@ -469,7 +237,7 @@ export function addMarketingCost({
 }
 
 export function updateMarketingCost(id, data) {
-  const all = readStorage(MARKETING_COSTS_KEY, initialMarketingCosts);
+  const all = readStorage(MARKETING_COSTS_KEY, []);
   const updated = all.map(item =>
     item.id === id ? { ...item, ...data, amount: Number(data.amount || item.amount) } : item,
   );
@@ -478,7 +246,7 @@ export function updateMarketingCost(id, data) {
 }
 
 export function deleteMarketingCost(id) {
-  const all = readStorage(MARKETING_COSTS_KEY, initialMarketingCosts);
+  const all = readStorage(MARKETING_COSTS_KEY, []);
   const updated = all.filter(item => item.id !== id);
   writeStorage(MARKETING_COSTS_KEY, updated);
 }

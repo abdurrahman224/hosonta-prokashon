@@ -1,5 +1,3 @@
-import initialMagazines from '../data/magazines'
-import initialMessages from '../data/moderation'
 import { getStoredManuscripts, getStoredBooks, saveStoredManuscripts, saveStoredBooks } from './authorStorage'
 
 const MAGAZINES_KEY = 'hosonta_moderation_magazines'
@@ -16,7 +14,7 @@ function readStorage(key, fallback) {
 }
 
 export function getStoredMagazines() {
-  return readStorage(MAGAZINES_KEY, initialMagazines)
+  return readStorage(MAGAZINES_KEY, [])
 }
 
 export function saveStoredMagazines(magazines) {
@@ -24,7 +22,7 @@ export function saveStoredMagazines(magazines) {
 }
 
 export function getStoredMessages() {
-  return readStorage(MESSAGES_KEY, initialMessages)
+  return readStorage(MESSAGES_KEY, [])
 }
 
 export function saveStoredMessages(messages) {

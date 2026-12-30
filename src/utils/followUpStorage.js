@@ -13,124 +13,16 @@ export const FOLLOWUP_OUTCOMES = [
 
 export const FOLLOWUP_CHANNELS = ['Phone Call', 'WhatsApp', 'SMS', 'Email'];
 
-function daysAgoIso(days, hour = 14, minute = 20) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
-}
-
 export function getTodayDateStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
 const DEFAULT_SETTINGS = {
   dailyTarget: 10,
-  assignedModeratorId: 'user-moderator-1',
-  assignedModeratorName: 'মেহেদী হাসান',
-  updatedAt: daysAgoIso(1, 10, 0),
+  assignedModeratorId: '',
+  assignedModeratorName: '',
+  updatedAt: '',
 };
-
-const DEFAULT_ASSIGNMENTS = {
-  'user-reader-1': {
-    userId: 'user-reader-1',
-    assignedToId: 'user-moderator-1',
-    assignedToName: 'মেহেদী হাসান',
-    assignedToRole: 'moderator',
-    status: 'Callback Requested',
-    assignedDate: getTodayDateStr(),
-    nextFollowUpDate: getTodayDateStr(),
-    updatedAt: daysAgoIso(1, 15, 30),
-  },
-  'user-reader-2': {
-    userId: 'user-reader-2',
-    assignedToId: 'user-moderator-1',
-    assignedToName: 'মেহেদী হাসান',
-    assignedToRole: 'moderator',
-    status: 'Interested - Hot Lead',
-    assignedDate: getTodayDateStr(),
-    nextFollowUpDate: getTodayDateStr(),
-    updatedAt: daysAgoIso(0, 11, 15),
-  },
-  'user-reader-3': {
-    userId: 'user-reader-3',
-    assignedToId: 'user-moderator-1',
-    assignedToName: 'মেহেদী হাসান',
-    assignedToRole: 'moderator',
-    status: 'Pending',
-    assignedDate: getTodayDateStr(),
-    nextFollowUpDate: '',
-    updatedAt: daysAgoIso(0, 9, 0),
-  },
-  'user-reader-4': {
-    userId: 'user-reader-4',
-    assignedToId: 'user-moderator-1',
-    assignedToName: 'মেহেদী হাসান',
-    assignedToRole: 'moderator',
-    status: 'Pending',
-    assignedDate: getTodayDateStr(),
-    nextFollowUpDate: '',
-    updatedAt: daysAgoIso(0, 9, 0),
-  },
-  'user-reader-7': {
-    userId: 'user-reader-7',
-    assignedToId: 'user-moderator-1',
-    assignedToName: 'মেহেদী হাসান',
-    assignedToRole: 'moderator',
-    status: 'Placed Order',
-    assignedDate: getTodayDateStr(),
-    nextFollowUpDate: '',
-    updatedAt: daysAgoIso(2, 16, 40),
-  },
-};
-
-const DEFAULT_LOGS = [
-  {
-    id: 'FU-1003',
-    userId: 'user-reader-2',
-    userName: 'রাকিব হাসান',
-    userPhone: '01822234567',
-    followedById: 'user-moderator-1',
-    followedByName: 'মেহেদী হাসান',
-    followedByRole: 'moderator',
-    channel: 'Phone Call',
-    outcome: 'Interested - Hot Lead',
-    retargetBooks: 'বুকের ভেতর এক ফালি রোদ',
-    note: 'Customer kept 2 books in cart; requested 25% discount confirmation before placing COD order tonight.',
-    nextFollowUpDate: getTodayDateStr(),
-    createdAt: daysAgoIso(0, 11, 15),
-  },
-  {
-    id: 'FU-1002',
-    userId: 'user-reader-1',
-    userName: 'মাহমুদা রহমান',
-    userPhone: '01711123456',
-    followedById: 'user-moderator-1',
-    followedByName: 'মেহেদী হাসান',
-    followedByRole: 'moderator',
-    channel: 'WhatsApp',
-    outcome: 'Callback Requested',
-    retargetBooks: 'আপনার স্বামীকে আগলে রাখুন',
-    note: 'Asked to call after 5 PM regarding combo pack delivery charge to Dhanmondi.',
-    nextFollowUpDate: getTodayDateStr(),
-    createdAt: daysAgoIso(1, 15, 30),
-  },
-  {
-    id: 'FU-1001',
-    userId: 'user-reader-7',
-    userName: 'আরিফুর রহমান',
-    userPhone: '01988776655',
-    followedById: 'user-admin-1',
-    followedByName: 'আদনান রহমান',
-    followedByRole: 'admin',
-    channel: 'Phone Call',
-    outcome: 'Placed Order',
-    retargetBooks: 'নেককার সঙ্গীর খোঁজে',
-    note: 'Followed up directly on wishlist book; customer confirmed 3 copies for Barishal.',
-    nextFollowUpDate: '',
-    createdAt: daysAgoIso(2, 16, 40),
-  },
-];
 
 function readJson(key, fallback) {
   try {
@@ -174,8 +66,8 @@ export function saveFollowUpSettings({
 }
 
 export function getFollowUpAssignments() {
-  const data = readJson(ASSIGNMENTS_KEY, DEFAULT_ASSIGNMENTS);
-  return data && typeof data === 'object' ? data : DEFAULT_ASSIGNMENTS;
+  const data = readJson(ASSIGNMENTS_KEY, {});
+  return data && typeof data === 'object' ? data : {};
 }
 
 export function assignUserFollowUp({
@@ -253,8 +145,8 @@ export function assignDailyFollowUpBatch({
 }
 
 export function getFollowUpLogs() {
-  const list = readJson(LOGS_KEY, DEFAULT_LOGS);
-  if (!Array.isArray(list)) return DEFAULT_LOGS;
+  const list = readJson(LOGS_KEY, []);
+  if (!Array.isArray(list)) return [];
   return [...list].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -278,7 +170,7 @@ export function addFollowUpLog({
   nextFollowUpDate = '',
 }) {
   if (!userId) return null;
-  const existing = readJson(LOGS_KEY, DEFAULT_LOGS);
+  const existing = getFollowUpLogs();
   const log = {
     id: `FU-${1001 + existing.length}`,
     userId,
@@ -325,24 +217,6 @@ export function getTodayFollowUpStats(moderatorId = '') {
   };
 }
 
-const DEFAULT_CART_SEEDS = {
-  'user-reader-1': [
-    { bookId: 2, quantity: 1 },
-    { bookId: 5, quantity: 2 },
-  ],
-  'user-reader-2': [
-    { bookId: 3, quantity: 1 },
-    { bookId: 6, quantity: 1 },
-  ],
-  'user-reader-3': [{ bookId: 1, quantity: 1 }],
-  'user-reader-4': [
-    { bookId: 4, quantity: 1 },
-    { bookId: 7, quantity: 1 },
-  ],
-  'user-reader-5': [{ bookId: 8, quantity: 2 }],
-  'user-reader-7': [{ bookId: 3, quantity: 1 }],
-};
-
 export function getUserWishlistIds(user) {
   try {
     const stored = localStorage.getItem(`hosonta_wishlist_${user.id}`);
@@ -366,5 +240,5 @@ export function getUserCartItems(user) {
   } catch {
     // ignore invalid json
   }
-  return user.cart || DEFAULT_CART_SEEDS[user.id] || [];
+  return user.cart || [];
 }

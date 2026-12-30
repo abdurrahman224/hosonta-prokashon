@@ -7,8 +7,8 @@ import {
   FiChevronLeft,
   FiChevronRight,
 } from 'react-icons/fi';
-import achievementsData from '../../../data/achievements';
 
+const achievementsData = [];
 const toBn = n => n.toLocaleString('bn-BD');
 
 const arrowClass =

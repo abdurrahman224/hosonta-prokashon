@@ -1,6 +1,3 @@
-import initialBooks from '../data/books'
-import initialManuscripts from '../data/manuscripts'
-
 const BOOKS_KEY = 'hosonta_author_books'
 const MANUSCRIPTS_KEY = 'hosonta_author_manuscripts'
 
@@ -14,7 +11,7 @@ function readStorage(key, fallback) {
 }
 
 export function getStoredBooks() {
-  return readStorage(BOOKS_KEY, initialBooks)
+  return readStorage(BOOKS_KEY, [])
 }
 
 export function saveStoredBooks(books) {
@@ -22,7 +19,7 @@ export function saveStoredBooks(books) {
 }
 
 export function getStoredManuscripts() {
-  return readStorage(MANUSCRIPTS_KEY, initialManuscripts)
+  return readStorage(MANUSCRIPTS_KEY, [])
 }
 
 export function saveStoredManuscripts(manuscripts) {

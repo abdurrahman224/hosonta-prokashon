@@ -70,168 +70,6 @@ const getChannel = entry => {
   return 'manual';
 };
 
-// Set to false to hide the dummy rows and show only real history
-const USE_DUMMY_HISTORY = true;
-
-const DUMMY_STOCK_HISTORY = [
-  {
-    id: 'dummy-1',
-    bookTitle: 'পথের পাঁচালী',
-    unitPrice: 350,
-    delta: -2,
-    reason: 'Counter sale',
-    channel: 'counter',
-    userName: 'Rahim',
-    userRole: 'Employee',
-    previousStock: 24,
-    newStock: 22,
-    createdAt: '2026-11-20T11:45:00',
-  },
-  {
-    id: 'dummy-2',
-    bookTitle: 'হাজার বছর ধরে',
-    unitPrice: 420,
-    delta: -1,
-    reason: 'Online order #1042',
-    channel: 'online',
-    userName: 'Website',
-    userRole: 'Online Store',
-    previousStock: 15,
-    newStock: 14,
-    createdAt: '2026-11-20T10:20:00',
-  },
-  {
-    id: 'dummy-3',
-    bookTitle: 'লালসালু',
-    unitPrice: 280,
-    delta: 30,
-    reason: 'New shipment received',
-    channel: 'manual',
-    userName: 'Admin',
-    userRole: 'Admin',
-    previousStock: 5,
-    newStock: 35,
-    createdAt: '2026-11-19T16:10:00',
-  },
-  {
-    id: 'dummy-4',
-    bookTitle: 'দেবদাস',
-    unitPrice: 200,
-    delta: -3,
-    reason: 'Online order #1039',
-    channel: 'online',
-    userName: 'Website',
-    userRole: 'Online Store',
-    previousStock: 12,
-    newStock: 9,
-    createdAt: '2026-11-19T14:35:00',
-  },
-  {
-    id: 'dummy-5',
-    bookTitle: 'পথের পাঁচালী',
-    unitPrice: 350,
-    delta: -1,
-    reason: 'Counter sale',
-    channel: 'counter',
-    userName: 'Karim',
-    userRole: 'Moderator',
-    previousStock: 25,
-    newStock: 24,
-    createdAt: '2026-11-19T12:05:00',
-  },
-  {
-    id: 'dummy-6',
-    bookTitle: 'শেষের কবিতা',
-    unitPrice: 300,
-    delta: -4,
-    reason: 'Counter sale',
-    channel: 'counter',
-    userName: 'Rahim',
-    userRole: 'Employee',
-    previousStock: 18,
-    newStock: 14,
-    createdAt: '2026-11-18T17:40:00',
-  },
-  {
-    id: 'dummy-7',
-    bookTitle: 'নীল দংশন',
-    unitPrice: 380,
-    delta: -2,
-    reason: 'Online order #1031',
-    channel: 'online',
-    userName: 'Website',
-    userRole: 'Online Store',
-    previousStock: 8,
-    newStock: 6,
-    createdAt: '2026-11-18T13:15:00',
-  },
-  {
-    id: 'dummy-8',
-    bookTitle: 'দেবদাস',
-    unitPrice: 200,
-    delta: -2,
-    reason: 'Damaged copies',
-    channel: 'manual',
-    userName: 'Admin',
-    userRole: 'Admin',
-    previousStock: 14,
-    newStock: 12,
-    createdAt: '2026-11-17T15:00:00',
-  },
-  {
-    id: 'dummy-9',
-    bookTitle: 'হাজার বছর ধরে',
-    unitPrice: 420,
-    delta: 1,
-    reason: 'Customer return',
-    channel: 'manual',
-    userName: 'Karim',
-    userRole: 'Moderator',
-    previousStock: 14,
-    newStock: 15,
-    createdAt: '2026-11-17T11:30:00',
-  },
-  {
-    id: 'dummy-10',
-    bookTitle: 'লালসালু',
-    unitPrice: 280,
-    delta: -5,
-    reason: 'Counter sale',
-    channel: 'counter',
-    userName: 'Rahim',
-    userRole: 'Employee',
-    previousStock: 10,
-    newStock: 5,
-    createdAt: '2026-11-16T18:20:00',
-  },
-  {
-    id: 'dummy-11',
-    bookTitle: 'শেষের কবিতা',
-    unitPrice: 300,
-    delta: -1,
-    reason: 'Online order #1024',
-    channel: 'online',
-    userName: 'Website',
-    userRole: 'Online Store',
-    previousStock: 19,
-    newStock: 18,
-    createdAt: '2026-11-16T09:50:00',
-  },
-  {
-    id: 'dummy-12',
-    bookTitle: 'নীল দংশন',
-    unitPrice: 380,
-    delta: 20,
-    reason: 'New shipment received',
-    channel: 'manual',
-    userName: 'Admin',
-    userRole: 'Admin',
-    previousStock: 0,
-    newStock: 20,
-    createdAt: '2026-11-15T12:00:00',
-  },
-];
-
 const money = value =>
   Number(value || 0).toLocaleString(undefined, {
     minimumFractionDigits: 0,
@@ -410,14 +248,15 @@ function StockManagement() {
     [books, activeTab, category],
   );
 
-  const history = useMemo(() => {
-    if (!USE_DUMMY_HISTORY) return stockHistory;
-    return [...stockHistory, ...DUMMY_STOCK_HISTORY].sort(
-      (a, b) =>
-        new Date(entryDate(b) || 0).getTime() -
-        new Date(entryDate(a) || 0).getTime(),
-    );
-  }, [stockHistory]);
+  const history = useMemo(
+    () =>
+      [...stockHistory].sort(
+        (a, b) =>
+          new Date(entryDate(b) || 0).getTime() -
+          new Date(entryDate(a) || 0).getTime(),
+      ),
+    [stockHistory],
+  );
 
   const filteredHistory = useMemo(
     () =>

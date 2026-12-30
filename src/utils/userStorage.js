@@ -1,6 +1,3 @@
-import initialApplications from '../data/authorApplications'
-import initialReviews from '../data/reviews'
-
 const APPLICATIONS_KEY = 'hosonta_author_applications'
 const ADDRESSES_KEY = 'hosonta_user_addresses'
 const REVIEWS_KEY = 'hosonta_user_reviews'
@@ -16,7 +13,7 @@ function readStorage(key, fallback) {
 }
 
 export function getAuthorApplications() {
-  return readStorage(APPLICATIONS_KEY, initialApplications)
+  return readStorage(APPLICATIONS_KEY, [])
 }
 
 export function saveAuthorApplications(applications) {
@@ -33,7 +30,7 @@ export function saveAddresses(userId, addresses) {
 }
 
 export function getReviews() {
-  return readStorage(REVIEWS_KEY, initialReviews)
+  return readStorage(REVIEWS_KEY, [])
 }
 
 export function saveReviews(reviews) {

@@ -1,12 +1,8 @@
 import DataTable from '../../../components/dashboard/DataTable'
 import PageHeader from '../../../components/dashboard/PageHeader'
-import { useAuth } from '../../../features/auth/useAuth'
-import authors from '../../../data/authors'
-import { PERMISSIONS } from '../../../utils/roles'
 
 function AuthorsList() {
-  const { can } = useAuth()
-  const visibleAuthors = can(PERMISSIONS.AUTHORS_READ) ? authors : []
+  const visibleAuthors = []
 
   return (
     <>

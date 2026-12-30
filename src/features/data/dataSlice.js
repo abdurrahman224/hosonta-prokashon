@@ -1,7 +1,4 @@
 import { createSlice } from '@reduxjs/toolkit'
-import ordersSeed from '../../data/orders'
-import reviewsSeed from '../../data/reviews'
-import { initialPublishers } from '../../data/publishers'
 import { getStoredBooks, saveStoredBooks } from '../../utils/authorStorage'
 
 const ORDERS_KEY = 'hosonta_orders'
@@ -31,18 +28,10 @@ function getStockedBooks() {
 }
 
 function getStoredOrders() {
-  const stored = readStorage(ORDERS_KEY, ordersSeed)
-  const userIdsByName = Object.fromEntries(
-    ordersSeed.filter((order) => order.userId).map((order) => [order.customerName, order.userId]),
-  )
-  const merged = [
-    ...stored,
-    ...ordersSeed.filter((seed) => !stored.some((order) => String(order.id) === String(seed.id))),
-  ]
-  return merged.map((order) => ({
+  const stored = readStorage(ORDERS_KEY, [])
+  return stored.map((order) => ({
     ...order,
     orderType: order.orderType || (order.shopName ? 'counter' : 'online'),
-    userId: order.userId ?? userIdsByName[order.customerName],
     paymentStatus: order.paymentStatus ?? (order.orderType === 'counter' ? 'paid' : 'cod'),
     paymentMethod: order.paymentMethod ?? (order.orderType === 'counter' ? 'cash' : 'cod'),
     statusHistory: order.statusHistory ?? [{ status: order.status, at: `${order.date}T00:00:00.000Z` }],
@@ -50,7 +39,7 @@ function getStoredOrders() {
 }
 
 function getStoredReviews() {
-  const stored = readStorage(REVIEWS_KEY, reviewsSeed)
+  const stored = readStorage(REVIEWS_KEY, [])
   return stored.map((review) => ({
     ...review,
     helpfulBy: Array.isArray(review.helpfulBy) ? review.helpfulBy : [],
@@ -59,11 +48,7 @@ function getStoredReviews() {
 }
 
 function getStoredPublishers() {
-  const stored = readStorage(PUBLISHERS_KEY, initialPublishers)
-  const missing = initialPublishers.filter(
-    (init) => !stored.some((item) => item.name === init.name || item.id === init.id),
-  )
-  return [...stored, ...missing]
+  return readStorage(PUBLISHERS_KEY, [])
 }
 
 function persistStorage(key, value) {

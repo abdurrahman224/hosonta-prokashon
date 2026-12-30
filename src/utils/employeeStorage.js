@@ -10,15 +10,6 @@ export function getTodayDateStr() {
   return `${y}-${m}-${d}`
 }
 
-function getDateDaysAgo(daysAgo) {
-  const d = new Date()
-  d.setDate(d.getDate() - daysAgo)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 function buildIsoForDateAndTime(dateStr, hhmm24) {
   return new Date(`${dateStr}T${hhmm24}:00`).toISOString()
 }
@@ -92,190 +83,12 @@ export function toEmployeeRouteParam(name = '') {
   return encodeURIComponent(String(name).trim().replace(/\s+/g, '-'))
 }
 
-function getInitialProfiles() {
-  const yesterday = getDateDaysAgo(1)
-  return {
-    'user-employee-1': {
-      employeeId: 'user-employee-1',
-      designation: 'Sales & Counter Executive',
-      department: 'Showroom & Online Orders',
-      phone: '01712-345678',
-      joinedDate: '2024-02-10',
-      monthlySalary: 25000,
-      shiftStart: '09:00',
-      shiftEnd: '18:00',
-      emergencyContact: '01811-223344',
-      address: 'Banglabazar, Dhaka-1100',
-      lastWebsiteVisit: buildIsoForDateAndTime(yesterday, '09:04'),
-    },
-    'user-employee-2': {
-      employeeId: 'user-employee-2',
-      designation: 'Inventory & Dispatch Officer',
-      department: 'Warehouse & Logistics',
-      phone: '01819-654321',
-      joinedDate: '2024-07-15',
-      monthlySalary: 22000,
-      shiftStart: '09:30',
-      shiftEnd: '18:30',
-      emergencyContact: '01911-887766',
-      address: 'Sutrapur, Dhaka-1100',
-      lastWebsiteVisit: buildIsoForDateAndTime(getDateDaysAgo(3), '09:42'),
-    },
-  }
-}
-
-function getInitialAttendance() {
-  const d1 = getDateDaysAgo(1)
-  const d2 = getDateDaysAgo(2)
-  const d3 = getDateDaysAgo(3)
-  const d4 = getDateDaysAgo(4)
-  const d5 = getDateDaysAgo(5)
-
-  return [
-    {
-      id: 'att-emp1-1',
-      employeeId: 'user-employee-1',
-      date: d1,
-      websiteVisitAt: buildIsoForDateAndTime(d1, '09:04'),
-      inAt: buildIsoForDateAndTime(d1, '09:06'),
-      outAt: buildIsoForDateAndTime(d1, '18:12'),
-      status: 'Checked Out',
-      note: 'Completed counter settlement and online courier handover.',
-    },
-    {
-      id: 'att-emp1-2',
-      employeeId: 'user-employee-1',
-      date: d2,
-      websiteVisitAt: buildIsoForDateAndTime(d2, '08:57'),
-      inAt: buildIsoForDateAndTime(d2, '09:00'),
-      outAt: buildIsoForDateAndTime(d2, '18:05'),
-      status: 'Checked Out',
-      note: 'Handled Banglabazar shop restock orders.',
-    },
-    {
-      id: 'att-emp1-3',
-      employeeId: 'user-employee-1',
-      date: d3,
-      websiteVisitAt: buildIsoForDateAndTime(d3, '09:11'),
-      inAt: buildIsoForDateAndTime(d3, '09:14'),
-      outAt: buildIsoForDateAndTime(d3, '18:20'),
-      status: 'Checked Out',
-      note: 'Replied to pending customer inquiries.',
-    },
-    {
-      id: 'att-emp1-4',
-      employeeId: 'user-employee-1',
-      date: d4,
-      websiteVisitAt: buildIsoForDateAndTime(d4, '09:02'),
-      inAt: buildIsoForDateAndTime(d4, '09:05'),
-      outAt: buildIsoForDateAndTime(d4, '17:58'),
-      status: 'Checked Out',
-      note: 'Online order packaging and dispatch verification.',
-    },
-    {
-      id: 'att-emp1-5',
-      employeeId: 'user-employee-1',
-      date: d5,
-      websiteVisitAt: buildIsoForDateAndTime(d5, '09:00'),
-      inAt: buildIsoForDateAndTime(d5, '09:03'),
-      outAt: buildIsoForDateAndTime(d5, '18:15'),
-      status: 'Checked Out',
-      note: 'Weekly counter invoice reconciliation.',
-    },
-    {
-      id: 'att-emp2-3',
-      employeeId: 'user-employee-2',
-      date: d3,
-      websiteVisitAt: buildIsoForDateAndTime(d3, '09:42'),
-      inAt: buildIsoForDateAndTime(d3, '09:45'),
-      outAt: buildIsoForDateAndTime(d3, '18:10'),
-      status: 'Checked Out',
-      note: 'Audited warehouse low-stock shelves.',
-    },
-    {
-      id: 'att-emp2-4',
-      employeeId: 'user-employee-2',
-      date: d4,
-      websiteVisitAt: buildIsoForDateAndTime(d4, '09:33'),
-      inAt: buildIsoForDateAndTime(d4, '09:38'),
-      outAt: buildIsoForDateAndTime(d4, '18:25'),
-      status: 'Checked Out',
-      note: 'Received new print batch into stock.',
-    },
-  ]
-}
-
-function getInitialActivities() {
-  const d1 = getDateDaysAgo(1)
-  const d2 = getDateDaysAgo(2)
-  const d3 = getDateDaysAgo(3)
-
-  return [
-    {
-      id: 'act-1',
-      employeeId: 'user-employee-1',
-      type: 'attendance',
-      title: 'Checked Out from Daily Shift',
-      description: 'Shift completed at 06:12 PM (9h 6m).',
-      timestamp: buildIsoForDateAndTime(d1, '18:12'),
-    },
-    {
-      id: 'act-2',
-      employeeId: 'user-employee-1',
-      type: 'order',
-      title: 'Processed Counter & Online Orders',
-      description: 'Confirmed 4 online orders and generated showroom cash memos.',
-      timestamp: buildIsoForDateAndTime(d1, '15:30'),
-    },
-    {
-      id: 'act-3',
-      employeeId: 'user-employee-1',
-      type: 'stock',
-      title: 'Updated Book Stock Levels',
-      description: 'Restocked fast-moving Islamic & novel titles in inventory.',
-      timestamp: buildIsoForDateAndTime(d1, '11:45'),
-    },
-    {
-      id: 'act-4',
-      employeeId: 'user-employee-1',
-      type: 'website',
-      title: 'Visited Employee Portal',
-      description: 'Signed in to the Hosonta Prokashon dashboard.',
-      timestamp: buildIsoForDateAndTime(d1, '09:04'),
-    },
-    {
-      id: 'act-5',
-      employeeId: 'user-employee-1',
-      type: 'order',
-      title: 'Shop Invoice Follow-up',
-      description: 'Recorded partial payment collection for Banglabazar partner shop.',
-      timestamp: buildIsoForDateAndTime(d2, '16:10'),
-    },
-    {
-      id: 'act-6',
-      employeeId: 'user-employee-2',
-      type: 'stock',
-      title: 'Inventory Audit Logged',
-      description: 'Verified physical copy count for 28 published titles.',
-      timestamp: buildIsoForDateAndTime(d3, '14:20'),
-    },
-    {
-      id: 'act-7',
-      employeeId: 'user-employee-2',
-      type: 'website',
-      title: 'Visited Employee Portal',
-      description: 'Logged in to review warehouse stock alerts.',
-      timestamp: buildIsoForDateAndTime(d3, '09:42'),
-    },
-  ]
-}
-
 function readJson(key, fallbackFactory) {
   try {
     const raw = localStorage.getItem(key)
     if (raw) return JSON.parse(raw)
   } catch {
-    // Fallback to initial seed
+    // Use empty defaults when stored data is unavailable
   }
   const initial = fallbackFactory()
   try {
@@ -295,7 +108,7 @@ function writeJson(key, data) {
 }
 
 export function getAllEmployeeProfiles() {
-  return readJson(PROFILES_KEY, getInitialProfiles)
+  return readJson(PROFILES_KEY, () => ({}))
 }
 
 export function getEmployeeProfile(employeeId) {
@@ -303,15 +116,15 @@ export function getEmployeeProfile(employeeId) {
   return (
     all[employeeId] || {
       employeeId,
-      designation: 'Operations Staff',
-      department: 'General Operations',
+      designation: '',
+      department: '',
       phone: '',
-      joinedDate: getTodayDateStr(),
-      monthlySalary: 18000,
+      joinedDate: '',
+      monthlySalary: 0,
       shiftStart: '09:00',
       shiftEnd: '18:00',
       emergencyContact: '',
-      address: 'Dhaka, Bangladesh',
+      address: '',
       lastWebsiteVisit: null,
     }
   )
@@ -334,7 +147,7 @@ export function upsertEmployeeProfile(employeeId, updates) {
 }
 
 export function getAllEmployeeAttendance() {
-  const list = readJson(ATTENDANCE_KEY, getInitialAttendance)
+  const list = readJson(ATTENDANCE_KEY, () => [])
   return [...list].sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date)
     return new Date(b.inAt || b.websiteVisitAt || 0) - new Date(a.inAt || a.websiteVisitAt || 0)
@@ -355,7 +168,7 @@ export function getTodayAttendanceForEmployee(employeeId) {
 }
 
 export function getAllEmployeeActivities() {
-  const list = readJson(ACTIVITIES_KEY, getInitialActivities)
+  const list = readJson(ACTIVITIES_KEY, () => [])
   return [...list].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
 }
 
@@ -365,7 +178,7 @@ export function getEmployeeActivities(employeeId) {
 
 export function logEmployeeActivity(employeeId, { type = 'website', title, description = '' }) {
   if (!employeeId || !title) return null
-  const all = readJson(ACTIVITIES_KEY, getInitialActivities)
+  const all = readJson(ACTIVITIES_KEY, () => [])
   const entry = {
     id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     employeeId,
@@ -391,7 +204,7 @@ export function recordEmployeeWebsiteVisit(employeeId, source = 'Website Portal'
   upsertEmployeeProfile(employeeId, { lastWebsiteVisit: nowIso })
 
   // Ensure today's attendance row stores the website arrival timestamp
-  const attendance = readJson(ATTENDANCE_KEY, getInitialAttendance)
+  const attendance = readJson(ATTENDANCE_KEY, () => [])
   const idx = attendance.findIndex(
     (item) => item.employeeId === employeeId && item.date === today,
   )
@@ -413,7 +226,7 @@ export function checkInEmployee(employeeId, note = '') {
   if (!employeeId) return null
   const nowIso = new Date().toISOString()
   const today = getTodayDateStr()
-  const attendance = readJson(ATTENDANCE_KEY, getInitialAttendance)
+  const attendance = readJson(ATTENDANCE_KEY, () => [])
   const existingIdx = attendance.findIndex(
     (item) => item.employeeId === employeeId && item.date === today,
   )
@@ -456,7 +269,7 @@ export function checkOutEmployee(employeeId, note = '') {
   if (!employeeId) return null
   const nowIso = new Date().toISOString()
   const today = getTodayDateStr()
-  const attendance = readJson(ATTENDANCE_KEY, getInitialAttendance)
+  const attendance = readJson(ATTENDANCE_KEY, () => [])
   const existingIdx = attendance.findIndex(
     (item) => item.employeeId === employeeId && item.date === today,
   )
@@ -498,7 +311,7 @@ export function checkOutEmployee(employeeId, note = '') {
 
 export function saveManualAttendanceRecord(employeeId, { date, inTime, outTime, note }) {
   if (!employeeId || !date) return null
-  const attendance = readJson(ATTENDANCE_KEY, getInitialAttendance)
+  const attendance = readJson(ATTENDANCE_KEY, () => [])
   const inAt = inTime ? buildIsoForDateAndTime(date, inTime) : null
   const outAt = outTime ? buildIsoForDateAndTime(date, outTime) : null
   const status = outAt ? 'Checked Out' : inAt ? 'On Duty' : 'Absent'

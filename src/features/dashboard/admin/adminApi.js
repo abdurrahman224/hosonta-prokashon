@@ -1,4 +1,4 @@
-import { addStoredShop, getStoredShops, updateStoredShop } from '../../../data/shops'
+import { addStoredShop, getStoredShops, updateStoredShop } from '../../../utils/shopStorage'
 import { apiRequest } from '../../../services/apiClient'
 import {
   addAuthorCommission,

@@ -24,8 +24,9 @@ import { booksApi } from '../../../../features/dashboard/books/booksApi';
 import { counterSalesApi } from '../../../../features/dashboard/counterSales/counterSalesApi';
 import { formatCurrency } from '../../../../utils/format';
 import CashMemoModal from './CashMemoModal';
-import { PRESET_COMMISSIONS } from './dummyData';
 import { PAYMENT_METHODS, PUBLISHER, paymentLabel } from './invoiceUtils';
+
+const PRESET_COMMISSIONS = [0, 20, 25, 30, 35, 40, 45];
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -208,8 +209,7 @@ export default function CounterOrderEntry() {
     };
   }, []);
 
-  /* ----- phone suggestions: the shop options list may not include phone
-     numbers, so load missing details quietly in the background (frontend only) ----- */
+
   useEffect(() => {
     const missing = shopOptions.filter(s => s?.id && !s.phone);
     if (missing.length === 0) return undefined;
@@ -1364,10 +1364,10 @@ export default function CounterOrderEntry() {
                   <p className="text-xs font-medium text-gray-700">
                     No books have been added
                   </p>
-                  <p className="mt-0.5 text-[11px] text-gray-500">
+                  {/* <p className="mt-0.5 text-[11px] text-gray-500">
                     Search above or scan a barcode. Press <Kbd>Ctrl K</Kbd> to
                     jump here.
-                  </p>
+                  </p> */}
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-lg border border-gray-200">
@@ -1404,8 +1404,8 @@ export default function CounterOrderEntry() {
                                 {l.title}
                               </span>
                               <span className="block text-[11px] text-gray-500">
-                                {[l.author, l.sku].filter(Boolean).join(' • ')}
-                                {(l.author || l.sku) && ' • '}Stock: {l.stock}
+                                {[l.author].filter(Boolean).join(' • ')}
+                                {(l.author) && ' • '}Stock: {l.stock}
                               </span>
                               {l.qty >= l.stock && (
                                 <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#b54708]">
