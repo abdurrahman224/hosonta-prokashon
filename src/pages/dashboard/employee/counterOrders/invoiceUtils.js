@@ -9,7 +9,7 @@ export const esc = s =>
 
 export const PUBLISHER = {
   name: 'Hosonta Prokashon',
-  address: '38/2 Mannan Bazar (2nd Floor), Banglabazar, Dhaka-1100',
+  address: '38/2 Mannan Market  (2nd Floor), Banglabazar, Dhaka-1100',
   phone: '01628-037591',
   phoneSecondary: '01990000334',
   merchantId: 'SAUYGXNC',
