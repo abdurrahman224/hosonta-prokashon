@@ -83,7 +83,9 @@ function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 10 }}
             onClick={(e) => e.stopPropagation()}
-            className={`my-auto overflow-hidden ${
+            className={`${transparent ? '' : 'my-auto'} ${
+              transparent ? 'overflow-visible' : 'overflow-hidden'
+            } ${
               transparent
                 ? 'relative w-fit max-w-[90vw]'
                 : `w-full rounded-xl border border-line bg-surface text-ink shadow-modal ${
