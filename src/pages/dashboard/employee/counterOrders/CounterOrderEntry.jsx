@@ -4,7 +4,6 @@ import toast from 'react-hot-toast';
 import {
   FiAlertTriangle,
   FiArrowLeft,
-  FiCalendar,
   FiCheck,
   FiChevronRight,
   FiChevronUp,
@@ -24,7 +23,7 @@ import { booksApi } from '../../../../features/dashboard/books/booksApi';
 import { counterSalesApi } from '../../../../features/dashboard/counterSales/counterSalesApi';
 import { formatCurrency } from '../../../../utils/format';
 import CashMemoModal from './CashMemoModal';
-import { PAYMENT_METHODS, PUBLISHER, paymentLabel } from './invoiceUtils';
+import { PAYMENT_METHODS, paymentLabel } from './invoiceUtils';
 
 const PRESET_COMMISSIONS = [0, 20, 25, 30, 35, 40, 45];
 
@@ -83,12 +82,12 @@ function IconField({ icon: Icon, children }) {
   );
 }
 
-function CardHeader({ title, desc, right }) {
+function CardHeader({ title, desc, right, horizontal = false }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3">
-      <div>
+      <div className={horizontal ? 'flex min-w-0 items-baseline gap-2' : ''}>
         <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
-        {desc && <p className="text-xs text-gray-500">{desc}</p>}
+        {desc && <p className={`text-xs text-gray-500 ${horizontal ? 'whitespace-nowrap' : ''}`}>{desc}</p>}
       </div>
       {right}
     </div>
@@ -154,8 +153,6 @@ export default function CounterOrderEntry() {
   const [orderDiscountInput, setOrderDiscountInput] = useState('');
   const [previousDueInput, setPreviousDueInput] = useState('');
   const [payments, setPayments] = useState(() => [newPayment('cash')]);
-  const [paymentDate, setPaymentDate] = useState(todayLocal());
-  const [paymentRef, setPaymentRef] = useState('');
   const [notes, setNotes] = useState('');
 
   // Books
@@ -433,9 +430,6 @@ export default function CounterOrderEntry() {
     : netBill;
   const dueAmount = round2(Math.max(0, netBill - paidAmount)); // this order's own due
   const totalDue = round2(Math.max(0, totalPayable - paidAmount)); // incl. previous due
-  const paymentStatus =
-    dueAmount > 0 ? (paidAmount > 0 ? 'partial' : 'due') : 'paid';
-
   const creditLimit = Number(retailer?.creditLimit) || 0;
   const availableCredit = creditLimit
     ? Math.max(0, creditLimit - previousDue)
@@ -450,8 +444,6 @@ export default function CounterOrderEntry() {
       ).map(p => paymentLabel(p.method)),
     ),
   ].join(' + ');
-
-  const orderNumber = 'AUTO';
 
   /* ----- payments ----- */
   const patchPayment = (id, patch) =>
@@ -508,6 +500,7 @@ export default function CounterOrderEntry() {
           bookId: book.id,
           title: book.title,
           author: book.author || '',
+          cover: book.cover ?? book.coverImage ?? book.image ?? '',
           sku: book.sku || book.isbn || book.barcode || '',
           price: Number(book.price || book.offerPrice || 0),
           quantity: 1,
@@ -659,8 +652,6 @@ export default function CounterOrderEntry() {
     setShopPreviousDue(0);
     setCartItems([]);
     setPayments([newPayment('cash')]);
-    setPaymentRef('');
-    setPaymentDate(todayLocal());
     setPreviousDueInput('');
     setOrderDiscountInput('');
     setNotes('');
@@ -690,16 +681,6 @@ export default function CounterOrderEntry() {
       return 'Select a payment method supported by the counter-order API';
     if (payments.some(p => p.method === 'due' && toNum(p.amount) > 0))
       return 'Due is not a payment method; enter 0 for the due row';
-    const needsTxn = payments.find(p => {
-      const m = String(p.method).toLowerCase();
-      return (
-        ['bkash', 'nagad', 'bank'].some(k => m.includes(k)) &&
-        toNum(p.amount) > 0 &&
-        !p.txnId.trim()
-      );
-    });
-    if (needsTxn)
-      return `Enter the transaction ID for ${paymentLabel(needsTxn.method)}`;
     return null;
   };
 
@@ -961,7 +942,6 @@ export default function CounterOrderEntry() {
             </span>
           ) : null}
         </div> */}
-        
       </div>
 
       {hasDraft && (
@@ -1032,7 +1012,10 @@ export default function CounterOrderEntry() {
                             setTimeout(() => {
                               document
                                 .querySelector('[data-counter-books]')
-                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                ?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'start',
+                                });
                               bookInputRef.current?.focus();
                             }, 250);
                           }
@@ -1051,7 +1034,9 @@ export default function CounterOrderEntry() {
                       <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
                         {shopSearchResults.length === 0 ? (
                           <div className="px-3 py-4 text-center">
-                            <p className="text-xs font-medium text-gray-600">No registered shop found</p>
+                            <p className="text-xs font-medium text-gray-600">
+                              No registered shop found
+                            </p>
                             <button
                               type="button"
                               onClick={() => setIsAddShopOpen(true)}
@@ -1073,21 +1058,26 @@ export default function CounterOrderEntry() {
                                 setTimeout(() => {
                                   document
                                     .querySelector('[data-counter-books]')
-                                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    ?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'start',
+                                    });
                                   bookInputRef.current?.focus();
                                 }, 250);
                               }}
                               className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition hover:bg-gray-50"
                             >
                               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#eff4ff] text-[#465fff]">
-                                <FiShoppingBag size={15} />
+                                {/* <FiShoppingBag size={15} /> */}
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-semibold text-gray-800">
                                   {shop.shopName}
                                 </span>
                                 <span className="block truncate text-[11px] text-gray-500">
-                                  {[shop.phone, shop.address].filter(Boolean).join(' • ') || 'No contact details'}
+                                  {[shop.phone, shop.address]
+                                    .filter(Boolean)
+                                    .join(' • ') || 'No contact details'}
                                 </span>
                               </span>
                               {shop.ownerName && (
@@ -1110,87 +1100,104 @@ export default function CounterOrderEntry() {
                   </button>
                 </div>
               ) : (
-                <div className="grid gap-3 lg:grid-cols-[minmax(260px,1.4fr)_minmax(0,1fr)_auto] lg:items-center">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff4ff] text-[#465fff]">
-                      <FiShoppingBag size={19} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-gray-900">{shopName}</p>
-                      <p className="mt-0.5 truncate text-[11px] text-gray-500">
-                        {[phone, address].filter(Boolean).join(' • ') || 'Registered shop'}
-                      </p>
+                <div className="rounded-lg border border-gray-200 p-3">
+                  <div className="grid gap-3 lg:grid-cols-2 lg:items-center xl:grid-cols-[minmax(240px,1.3fr)_minmax(300px,1.6fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto]">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#eff4ff] text-[#465fff]">
+                        <FiShoppingBag size={19} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-gray-900">
+                          {shopName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-gray-500">
+                          {[phone, address].filter(Boolean).join(' • ') ||
+                            'Registered shop'}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-gray-50 px-3 py-2">
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-gray-50 px-3 py-2">
+                      <div>
+                        <p className="text-[10px] text-gray-500">
+                          Previous due
+                        </p>
+                        <p
+                          className={`text-xs font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}
+                        >
+                          {formatCurrency(previousDue)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-gray-500">Commission</p>
+                        <p className="text-xs font-semibold text-gray-800">
+                          {retailerRate != null && retailerRate !== ''
+                            ? `${retailerRate}%`
+                            : `${globalCommission}%`}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-gray-500">
+                          Credit limit
+                        </p>
+                        <p className="text-xs font-semibold text-gray-800">
+                          {creditLimit
+                            ? formatCurrency(availableCredit)
+                            : 'Not set'}
+                        </p>
+                      </div>
+                    </div>
                     <div>
-                      <p className="text-[10px] text-gray-500">Previous due</p>
-                      <p className={`text-xs font-semibold ${previousDue > 0 ? 'text-[#d92d20]' : 'text-gray-800'}`}>
-                        {formatCurrency(previousDue)}
-                      </p>
+                      <label className={labelCls}>Dat</label>
+                      <input
+                        type="date"
+                        value={orderDate}
+                        onChange={e => setOrderDate(e.target.value)}
+                        className={inputCls}
+                      />
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-500">Commission</p>
-                      <p className="text-xs font-semibold text-gray-800">
-                        {retailerRate != null && retailerRate !== '' ? `${retailerRate}%` : `${globalCommission}%`}
-                      </p>
+                      <label className={labelCls}>Sales Rep.</label>
+                      <input
+                        type="text"
+                        lang="bn"
+                        dir="auto"
+                        value={salesRep}
+                        onCompositionStart={onCompStart}
+                        onCompositionEnd={e => onCompEnd(e, setSalesRep)}
+                        onChange={e => onTextChange(e, setSalesRep)}
+                        placeholder="Optional"
+                        className={inputCls}
+                      />
                     </div>
-                    <div>
-                      <p className="text-[10px] text-gray-500">Credit limit</p>
-                      <p className="text-xs font-semibold text-gray-800">
-                        {creditLimit ? formatCurrency(availableCredit) : 'Not set'}
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedShopId('');
+                        setRetailer(null);
+                        setShopPreviousDue(0);
+                        setPhone('');
+                        setShopName('');
+                        setAddress('');
+                        setEmail('');
+                        setShopSearch('');
+                      }}
+                      className={btnOutline}
+                    >
+                      Change Shop
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedShopId('');
-                      setRetailer(null);
-                      setShopPreviousDue(0);
-                      setPhone('');
-                      setShopName('');
-                      setAddress('');
-                      setEmail('');
-                      setShopSearch('');
-                    }}
-                    className={btnOutline}
-                  >
-                    Change Shop
-                  </button>
-                </div>
-              )}
-
-              {selectedShopId && (
-                <div className="mt-3 grid gap-2 border-t border-gray-100 pt-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_180px]">
-                  <div>
-                    <label className={labelCls}>Date</label>
-                    <input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)} className={inputCls} />
-                  </div>
-                  <div>
-                    <label className={labelCls}>Sales Rep.</label>
-                    <input
-                      type="text"
-                      lang="bn"
-                      dir="auto"
-                      value={salesRep}
-                      onCompositionStart={onCompStart}
-                      onCompositionEnd={e => onCompEnd(e, setSalesRep)}
-                      onChange={e => onTextChange(e, setSalesRep)}
-                      placeholder="Optional"
-                      className={inputCls}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      document.querySelector('[data-counter-books]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      setTimeout(() => bookInputRef.current?.focus(), 250);
-                    }}
-                    className={`${btnPrimary} h-9 self-end`}
-                  >
-                    Add Books
-                  </button>
+                  {/* <div className="mt-3 flex justify-end border-t border-gray-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document.querySelector('[data-counter-books]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        setTimeout(() => bookInputRef.current?.focus(), 250);
+                      }}
+                      className={`${btnPrimary} h-9`}
+                    >
+                      Add Books
+                    </button>
+                  </div> */}
                 </div>
               )}
             </div>
@@ -1201,6 +1208,7 @@ export default function CounterOrderEntry() {
             <CardHeader
               title="Add Books"
               desc={`${lines.length} books • ${totals.copies} copies`}
+              horizontal
               right={
                 lines.length > 0 && (
                   <button
@@ -1213,7 +1221,7 @@ export default function CounterOrderEntry() {
                 )
               }
             />
-            <div className="space-y-3 border-t border-gray-100 p-4">
+            <div className="space-y-2 border-t border-gray-100 p-3">
               {/* Commission & order discount: book → retailer → general priority */}
               <div
                 className="flex flex-wrap items-center gap-x-4 gap-y-2"
@@ -1231,7 +1239,7 @@ export default function CounterOrderEntry() {
                       step="0.5"
                       value={commissionInput}
                       onChange={e => setCommissionInput(e.target.value)}
-                      className={`${cellInputCls} h-9 pr-6 text-right text-sm font-semibold`}
+                      className={`${cellInputCls} h-8 pr-6 text-center text-sm font-semibold`}
                       aria-label="General commission percentage"
                     />
                     <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">
@@ -1265,7 +1273,7 @@ export default function CounterOrderEntry() {
                     value={orderDiscountInput}
                     onChange={e => setOrderDiscountInput(e.target.value)}
                     placeholder="0"
-                    className={`${cellInputCls} h-9 w-24 text-right text-sm font-medium`}
+                    className={`${cellInputCls} h-9 w-24 text-center text-sm font-medium`}
                   />
                 </div>
               </div>
@@ -1375,16 +1383,18 @@ export default function CounterOrderEntry() {
                     <table className="w-full min-w-[780px] text-left">
                       <thead className="border-b border-gray-200 bg-gray-50">
                         <tr className="text-[11px] font-medium text-gray-500">
-                          <th className="px-3 py-2">Book</th>
-                          <th className="px-2 py-2 text-right">MRP</th>
+                          <th className="px-2 py-1.5">Book</th>
+                          <th className="px-2 py-1.5 text-right">MRP</th>
                           <th className="px-2 py-2 text-center">Qty</th>
-                          <th className="px-2 py-2 text-center">Comm. %</th>
-                          <th className="px-2 py-2 text-right">Comm. ৳</th>
-                          <th className="px-2 py-2 text-right">Discount ৳</th>
-                          <th className="px-2 py-2 text-right">
+                          <th className="px-2 py-1.5 text-center">Comm. %</th>
+                          <th className="px-2 py-1.5 text-center">Comm. ৳</th>
+                          <th className="px-2 py-1.5 text-center">
+                            Discount ৳
+                          </th>
+                          <th className="px-2 py-1.5 text-center">
                             Payable / copy
                           </th>
-                          <th className="px-3 py-2 text-right">Subtotal</th>
+                          <th className="px-2 py-1.5 text-center">Subtotal</th>
                           <th className="w-8 py-2 pr-2" />
                         </tr>
                       </thead>
@@ -1400,25 +1410,39 @@ export default function CounterOrderEntry() {
                             }
                           >
                             <td className="px-3 py-2">
-                              <span className="block text-xs font-medium text-gray-800">
-                                {l.title}
-                              </span>
-                              <span className="block text-[11px] text-gray-500">
-                                {[l.author].filter(Boolean).join(' • ')}
-                                {(l.author) && ' • '}Stock: {l.stock}
-                              </span>
-                              {l.qty >= l.stock && (
+                              <div className="flex items-center gap-2">
+                                {l.cover ? (
+                                  <img
+                                    src={l.cover}
+                                    alt=""
+                                    className="h-10 w-7 shrink-0 rounded border border-gray-100 object-cover"
+                                  />
+                                ) : (
+                                  <span className="flex h-10 w-7 shrink-0 items-center justify-center rounded bg-gray-100 text-gray-300">
+                                    <FiShoppingBag size={12} />
+                                  </span>
+                                )}
+                                <span className="min-w-0">
+                                  <span className="block text-xs font-medium text-gray-800">
+                                    {l.title}
+                                  </span>
+                                  <span className="block text-[11px] text-gray-500">
+                                    {l.author && `${l.author} • `}Stock: {l.stock}
+                                  </span>
+                                </span>
+                              </div>
+                              {/* {l.qty >= l.stock && (
                                 <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#b54708]">
                                   <FiAlertTriangle size={10} /> Max stock
                                   reached
                                 </span>
-                              )}
+                              )} */}
                             </td>
                             <td className="px-2 py-2 text-right text-xs text-gray-600">
                               ৳{l.price}
                             </td>
                             <td className="px-2 py-2">
-                              <div className="mx-auto flex w-24 items-center gap-1">
+                              <div className="mx-auto flex w-24 items-center gap-1 md:w-32 lg:w-36">
                                 <button
                                   type="button"
                                   onClick={() => stepQuantity(l, -1)}
@@ -1469,25 +1493,27 @@ export default function CounterOrderEntry() {
                                 </span>
                               </div>
                             </td>
-                            <td className="px-2 py-2 text-right text-xs text-[#d92d20]">
+                            <td className="px-2 py-2 text-center text-xs text-[#d92d20]">
                               {l.commissionAmt > 0
                                 ? `− ${l.commissionAmt}`
                                 : '0'}
                             </td>
                             <td className="px-2 py-2">
-                              <input
-                                type="number"
-                                min="0"
-                                value={l.discount || ''}
-                                placeholder="0"
-                                onChange={e =>
-                                  setItemDiscount(l, e.target.value)
-                                }
-                                className={`${cellInputCls} ml-auto w-20 text-right`}
-                              />
+                              <div className="mx-auto w-20">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={l.discount || ''}
+                                  placeholder="0"
+                                  onChange={e =>
+                                    setItemDiscount(l, e.target.value)
+                                  }
+                                  className={`${cellInputCls} text-center`}
+                                />
+                              </div>
                             </td>
                             <td className="px-2 py-2">
-                              <div className="relative ml-auto w-24">
+                              <div className="relative mx-auto w-20">
                                 <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">
                                   ৳
                                 </span>
@@ -1499,11 +1525,11 @@ export default function CounterOrderEntry() {
                                   onChange={e =>
                                     setDiscountPrice(l, e.target.value)
                                   }
-                                  className={`${cellInputCls} pl-5 text-right font-medium`}
+                                  className={`${cellInputCls} pl-5 text-center font-medium`}
                                 />
                               </div>
                             </td>
-                            <td className="px-3 py-2 text-right text-xs font-medium text-gray-800">
+                            <td className="px-3 py-2 text-center text-xs font-medium text-gray-800">
                               {formatCurrency(l.lineTotal)}
                             </td>
                             <td className="py-2 pr-2 text-right">
@@ -1524,12 +1550,12 @@ export default function CounterOrderEntry() {
                 </div>
               )}
 
-              {lines.length > 0 && (
+              {/* {lines.length > 0 && (
                 <p className="text-[11px] text-gray-500">
                   Editing the commission or payable price changes only that
                   book. Click a row and press <Kbd>Delete</Kbd> to remove it.
                 </p>
-              )}
+              )} */}
             </div>
           </div>
 
@@ -1554,7 +1580,11 @@ export default function CounterOrderEntry() {
               {payments.map((p, idx) => (
                 <div
                   key={p.id}
-                  className="grid gap-2 rounded-lg border border-gray-200 p-2.5 sm:grid-cols-[1.2fr_1fr_1fr_auto]"
+                  className={`grid gap-2 rounded-lg border border-gray-200 p-2.5 ${
+                    idx === 0
+                      ? 'sm:grid-cols-[1fr_1fr_1fr_1fr_auto]'
+                      : 'sm:grid-cols-[1fr_1fr_auto]'
+                  }`}
                 >
                   <div>
                     <label className={labelCls}>Method</label>
@@ -1595,7 +1625,37 @@ export default function CounterOrderEntry() {
                       className={`${inputCls} font-medium`}
                     />
                   </div>
-                  <div>
+                  {idx === 0 && (
+                    <>
+                      <div>
+                        <label className={labelCls}>Previous due</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={
+                            previousDueInput === ''
+                              ? previousDueAuto || ''
+                              : previousDueInput
+                          }
+                          onChange={e => setPreviousDueInput(e.target.value)}
+                          placeholder="0"
+                          className={`${inputCls} font-medium ${previousDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
+                        />
+                        <p className="mt-0.5 text-[11px] text-gray-500">
+                          {previousDueAuto > 0
+                            ? 'Taken from earlier orders; can be changed'
+                            : 'Enter the previous due, if any'}
+                        </p>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Received by</label>
+                        <div className="flex h-9 items-center rounded-lg bg-gray-50 px-3 text-sm text-gray-700">
+                          {currentUser?.name || 'Counter Staff'}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {/* <div>
                     <label className={labelCls}>Transaction ID</label>
                     <input
                       type="text"
@@ -1606,7 +1666,7 @@ export default function CounterOrderEntry() {
                       placeholder="bKash / bank TrxID"
                       className={inputCls}
                     />
-                  </div>
+                  </div> */}
                   <div className="flex items-end">
                     <button
                       type="button"
@@ -1621,28 +1681,7 @@ export default function CounterOrderEntry() {
                 </div>
               ))}
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className={labelCls}>Previous due</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={
-                      previousDueInput === ''
-                        ? previousDueAuto || ''
-                        : previousDueInput
-                    }
-                    onChange={e => setPreviousDueInput(e.target.value)}
-                    placeholder="0"
-                    className={`${inputCls} font-medium ${previousDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
-                  />
-                  <p className="mt-0.5 text-[11px] text-gray-500">
-                    {previousDueAuto > 0
-                      ? 'Taken from earlier orders; can be changed'
-                      : 'Enter the previous due, if any'}
-                  </p>
-                </div>
-                <div>
+              {/* <div>
                   <label className={labelCls}>Payment date</label>
                   <IconField icon={FiCalendar}>
                     <input
@@ -1662,27 +1701,18 @@ export default function CounterOrderEntry() {
                     placeholder="Optional"
                     className={inputCls}
                   />
-                </div>
-              </div>
+                </div> */}
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Received by</label>
-                  <div className="flex h-9 items-center rounded-lg bg-gray-50 px-3 text-sm text-gray-700">
-                    {currentUser?.name || 'Counter Staff'}
-                  </div>
-                </div>
-                <div>
-                  <label className={labelCls}>Note</label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={e => setNotes(e.target.value)}
-                    placeholder="Example: Banglabazar invoice"
-                    className={inputCls}
-                  />
-                </div>
-              </div>
+              {/* <div>
+                <label className={labelCls}>Note</label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="Example: Banglabazar invoice"
+                  className={inputCls}
+                />
+              </div> */}
 
               {overCredit && (
                 <p className="flex items-center gap-2 rounded-lg bg-[#fef3f2] px-3 py-1.5 text-xs text-[#d92d20]">
@@ -1692,10 +1722,29 @@ export default function CounterOrderEntry() {
               )}
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" onClick={saveDraft} className={btnOutline}>
+              <FiSave size={14} /> Save Draft
+            </button>
+            <button type="button" onClick={resetForm} className={btnOutline}>
+              <FiRotateCcw size={14} /> Clear Form
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={!lines.length || submitting}
+              className={`${btnPrimary} hidden lg:inline-flex`}
+            >
+              <FiCheck size={15} />{' '}
+              {submitting ? 'Creating Order...' : 'Confirm Order'}{' '}
+              <Kbd>F8</Kbd>
+            </button>
+          </div>
         </div>
 
-        {/* ============ BILL MEMO: bottom of the full-width workflow ============ */}
-        <aside className="min-w-0">
+        {/* Bill Summary preview is disabled; the final memo appears after confirmation. */}
+        {/* <aside className="min-w-0">
           <div className={cardCls}>
             <CardHeader
               title="Bill Summary"
@@ -1718,7 +1767,6 @@ export default function CounterOrderEntry() {
               }
             />
             <div className="border-t border-gray-100 p-4">
-              {/* Invoice preview */}
               <div className="border-b border-black pb-2 text-center">
                 {PUBLISHER.logo && (
                   <img
@@ -1730,7 +1778,9 @@ export default function CounterOrderEntry() {
                 <h3 className="text-[22px] font-black leading-none text-gray-900">
                   {PUBLISHER.name}
                 </h3>
-                <p className="mt-1 text-[10px] text-gray-600">{PUBLISHER.address}</p>
+                <p className="mt-1 text-[10px] text-gray-600">
+                  {PUBLISHER.address}
+                </p>
                 <p className="text-[10px] text-gray-600">
                   Mobile: {PUBLISHER.phone} / {PUBLISHER.phoneSecondary}
                 </p>
@@ -1821,7 +1871,6 @@ export default function CounterOrderEntry() {
                 must be cleared within the agreed period.
               </p>
 
-              {/* Actions */}
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -1853,7 +1902,7 @@ export default function CounterOrderEntry() {
               </div>
             </div>
           </div>
-        </aside>
+        </aside> */}
       </div>
 
       {/* Mobile bottom bill bar */}
