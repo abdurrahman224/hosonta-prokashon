@@ -5,21 +5,6 @@ export default function CashMemoModal({ order, onClose }) {
   if (!order) return null
 
   const items = Array.isArray(order.items) ? order.items : []
-  const subtotal = Number(
-    order.subtotal ??
-      order.grossAmount ??
-      items.reduce(
-        (s, i) =>
-          s +
-          Number(i.unitPrice ?? i.price ?? i.book?.price ?? 0) *
-            Number(i.quantity ?? i.qty ?? 1),
-        0,
-      ),
-  )
-  const commission = Number(order.commissionRate ?? order.commission ?? 0)
-  const commissionDeduction = Number(
-    order.commissionAmount ?? Math.round((subtotal * commission) / 100),
-  )
   const total = Number(
     order.totalAmount ??
       order.total ??
@@ -68,69 +53,58 @@ export default function CashMemoModal({ order, onClose }) {
         </div>
 
         {/* Printable Receipt */}
-        <div className="invoice-text-4 p-6 text-[4px] text-gray-800 md:p-8 print:p-4">
-          <div className="border-b border-gray-300 pb-3 text-center">
-            <h1 className="font-heading text-[4px] font-bold tracking-tight text-gray-900">
+        <div className="mx-auto max-w-[190mm] p-6 text-[12px] text-gray-900 print:p-0">
+          <div className="text-center">
+            {PUBLISHER.logo && (
+              <img
+                src={PUBLISHER.logo}
+                alt=""
+                className="mx-auto mb-2 h-14 object-contain"
+              />
+            )}
+            <h1 className="font-heading text-[30px] font-black leading-none tracking-tight text-gray-900">
               {PUBLISHER.name}
             </h1>
-            <p className="text-[4px] text-gray-500">
-              {PUBLISHER.address} • Phone: {PUBLISHER.phone}
+            <p className="mt-2 text-[11px] text-gray-700">
+              {PUBLISHER.address}
             </p>
-            <span className="mt-1.5 inline-block rounded bg-gray-100 px-3 py-0.5 text-[4px] font-bold uppercase tracking-wider text-gray-700">
-              Counter Cash Memo / Invoice
-            </span>
+            <p className="mt-0.5 text-[11px] text-gray-700">
+              Mobile: {PUBLISHER.phone} / {PUBLISHER.phoneSecondary}
+            </p>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 text-[4px]">
-            <div>
-              <p>
-                <strong>Shop:</strong> {shopName}
-              </p>
-              {/* Receiver / representative name is not needed for counter sales.
-              {repName && (
-                <p>
-                  <strong>Representative:</strong> {repName}
-                </p>
-              )}
-              */}
-              <p>
-                <strong>Phone:</strong> {phone}
-              </p>
-              <p>
-                <strong>Address:</strong> {address}
-              </p>
+          <div className="mt-2">
+            <div className="border-b border-black py-2 text-center text-[15px] font-bold">
+              Invoice
             </div>
-            <div className="text-right">
-              <p>
-                <strong>Memo No:</strong>{' '}
-                {order.orderNo || order.orderNumber || order.id}
-              </p>
-              <p>
-                <strong>Date:</strong> {formattedDate}
-              </p>
-              <p>
-                <strong>Payment:</strong> {order.paymentMethod || 'CASH'}
-              </p>
-              {/* {order.servedBy && (
-                <p>
-                  <strong>Served By:</strong> {order.servedBy}
-                </p>
-              )} */}
-            </div>
-          </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border border-gray-200 text-left text-[4px]">
+            <div className="grid grid-cols-[1fr_auto] gap-6 py-3">
+              <div className="leading-5">
+                <p className="font-bold">
+                  {order.orderNo || order.orderNumber || order.id}
+                </p>
+                <p className="font-bold">{shopName}</p>
+                <p className="font-bold">Phone: {phone}</p>
+                <p className="font-bold">{address}</p>
+              </div>
+              <div className="text-right font-bold leading-5">
+                {formattedDate}
+                <p className="mt-2">Merchant ID: {PUBLISHER.merchantId}</p>
+              </div>
+            </div>
+
+            <table className="w-full border-collapse text-[12px]">
               <thead>
-                <tr className="border-b border-gray-200 bg-gray-50 font-bold">
-                  <th className="w-8 px-2 py-2 text-center">#</th>
-                  <th className="px-2 py-2">Book Name</th>
-                  <th className="px-2 py-2 text-center">Quantity</th>
-                  <th className="px-2 py-2 text-right">Price (৳)</th>
-                  <th className="px-2 py-2 text-right">Total (৳)</th>
+                <tr className="border-b border-black font-bold">
+                  <th className="px-1 py-2 text-left">Sl</th>
+                  <th className="px-1 py-2 text-left">Product</th>
+                  <th className="px-1 py-2 text-right">Qty</th>
+                  <th className="px-1 py-2 text-right">Unit Price</th>
+                  <th className="px-1 py-2 text-right">Dis. Price</th>
+                  <th className="px-1 py-2 text-right">Subtotal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
+              <tbody>
                 {items.map((item, index) => {
                   const title = item.book?.title || item.title || 'Book';
                   const price = Number(
@@ -140,58 +114,58 @@ export default function CashMemoModal({ order, onClose }) {
                   const lineTotal = Number(
                     item.lineTotal ?? item.total ?? price * qty,
                   );
+                  const netPrice = Number(
+                    item.netPrice ?? item.disPrice ?? item.salePrice ?? price,
+                  );
                   return (
-                    <tr key={item.id || index}>
-                      <td className="px-2 py-2 text-center text-gray-400">
-                        {index + 1}
-                      </td>
-                      <td className="px-2 py-2 font-medium">{title}</td>
-                      <td className="px-2 py-2 text-center font-bold">{qty}</td>
-                      <td className="px-2 py-2 text-right">{price}</td>
-                      <td className="px-2 py-2 text-right font-semibold">
-                        {lineTotal}
-                      </td>
+                    <tr key={item.id || index} className="border-b border-dotted border-gray-500">
+                      <td className="px-1 py-2">{index + 1}</td>
+                      <td className="px-1 py-2">{title}</td>
+                      <td className="px-1 py-2 text-right">{qty}</td>
+                      <td className="px-1 py-2 text-right">{price}</td>
+                      <td className="px-1 py-2 text-right">{netPrice}</td>
+                      <td className="px-1 py-2 text-right font-bold">{lineTotal}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
 
-          <div className="mt-3 flex justify-end text-[4px]">
-            <div className="w-56 space-y-1">
-              <div className="flex justify-between text-gray-600">
-                <span>Subtotal:</span>
-                <span>৳{subtotal}</span>
+            <div className="ml-auto w-64 pt-2 text-[12px]">
+              <div className="flex justify-between py-1">
+                <span>Round Off:</span>
+                <span>৳0</span>
               </div>
-              <div className="flex justify-between text-rose-600">
-                <span>Commission Discount ({commission}%):</span>
-                <span>- ৳{commissionDeduction}</span>
-              </div>
-              <div className="flex justify-between border-t border-gray-300 pt-1 text-[4px] font-bold text-gray-900">
-                <span>Grand Total:</span>
+              <div className="flex justify-between border-b border-dashed border-gray-500 py-2 text-[14px] font-bold">
+                <span>Total:</span>
                 <span>৳{total}</span>
               </div>
-              <div className="flex justify-between text-emerald-700">
-                <span>Paid:</span>
-                <span>৳{paid}</span>
-              </div>
-              {due > 0 && (
-                <div className="flex justify-between font-bold text-rose-600">
-                  <span>Due:</span>
-                  <span>৳{due}</span>
-                </div>
-              )}
             </div>
-          </div>
 
-          <div className="mt-10 grid grid-cols-2 gap-4 text-center text-[4px] text-gray-400">
-            <div className="border-t border-dashed border-gray-300 pt-1">
-              Customer Signature
+            <div className="mt-2 grid grid-cols-3 border-b border-dotted border-gray-500 pb-2 text-center">
+              <div>
+                <span>Previous Due:</span>
+                <b className="block">৳0</b>
+              </div>
+              <div>
+                <span>Total Bill:</span>
+                <b className="block">৳{total}</b>
+              </div>
+              <div>
+                <span>Paid ({order.paymentMethod || 'CASH'}):</span>
+                <b className="block">৳{paid}</b>
+              </div>
             </div>
-            <div className="border-t border-dashed border-gray-300 pt-1">
-              Authorized Signature
+            <div className="ml-auto w-64 border-b border-dashed border-gray-500 py-2 text-[14px] font-bold">
+              <div className="flex justify-between">
+                <span>Total Due:</span>
+                <span>৳{due}</span>
+              </div>
             </div>
+
+            <p className="mt-3 text-center text-[11px]">
+              পণ্য হাতে পেয়ে যাচাই করে নিন। বিক্রি করা পণ্য ফেরত নেওয়া হবে না।
+            </p>
           </div>
         </div>
       </div>
