@@ -100,10 +100,17 @@ function extractErrorMessage(payload, status, authRequired, endpoint) {
   if (status === 401 && authRequired) {
     return SESSION_EXPIRED_MESSAGE
   }
+  if (status === 409 && endpoint === '/author-applications') {
+    return 'Application already submitted.'
+  }
   if (status === 409 && endpoint === '/auth/register') {
     return 'এই ইমেইল অথবা ফোন নম্বর দিয়ে ইতিমধ্যে অ্যাকাউন্ট রয়েছে।'
   }
   if (payload && typeof payload === 'object') {
+    const nestedMessage = payload.data?.message
+    if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
+      return nestedMessage
+    }
     if (Array.isArray(payload.message) && payload.message.length > 0) {
       return [...new Set(payload.message.map(String))].join(' • ')
     }

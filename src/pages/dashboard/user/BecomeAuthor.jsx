@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiCheckCircle, FiFeather, FiRefreshCw, FiSend } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Skeleton from '../../../components/common/Skeleton';
@@ -8,12 +8,38 @@ import { userApi } from '../../../features/dashboard/user/userApi';
 const inputCls =
   'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-dark outline-none transition focus:border-primary sm:text-sm';
 
+function getAuthorApplicationError(err) {
+  const message = String(err?.message || '').trim();
+  const status = Number(err?.status);
+
+  if (status === 400) {
+    return message || 'Required field বা sample ভুল।';
+  }
+  if (status === 409) {
+    return message || 'Application already submitted.';
+  }
+  if (status === 403) {
+    return message || 'Permission নেই।';
+  }
+  if (status === 401) {
+    return message || 'আবার লগইন করুন।';
+  }
+  if (status >= 500) {
+    return 'Server সমস্যা। পরে চেষ্টা করুন।';
+  }
+  if (!message || /failed to fetch|networkerror|load failed/i.test(message)) {
+    return 'Network/API connection error.';
+  }
+  return message;
+}
+
 function BecomeAuthor() {
   const { currentUser } = useAuth();
   const [application, setApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   const [form, setForm] = useState({
     fullName: currentUser?.name ?? '',
@@ -46,7 +72,9 @@ function BecomeAuthor() {
         });
       }
     } catch (err) {
-      setLoadError(err?.message || 'আবেদনের তথ্য লোড করা যায়নি।');
+      const message = getAuthorApplicationError(err);
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -66,7 +94,7 @@ function BecomeAuthor() {
 
   const submit = async event => {
     event.preventDefault();
-    if (isPending || isApproved || submitting) return;
+    if (isPending || isApproved || submitting || submitLockRef.current) return;
 
     if (
       !form.fullName.trim() ||
@@ -76,19 +104,20 @@ function BecomeAuthor() {
       !form.writingSince.trim() ||
       !form.writingSample.trim()
     ) {
-      toast.error('Please fill in all required fields.');
+      toast.error('Required fields দিন।');
       return;
     }
 
     if (form.writingSample.trim().length < 20) {
-      toast.error('Writing sample must be at least 20 characters.');
+      toast.error('Sample কমপক্ষে ২০ অক্ষর।');
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       const response = await userApi.submitAuthorApplication(form);
-      const created = response?.data || {
+      const created = response?.data?.data || response?.data || response || {
         ...form,
         status: 'PENDING',
         createdAt: new Date().toISOString(),
@@ -96,8 +125,9 @@ function BecomeAuthor() {
       setApplication(created);
       toast.success('Author application submitted.');
     } catch (err) {
-      toast.error(err?.message || 'আবেদন জমা দেওয়া যায়নি।');
+      toast.error(getAuthorApplicationError(err));
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -176,6 +206,7 @@ function BecomeAuthor() {
             Full Name *
             <input
               type="text"
+              required
               value={form.fullName}
               onChange={e => update('fullName', e.target.value)}
               placeholder="Your name"
@@ -188,6 +219,7 @@ function BecomeAuthor() {
             Email *
             <input
               type="email"
+              required
               value={form.email}
               onChange={e => update('email', e.target.value)}
               placeholder="you@example.com"
@@ -200,6 +232,7 @@ function BecomeAuthor() {
             Phone Number *
             <input
               type="tel"
+              required
               value={form.phone}
               onChange={e => update('phone', e.target.value)}
               placeholder="01XXXXXXXXX"
@@ -212,6 +245,7 @@ function BecomeAuthor() {
             Writing Since *
             <input
               type="text"
+              required
               value={form.writingSince}
               onChange={e => update('writingSince', e.target.value)}
               placeholder="e.g. 2020 or 4 years"
@@ -224,6 +258,7 @@ function BecomeAuthor() {
             Address *
             <input
               type="text"
+              required
               value={form.address}
               onChange={e => update('address', e.target.value)}
               placeholder="House, road, area, city"
@@ -261,6 +296,7 @@ function BecomeAuthor() {
           Writing Sample *
           <textarea
             rows={4}
+            required
             value={form.writingSample}
             onChange={e => update('writingSample', e.target.value)}
             placeholder="Share a short writing sample (minimum 20 characters)..."
@@ -273,6 +309,7 @@ function BecomeAuthor() {
           <button
             type="submit"
             disabled={isPending || isApproved || submitting}
+            aria-busy={submitting}
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-dark transition hover:bg-primary-hover disabled:opacity-50"
           >
             <FiSend size={13} />{' '}
