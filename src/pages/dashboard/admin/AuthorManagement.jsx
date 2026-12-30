@@ -18,6 +18,7 @@ import {
 } from 'react-icons/fi';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Pagination from '../../../components/common/Pagination';
+import InvoiceWatermark from '../../../components/common/InvoiceWatermark';
 import Skeleton from '../../../components/common/Skeleton';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
@@ -1168,7 +1169,8 @@ export default function AuthorManagement() {
               </div>
             </div>
 
-            <div id="author-payment-invoice" className="p-6 text-xs text-slate-800 space-y-4">
+            <div id="author-payment-invoice" className="invoice-watermark relative isolate p-6 text-xs text-slate-800 space-y-4">
+              <InvoiceWatermark />
               <div className="border-b border-slate-300 pb-3 text-center">
                 <h2 className="font-heading text-xl font-bold text-slate-900">
                   Hosonta Prokashon

@@ -1,3 +1,8 @@
+import {
+  INVOICE_WATERMARK_CSS,
+  INVOICE_WATERMARK_HTML,
+} from '../../../../utils/invoiceWatermark'
+
 export const esc = s =>
   String(s ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
@@ -39,6 +44,7 @@ export function buildInvoiceHtml(d) {
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <title>Invoice - ${esc(d.shopName)}</title>
 <style>
+ ${INVOICE_WATERMARK_CSS}
  @page{size:A4 portrait;margin:12mm}
  body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#111;margin:0;padding:18mm 14mm;font-size:12px}
  .sheet{max-width:180mm;margin:auto}
@@ -73,7 +79,7 @@ export function buildInvoiceHtml(d) {
  .brand{position:fixed;bottom:14mm;left:14mm;right:14mm;display:flex;justify-content:space-between;color:#777;font-size:10px}
  @media print{body{padding:0}}
 </style></head><body>
-<div class="sheet">
+<div class="sheet invoice-watermark">${INVOICE_WATERMARK_HTML}
 <div class="pub"><h1>${esc(PUBLISHER.name)}</h1><p>${esc(PUBLISHER.address)}</p><p>Mobile: ${esc(PUBLISHER.phone)} / ${esc(PUBLISHER.phoneSecondary)}</p></div>
 <div class="invoice-title">Invoice</div>
 <div class="order-meta">

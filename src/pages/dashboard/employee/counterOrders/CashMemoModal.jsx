@@ -1,4 +1,5 @@
 import { FiPrinter, FiX } from 'react-icons/fi'
+import InvoiceWatermark from '../../../../components/common/InvoiceWatermark'
 import { PUBLISHER } from './invoiceUtils'
 
 export default function CashMemoModal({ order, onClose }) {
@@ -53,7 +54,8 @@ export default function CashMemoModal({ order, onClose }) {
         </div>
 
         {/* Printable Receipt */}
-        <div className="mx-auto max-w-[190mm] p-6 text-[12px] text-gray-900 print:p-0">
+        <div className="invoice-watermark relative isolate mx-auto max-w-[190mm] p-6 text-[12px] text-gray-900 print:p-0">
+          <InvoiceWatermark />
           <div className="text-center">
             {PUBLISHER.logo && (
               <img

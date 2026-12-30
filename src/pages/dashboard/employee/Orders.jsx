@@ -38,6 +38,10 @@ import { ordersApi } from '../../../features/dashboard/employee/ordersApi';
 import { courierApi } from '../../../features/dashboard/courier/courierApi';
 import { formatCurrency, toEnglishDigits } from '../../../utils/format';
 import { getKpiTone } from '../../../utils/statCardTones';
+import {
+  INVOICE_WATERMARK_CSS,
+  INVOICE_WATERMARK_HTML,
+} from '../../../utils/invoiceWatermark';
 import { PUBLISHER } from './counterOrders/invoiceUtils';
 
 /* ------------------------------------------------------------------ */
@@ -564,6 +568,7 @@ tbody tr:last-child td{border-bottom:1px solid #111}
 .box{border:2px solid #111;padding:14px;margin-bottom:16px;max-width:420px}
 .muted{color:#666}
 @media print{body{padding:0}}
+${INVOICE_WATERMARK_CSS}
 </style>`;
 
 function openPrint(html, title) {
@@ -596,7 +601,7 @@ function invoiceHtml(row) {
     `Merchant ID: ${esc(merchantId)}`,
     consignmentId ? `Consignment ID: ${esc(consignmentId)}` : '',
   ].filter(Boolean).join('<br/>');
-  return `<div class="page"><div class="sheet">
+  return `<div class="page"><div class="sheet invoice-watermark">${INVOICE_WATERMARK_HTML}
 <div class="pub"><h1>${esc(PUBLISHER.name)}</h1><p>${esc(PUBLISHER.address)}</p><p>Mobile: ${esc(PUBLISHER.phone)} । ${esc(PUBLISHER.phoneSecondary)}</p></div>
 <div class="invoice-title">Invoice</div>
 <div class="order-meta">

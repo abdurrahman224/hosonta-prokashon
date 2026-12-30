@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fi';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import ConfirmModal from '../../../components/dashboard/ConfirmModal';
+import InvoiceWatermark from '../../../components/common/InvoiceWatermark';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import StarRating from '../../../components/reviews/StarRating';
 import { useAuth } from '../../../features/auth/useAuth';
@@ -624,8 +625,9 @@ function Invoice({ order, items, amounts, shipping }) {
   return (
     <article
       id="invoice-print"
-      className="hidden print:absolute print:left-0 print:top-0 print:w-full print:border-0 print:bg-white print:p-8 print:shadow-none"
+      className="invoice-watermark relative isolate hidden print:absolute print:left-0 print:top-0 print:w-full print:border-0 print:bg-white print:p-8 print:shadow-none"
     >
+      <InvoiceWatermark />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="font-heading text-xl font-bold text-dark sm:text-3xl">

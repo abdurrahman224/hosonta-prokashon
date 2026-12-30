@@ -24,6 +24,7 @@ import { FaWhatsapp } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Pagination from '../../../components/common/Pagination'
+import InvoiceWatermark from '../../../components/common/InvoiceWatermark'
 import Skeleton, { TableSkeletonRows } from '../../../components/common/Skeleton'
 import AddShopModal from '../../../components/dashboard/AddShopModal'
 import ConfirmModal from '../../../components/dashboard/ConfirmModal'
@@ -523,10 +524,11 @@ function CounterOrderInvoiceModal({
 
           {/* Printable Cash Memo */}
           <div
-            className={`rounded-2xl border border-dark/15 bg-white p-4 text-dark shadow-xs sm:p-8 print:border-none print:p-0 ${
+            className={`invoice-watermark relative isolate rounded-2xl border border-dark/15 bg-white p-4 text-dark shadow-xs sm:p-8 print:border-none print:p-0 ${
               activeTab === 'invoice' ? 'block' : 'hidden print:block'
             }`}
           >
+            <InvoiceWatermark />
             <div className="border-b-2 border-dark/80 pb-4 text-center">
               <h2 className="font-heading text-xl font-bold tracking-tight text-dark sm:text-3xl">
                 {COMPANY.name}

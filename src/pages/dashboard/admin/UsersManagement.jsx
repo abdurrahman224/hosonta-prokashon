@@ -27,6 +27,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import { TableSkeletonRows } from '../../../components/common/Skeleton';
+import InvoiceWatermark from '../../../components/common/InvoiceWatermark';
 import FollowUpModal from '../../../components/dashboard/FollowUpModal';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
@@ -653,8 +654,9 @@ function OrderDetailsInvoiceModal({ order, user, allBooks, onClose }) {
             {/* The printable invoice element */}
             <article
               id="invoice-printable"
-              className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm print:max-w-none print:border-none print:shadow-none print:p-0"
+              className="invoice-watermark relative isolate mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm print:max-w-none print:border-none print:shadow-none print:p-0"
             >
+              <InvoiceWatermark />
               {/* Invoice Header */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-slate-200 pb-6">
                 <div>
