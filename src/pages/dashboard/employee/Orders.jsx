@@ -391,6 +391,30 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     rawOrder.courierName ||
     '';
   const trackingNo = rawOrder.trackingNo || rawOrder.trackingId || '';
+  const shipmentObj =
+    rawOrder.shipment && typeof rawOrder.shipment === 'object'
+      ? rawOrder.shipment
+      : rawOrder.courierShipment && typeof rawOrder.courierShipment === 'object'
+        ? rawOrder.courierShipment
+        : null;
+  const consignmentId =
+    rawOrder.consignmentId ||
+    shipmentObj?.consignmentId ||
+    '';
+  const merchantId =
+    rawOrder.merchantId ||
+    rawOrder.merchantOrderId ||
+    rawOrder.merchantInvoiceId ||
+    shipmentObj?.merchantId ||
+    shipmentObj?.merchantOrderId ||
+    '';
+  const parcelId =
+    rawOrder.parcelId ||
+    rawOrder.trackingCode ||
+    shipmentObj?.parcelId ||
+    shipmentObj?.trackingCode ||
+    trackingNo ||
+    '';
 
   const staffObj =
     rawOrder.assignedStaff || rawOrder.staff || rawOrder.assignedTo || null;
@@ -450,6 +474,9 @@ function buildRow(rawOrder, books = [], pinnedSet, printedSet) {
     courierId,
     courier: courierName,
     tracking: trackingNo,
+    consignmentId,
+    merchantId,
+    parcelId,
     staffId,
     staff: staffName,
     district,
@@ -504,16 +531,39 @@ function canOrderMove(row, to) {
 /* ------------------------------------------------------------------ */
 
 const PRINT_CSS = `<style>
-body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:24px;font-size:13px}
+@page{size:A4 portrait;margin:12mm}
+body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,Helvetica,sans-serif;color:#111;margin:0;padding:18mm 14mm;font-size:12px}
 h1,h2,h3{margin:0}
-table{width:100%;border-collapse:collapse;margin-top:10px}
-th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}
-th{background:#f5f5f5}
+.sheet{max-width:180mm;margin:auto}
+.pub{text-align:center;padding-bottom:6px}
+.pub h1{font-size:30px;line-height:1;font-weight:900;letter-spacing:-1px}
+.pub p{margin:5px 0 0;font-size:11px}
+.invoice-title{border-bottom:1.5px solid #111;text-align:center;padding:10px 0 7px;font-size:15px;font-weight:800}
+.order-meta{display:flex;justify-content:space-between;gap:18px;padding:10px 0 12px}
+.shop-lines{max-width:55%;line-height:1.55}.shop-lines p{margin:0;font-weight:700}.shop-lines b{font-size:12px;font-weight:800}
+.date{text-align:right;white-space:nowrap;font-weight:700}
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px dotted #777;padding:7px 5px;text-align:left;font-size:12px}
+th{font-weight:800}
+thead tr:last-child th{border-bottom:1px solid #111}
+tbody tr:last-child td{border-bottom:1px solid #111}
 .r{text-align:right}.center{text-align:center}
+.summary-row{display:flex;justify-content:flex-end}
+.summary{width:220px;padding-top:7px}
+.summary div{display:flex;justify-content:flex-end;gap:18px;padding:3px 0}
+.summary div span:first-child{width:100px;text-align:right}
+.summary div span:last-child{text-align:right;min-width:68px}
+.summary .grand{border-bottom:1px dashed #777;font-weight:800;font-size:14px;padding:7px 0}
+.foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;border-bottom:1px dotted #777;padding:10px 0}
+.foot div{text-align:center}.foot div:first-child{text-align:left}.foot div:last-child{text-align:right}
+.foot span{display:block;font-size:11px}.foot b{display:block;font-size:12px;margin-top:3px}
+.note{text-align:center;font-size:11px;margin:12px 0 0}
+.brand{position:fixed;bottom:14mm;left:14mm;right:14mm;display:flex;justify-content:space-between;color:#777;font-size:10px}
 .page{page-break-after:always;padding-bottom:20px}
 .page:last-child{page-break-after:auto}
 .box{border:2px solid #111;padding:14px;margin-bottom:16px;max-width:420px}
 .muted{color:#666}
+@media print{body{padding:0}}
 </style>`;
 
 function openPrint(html, title) {
@@ -535,23 +585,37 @@ function invoiceHtml(row) {
   const lines = (o.items || [])
     .map(
       (i, idx) =>
-        `<tr><td>${idx + 1}</td><td>${esc(i.title)}</td><td class="r">${num(i.quantity)}</td><td class="r">৳${num(i.price)}</td><td class="r">৳${num(i.price) * num(i.quantity)}</td></tr>`,
+        `<tr><td>${idx + 1}</td><td>${esc(i.title)}</td><td class="r">${num(i.quantity)}</td><td class="r">৳${num(i.price)}</td><td class="r">−</td><td class="r">৳${num(i.price) * num(i.quantity)}</td></tr>`,
     )
     .join('');
-  return `<div class="page">
-<div class="center"><h2>${esc(PUBLISHER.name)}</h2><p>${esc(PUBLISHER.address)} · Phone: ${esc(PUBLISHER.phone)}</p><p class="muted">Invoice</p></div>
-<p><b>Order:</b> ${esc(row.displayId)} &nbsp; <b>Date:</b> ${esc(fmtDate(o.date))} &nbsp; <b>Channel:</b> ${esc(labelOf(CHANNELS, row.channel))}</p>
-<p><b>Customer:</b> ${esc(o.customerName)} &nbsp; <b>Phone:</b> ${esc(o.phone)}</p>
-<p><b>Address:</b> ${esc(o.address || 'Dhaka')}</p>
-<table><thead><tr><th>Sl</th><th>Book</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Subtotal</th></tr></thead><tbody>${lines}</tbody></table>
-<table style="max-width:320px;margin-left:auto">
-<tr><td>Subtotal</td><td class="r">৳${row.subtotal}</td></tr>
-<tr><td>Discount</td><td class="r">− ৳${row.discount}</td></tr>
-<tr><td>Delivery charge</td><td class="r">৳${row.charge}</td></tr>
-<tr><th>Total payable</th><th class="r">৳${row.payable}</th></tr>
-<tr><td>Paid</td><td class="r">৳${row.paid}</td></tr>
-<tr><td>Outstanding</td><td class="r">৳${row.outstanding}</td></tr>
-</table></div>`;
+  const previousDue = num(o.previousDue ?? 0);
+  const totalDue = Math.max(0, previousDue + row.payable - row.paid);
+  const merchantId = PUBLISHER.merchantId || 'SAUYGXNC';
+  const consignmentId = row.consignmentId || '';
+  const courierInfo = [
+    `Merchant ID: ${esc(merchantId)}`,
+    consignmentId ? `Consignment ID: ${esc(consignmentId)}` : '',
+  ].filter(Boolean).join('<br/>');
+  return `<div class="page"><div class="sheet">
+<div class="pub"><h1>${esc(PUBLISHER.name)}</h1><p>${esc(PUBLISHER.address)}</p><p>Mobile: ${esc(PUBLISHER.phone)} । ${esc(PUBLISHER.phoneSecondary)}</p></div>
+<div class="invoice-title">Invoice</div>
+<div class="order-meta">
+ <div class="shop-lines"><b>${esc(row.displayId)}</b><p>${esc(o.customerName)}</p><p>Phone: ${esc(o.phone)}</p><p>${esc(o.address || '—')}</p></div>
+ <div class="date">${esc(fmtDateTime(o.date))}${courierInfo ? `<br/><br/>${courierInfo}` : ''}</div>
+</div>
+<table><thead><tr><th>Sl</th><th>Product</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Dis. Price</th><th class="r">Subtotal</th></tr></thead><tbody>${lines}</tbody></table>
+<div class="summary-row"><div class="summary">
+ <div><span>Round Off:</span><span>৳0</span></div>
+ <div class="grand"><span>Total:</span><span>৳${row.payable}</span></div>
+</div></div>
+<div class="foot">
+ <div><span>Previous Due:</span><b>৳${previousDue}</b></div>
+ <div><span>Total Bill:</span><b>৳${previousDue + row.payable}</b></div>
+ <div><span>Paid (${esc(row.paymentMethod)}):</span><b>৳${row.paid}</b></div>
+</div>
+<div class="summary-row"><div class="summary"><div class="grand"><span>Total Due:</span><span>৳${totalDue}</span></div></div></div>
+<p class="note">${esc(o.note || 'পণ্য হাতে পেয়ে যাচাই করে নিন। বিক্রি করা পণ্য ফেরত নেওয়া হবে না।')}</p>
+</div><div class="brand"><span>hosontoprokashon.com</span><span>1/1</span></div></div>`;
 }
 
 function labelHtml(row) {
@@ -1869,10 +1933,43 @@ function Orders() {
         markPrinted(list);
         if (list.length === 1) {
           try {
-            const invRes = await ordersApi.getAdminOrderInvoice(list[0].id);
-            if (invRes?.data && typeof invRes.data === 'object') {
+            const [invRes, shipmentRes] = await Promise.allSettled([
+              ordersApi.getAdminOrderInvoice(list[0].id),
+              courierApi.listShipments({ orderId: list[0].id, limit: 20 }),
+            ]);
+            const invoicePayload =
+              invRes.status === 'fulfilled' ? invRes.value?.data : null;
+            const shipmentList =
+              shipmentRes.status === 'fulfilled' &&
+              Array.isArray(shipmentRes.value?.data)
+                ? shipmentRes.value.data
+                : [];
+            const activeShipment =
+              shipmentList.find((shipment) => !shipment.isCancelled) ||
+              shipmentList[0] ||
+              null;
+            if (invoicePayload && typeof invoicePayload === 'object') {
               const mergedRow = buildRow(
-                { ...list[0].raw, ...invRes.data },
+                {
+                  ...list[0].raw,
+                  ...invoicePayload,
+                  consignmentId:
+                    invoicePayload.consignmentId ||
+                    activeShipment?.consignmentId ||
+                    '',
+                  merchantId:
+                    invoicePayload.merchantId ||
+                    invoicePayload.merchantOrderId ||
+                    activeShipment?.merchantId ||
+                    activeShipment?.merchantOrderId ||
+                    '',
+                  parcelId:
+                    invoicePayload.parcelId ||
+                    invoicePayload.trackingCode ||
+                    activeShipment?.parcelId ||
+                    activeShipment?.trackingCode ||
+                    '',
+                },
                 books,
                 pinnedIds,
                 printedIds,

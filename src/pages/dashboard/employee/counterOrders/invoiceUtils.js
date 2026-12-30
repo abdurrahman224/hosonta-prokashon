@@ -8,9 +8,11 @@ export const esc = s =>
   })[c]);
 
 export const PUBLISHER = {
-  name: 'হসন্ত প্রকাশনী',
-  address: '38/4 Banglabazar,Mannan Market(2nd floor), Dhaka,',
+  name: 'Hosonta Prokashon',
+  address: '38/2 Mannan Bazar (2nd Floor), Banglabazar, Dhaka-1100',
   phone: '01628-037591',
+  phoneSecondary: '01990000334',
+  merchantId: 'SAUYGXNC',
 };
 
 export const PAYMENT_METHODS = [
@@ -37,40 +39,61 @@ export function buildInvoiceHtml(d) {
   return `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 <title>Invoice - ${esc(d.shopName)}</title>
 <style>
- body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#1d2939;margin:0;padding:32px;font-size:4px}
- .pub{text-align:center;border-bottom:2px solid #1d2939;padding-bottom:12px}
- .pub h1{margin:0;font-size:4px} .pub p{margin:2px 0;color:#475467}
- .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin:16px 0}
- .meta div{display:flex;gap:6px} .meta b{min-width:120px;color:#475467;font-weight:500}
+ @page{size:A4 portrait;margin:12mm}
+ body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,sans-serif;color:#111;margin:0;padding:18mm 14mm;font-size:12px}
+ .sheet{max-width:180mm;margin:auto}
+ .pub{text-align:center;padding-bottom:10px}
+ .pub h1{margin:0;font-size:30px;line-height:1;font-weight:900;letter-spacing:-1px}
+ .pub p{margin:5px 0 0;font-size:11px}
+ .invoice-title{border-bottom:1.5px solid #111;text-align:center;padding:12px 0 7px;font-size:15px;font-weight:800}
+ .order-meta{display:flex;justify-content:space-between;gap:18px;padding:10px 0 12px}
+ .order-meta b{font-size:12px}
+ .shop-lines{max-width:55%;line-height:1.55}
+ .shop-lines p{margin:0;font-weight:700}
+ .date{font-weight:700}
+ .date{text-align:right;white-space:nowrap}
  table{width:100%;border-collapse:collapse}
- th,td{padding:8px;border-bottom:1px solid #eaecf0;text-align:left}
- thead th{background:#f9fafb;border-top:1px solid #d0d5dd;border-bottom:1px solid #d0d5dd;font-weight:600}
- tfoot td{font-weight:700;border-top:1px solid #1d2939;border-bottom:none}
+ th,td{border-bottom:1px dotted #777;padding:7px 5px;text-align:left}
+ th{font-size:12px;font-weight:800}
+ tbody td{font-size:12px}
+ thead tr:last-child th{border-bottom:1px solid #111}
+ tbody tr:last-child td{border-bottom:1px solid #111}
  .r{text-align:right}
- .total{text-align:right;font-size:4px;font-weight:700;margin:10px 0 18px}
- .foot{display:flex;justify-content:space-between;gap:12px;border-top:1px dashed #98a2b3;padding-top:12px;font-size:4px}
- .foot span{display:block;color:#475467;font-size:4px} .foot b{font-size:4px}
- .due b{color:#d92d20}
- .note{margin-top:14px;color:#475467}
- @media print{body{padding:12px}}
+ .summary-row{display:flex;justify-content:flex-end}
+ .summary{width:220px;padding-top:7px}
+ .summary div{display:flex;justify-content:flex-end;gap:18px;padding:3px 0}
+ .summary div span:first-child{width:100px;text-align:right}
+ .summary div span:last-child{text-align:right;min-width:68px}
+ .summary .grand{border-bottom:1px dashed #777;font-weight:800;font-size:14px;padding:7px 0}
+ .foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;border-bottom:1px dotted #777;padding:10px 0}
+ .foot div{text-align:center}
+ .foot div:first-child{text-align:left}.foot div:last-child{text-align:right}
+ .foot span{display:block;font-size:11px}.foot b{display:block;font-size:12px;margin-top:3px}
+ .note{text-align:center;font-size:11px;margin:12px 0 0}
+ .brand{position:fixed;bottom:14mm;left:14mm;right:14mm;display:flex;justify-content:space-between;color:#777;font-size:10px}
+ @media print{body{padding:0}}
 </style></head><body>
-<div class="pub"><h1>${esc(PUBLISHER.name)}</h1><p>${esc(PUBLISHER.address)}</p><p>Mobile: ${esc(PUBLISHER.phone)}</p></div>
-<div class="meta">
- <div><b>Order Number</b>${esc(d.orderNumber)}</div><div><b>Date</b>${esc(d.orderDate)}</div>
- <div><b>Shop Name</b>${esc(d.shopName)}</div><div><b>Phone Number</b>${esc(d.phone)}</div>
- <div><b>Address</b>${esc(d.address)}</div>
+<div class="sheet">
+<div class="pub"><h1>${esc(PUBLISHER.name)}</h1><p>${esc(PUBLISHER.address)}</p><p>Mobile: ${esc(PUBLISHER.phone)} / ${esc(PUBLISHER.phoneSecondary)}</p></div>
+<div class="invoice-title">Invoice</div>
+<div class="order-meta">
+ <div class="shop-lines"><b>${esc(d.orderNumber)}</b><p>${esc(d.shopName)}</p><p>Phone: ${esc(d.phone)}</p><p>${esc(d.address)}</p><p>Merchant ID: ${esc(PUBLISHER.merchantId)}</p></div>
+ <div class="date">${esc(d.orderDate)}</div>
 </div>
-<table><thead><tr><th>Sl</th><th>Product</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Dis. Price</th><th class="r">Subtotal</th></tr></thead>
-<tbody>${rows}</tbody>
-<tfoot><tr><td colspan="2">Total</td><td class="r">${d.totalCopies}</td><td class="r">${d.subtotal}</td><td class="r">${d.disTotal}</td><td class="r">${d.netPayable}</td></tr></tfoot></table>
-<div class="total">Total: ৳${d.netPayable}</div>
+<table><thead><tr><th>Sl</th><th>Product</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Dis. Price</th><th class="r">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="summary-row"><div class="summary">
+ <div><span>Round Off:</span><span>৳0</span></div>
+ <div class="grand"><span>Total:</span><span>৳${d.netPayable}</span></div>
+</div></div>
 <div class="foot">
- ${d.previousDue > 0 ? `<div><span>Previous Due</span><b>৳${d.previousDue}</b></div>` : ''}
- <div><span>Total Bill</span><b>৳${d.previousDue + d.netPayable}</b></div>
- <div><span>Paid (${esc(d.paymentLabel)})</span><b>৳${d.paidAmount}</b></div>
- <div class="due"><span>Total Due</span><b>৳${d.totalDue}</b></div>
+ <div><span>Previous Due:</span><b>৳${d.previousDue}</b></div>
+ <div><span>Total Bill:</span><b>৳${d.previousDue + d.netPayable}</b></div>
+ <div><span>Paid (${esc(d.paymentLabel)}):</span><b>৳${d.paidAmount}</b></div>
 </div>
-${d.notes ? `<p class="note">Note: ${esc(d.notes)}</p>` : ''}
+<div class="summary-row"><div class="summary"><div class="grand"><span>Total Due:</span><span>৳${d.totalDue}</span></div></div></div>
+${d.notes ? `<p class="note">${esc(d.notes)}</p>` : '<p class="note">পণ্য হাতে পেয়ে যাচাই করে নিন। বিক্রি করা পণ্য ফেরত নেওয়া হবে না।</p>'}
+</div>
+<div class="brand"><span>hosontoprokashon.com</span><span>1/1</span></div>
 </body></html>`;
 }
 

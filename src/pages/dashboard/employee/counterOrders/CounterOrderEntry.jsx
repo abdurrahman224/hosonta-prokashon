@@ -111,12 +111,12 @@ function SumRow({ label, value, tone, strong }) {
         : 'text-gray-600';
   return (
     <div
-      className={`flex items-center justify-between gap-3 py-0.5 text-[4px] ${
+      className={`flex items-center justify-between gap-3 py-0.5 text-[11px] ${
         strong ? 'font-semibold text-gray-900' : toneCls
       }`}
     >
       <span>{label}</span>
-      <span className={strong ? 'text-[4px]' : 'font-medium'}>{value}</span>
+      <span className={strong ? 'font-bold' : 'font-medium'}>{value}</span>
     </div>
   );
 }
@@ -1719,7 +1719,7 @@ export default function CounterOrderEntry() {
             />
             <div className="border-t border-gray-100 p-4">
               {/* Invoice preview */}
-              <div className="invoice-text-4 border-b-2 border-gray-800 pb-2 text-center">
+              <div className="border-b border-black pb-2 text-center">
                 {PUBLISHER.logo && (
                   <img
                     src={PUBLISHER.logo}
@@ -1727,35 +1727,40 @@ export default function CounterOrderEntry() {
                     className="mx-auto mb-1.5 h-8 object-contain"
                   />
                 )}
-                <h3 className="text-[4px] font-semibold text-gray-900">
+                <h3 className="text-[22px] font-black leading-none text-gray-900">
                   {PUBLISHER.name}
                 </h3>
-                <p className="text-[4px] text-gray-500">{PUBLISHER.address}</p>
-                <p className="text-[4px] text-gray-500">
-                  Mobile: {PUBLISHER.phone}
+                <p className="mt-1 text-[10px] text-gray-600">{PUBLISHER.address}</p>
+                <p className="text-[10px] text-gray-600">
+                  Mobile: {PUBLISHER.phone} / {PUBLISHER.phoneSecondary}
                 </p>
               </div>
 
-              <dl className="invoice-text-4 space-y-0.5 py-2 text-[4px]">
+              <dl className="space-y-0.5 py-2 text-[11px]">
                 {[
                   ['Memo', orderNumber],
                   ['Date', orderDate],
                   ['Shop', shopName],
                   ['Phone', phone],
                   ['Address', address],
+                  ['Merchant ID', PUBLISHER.merchantId],
                 ].map(([k, v]) => (
                   <div key={k} className="flex gap-2">
                     <dt className="w-12 shrink-0 text-gray-500">{k}</dt>
-                    <dd className="min-w-0 break-words font-medium text-gray-800">
+                    <dd className="min-w-0 break-words font-bold text-gray-800">
                       {v || '—'}
                     </dd>
                   </div>
                 ))}
               </dl>
 
-              <div className="invoice-text-4 overflow-x-auto">
-                <table className="w-full min-w-[300px] text-left text-[4px]">
-                  <thead className="border-y border-gray-300 bg-gray-50">
+              <div className="border-b border-black py-2 text-center text-[13px] font-bold">
+                Invoice
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[300px] text-left text-[11px]">
+                  <thead className="border-b border-black">
                     <tr className="font-semibold text-gray-700">
                       <th className="px-1.5 py-1.5">Sl</th>
                       <th className="px-1.5 py-1.5">Book</th>
@@ -1801,9 +1806,9 @@ export default function CounterOrderEntry() {
                 </table>
               </div>
 
-              <div className="invoice-text-4 mt-3">{breakdown}</div>
+              <div className="mt-3 text-[11px]">{breakdown}</div>
 
-              <div className="invoice-text-4 mt-4 grid grid-cols-2 gap-6 pt-4 text-center text-[4px] text-gray-500">
+              <div className="mt-4 grid grid-cols-2 gap-6 pt-4 text-center text-[10px] text-gray-500">
                 <div className="border-t border-gray-400 pt-1">
                   Customer acknowledgment
                 </div>
@@ -1811,7 +1816,7 @@ export default function CounterOrderEntry() {
                   Authorized signature
                 </div>
               </div>
-              <p className="invoice-text-4 mt-2 text-[4px] leading-4 text-gray-400">
+              <p className="mt-2 text-[10px] leading-4 text-gray-400">
                 Terms: Sold books are not returnable without a valid memo. Dues
                 must be cleared within the agreed period.
               </p>
