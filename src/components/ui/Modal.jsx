@@ -18,12 +18,15 @@ function Modal({
   isOpen,
   onClose,
   title,
+  ariaLabel,
   description,
   headerIcon,
   size = 'md',
   footer,
   closeOnBackdrop = true,
   showCloseButton = true,
+  transparent = false,
+  overlayClassName = '',
   className = '',
   bodyClassName = '',
   children,
@@ -68,19 +71,24 @@ function Modal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={closeOnBackdrop ? () => onClose?.() : undefined}
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-dark/50 px-4 py-6 backdrop-blur-xs overflow-y-auto"
+          className={`fixed inset-0 z-[80] flex items-center justify-center bg-dark/50 px-4 py-6 backdrop-blur-xs overflow-y-auto ${overlayClassName}`}
         >
           <motion.div
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
+            aria-label={title ? undefined : ariaLabel}
             initial={{ opacity: 0, scale: 0.97, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 10 }}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full rounded-xl border border-line bg-surface text-ink shadow-modal overflow-hidden my-auto ${
-              SIZE_CLASSES[size] ?? SIZE_CLASSES.md
+            className={`my-auto overflow-hidden ${
+              transparent
+                ? 'relative w-fit max-w-[90vw]'
+                : `w-full rounded-xl border border-line bg-surface text-ink shadow-modal ${
+                    SIZE_CLASSES[size] ?? SIZE_CLASSES.md
+                  }`
             } ${className}`}
           >
             {(title || showCloseButton) && (

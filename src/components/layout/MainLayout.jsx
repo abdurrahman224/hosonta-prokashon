@@ -6,6 +6,7 @@ import { PageTransition } from '../common/Motion'
 import SEO from '../common/SEO'
 import AddedToCartModal from '../cart/AddedToCartModal'
 import LiveChatWidget from '../chat/LiveChatWidget'
+import PromoPopup from './PromoPopup'
 import { FEATURES } from '../../config/features'
 import { useCart } from '../../features/cart/useCart'
 
@@ -18,6 +19,7 @@ function MainLayout() {
       </a>
       <Navbar />
       <SEO />
+      <PromoPopup />
       <main id="main-content" tabIndex="-1" className="flex-1 outline-none">
         <PageTransition>
           <Outlet />

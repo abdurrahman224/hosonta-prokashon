@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiArrowRight, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import desktop from '../../../assets/WhatsApp.jpeg';
+import desktop2 from '../../../assets/WhatsApp_Image2.jpeg';
 
 const AUTOPLAY_MS = 5000;
 
 const slides = [
   { src: desktop, alt: 'Slide 1' },
+  { src: desktop2, alt: 'Slide 2' }
 ];
 
 function HeroSection() {
