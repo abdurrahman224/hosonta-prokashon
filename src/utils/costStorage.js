@@ -14,6 +14,7 @@ export const COST_TYPES = [
   'Paper',
   'Transport',
   'Other',
+  'Full Cost',
 ];
 
 export const PAYMENT_METHODS = ['Cash', 'Bank', 'bKash', 'Nagad'];
