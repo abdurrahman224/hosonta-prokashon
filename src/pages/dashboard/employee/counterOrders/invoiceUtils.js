@@ -28,6 +28,22 @@ export const PAYMENT_METHODS = [
   { id: 'due', label: 'Due' },
 ];
 
+// The API sends orderItems / titleSnapshot / placedAt.
+export const getOrderItems = order => {
+  const list = order?.items ?? order?.orderItems;
+  return (Array.isArray(list) ? list : []).map(item => ({
+    ...item,
+    title: item.titleSnapshot || item.book?.title || item.title || 'Book',
+  }));
+};
+
+export const getOrderDay = order => {
+  const raw = order?.placedAt || order?.createdAt || order?.date || '';
+  if (!String(raw).includes('T')) return String(raw).slice(0, 10);
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-CA');
+};
+
 export const paymentLabel = id =>
   PAYMENT_METHODS.find(p => p.id === id)?.label || id;
 

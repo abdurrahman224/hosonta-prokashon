@@ -1,19 +1,33 @@
 import { FiPrinter, FiX } from 'react-icons/fi'
 import InvoiceWatermark from '../../../../components/common/InvoiceWatermark'
-import { PUBLISHER } from './invoiceUtils'
+import { getOrderDay, getOrderItems, PUBLISHER } from './invoiceUtils'
 
 export default function CashMemoModal({ order, onClose }) {
   if (!order) return null
 
-  const items = Array.isArray(order.items) ? order.items : []
+  const items = getOrderItems(order)
+  const subtotal = Number(
+    order.subtotal ??
+      items.reduce(
+        (sum, item) =>
+          sum + Number(item.unitPrice ?? item.price ?? 0) * Number(item.quantity ?? 1),
+        0,
+      ),
+  )
+  const commission = Number(order.commissionAmount ?? 0)
+  const discount = Number(order.discountAmount ?? 0)
   const total = Number(
     order.totalAmount ??
       order.total ??
       order.netAmount ??
-      Math.max(0, subtotal - commissionDeduction),
+      Math.max(0, subtotal - commission - discount),
   )
   const paid = Number(order.paidAmount ?? order.amountPaid ?? 0)
   const due = Number(order.dueAmount ?? Math.max(0, total - paid))
+  // Only known right after the sale; a reprint shows this order alone.
+  const previousDue = Number(order.previousDue ?? 0)
+  const received = Number(order.receivedAmount ?? paid)
+  const totalDue = Number(order.totalDue ?? due)
 
   const shopName =
     order.shop?.name || order.shopName || order.customerName || '—'
@@ -22,8 +36,7 @@ export default function CashMemoModal({ order, onClose }) {
   const phone = order.shop?.phone || order.phone || '—'
   const address =
     order.shop?.address || order.address || 'Showroom Counter'
-  const rawDate = order.createdAt || order.date
-  const formattedDate = rawDate ? String(rawDate).slice(0, 10) : '—'
+  const formattedDate = getOrderDay(order) || '—'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs print:static print:bg-white print:p-0">
@@ -108,7 +121,7 @@ export default function CashMemoModal({ order, onClose }) {
               </thead>
               <tbody>
                 {items.map((item, index) => {
-                  const title = item.book?.title || item.title || 'Book';
+                  const title = item.title;
                   const price = Number(
                     item.unitPrice ?? item.price ?? item.book?.price ?? 0,
                   );
@@ -135,9 +148,21 @@ export default function CashMemoModal({ order, onClose }) {
 
             <div className="ml-auto w-64 pt-2 text-[12px]">
               <div className="flex justify-between py-1">
-                <span>Round Off:</span>
-                <span>৳0</span>
+                <span>Subtotal:</span>
+                <span>৳{subtotal}</span>
               </div>
+              {commission > 0 && (
+                <div className="flex justify-between py-1">
+                  <span>Commission:</span>
+                  <span>- ৳{commission}</span>
+                </div>
+              )}
+              {discount > 0 && (
+                <div className="flex justify-between py-1">
+                  <span>Extra Discount:</span>
+                  <span>- ৳{discount}</span>
+                </div>
+              )}
               <div className="flex justify-between border-b border-dashed border-gray-500 py-2 text-[14px] font-bold">
                 <span>Total:</span>
                 <span>৳{total}</span>
@@ -147,21 +172,21 @@ export default function CashMemoModal({ order, onClose }) {
             <div className="mt-2 grid grid-cols-3 border-b border-dotted border-gray-500 pb-2 text-center">
               <div>
                 <span>Previous Due:</span>
-                <b className="block">৳0</b>
+                <b className="block">৳{previousDue}</b>
               </div>
               <div>
                 <span>Total Bill:</span>
-                <b className="block">৳{total}</b>
+                <b className="block">৳{Math.round((previousDue + total) * 100) / 100}</b>
               </div>
               <div>
                 <span>Paid ({order.paymentMethod || 'CASH'}):</span>
-                <b className="block">৳{paid}</b>
+                <b className="block">৳{received}</b>
               </div>
             </div>
             <div className="ml-auto w-64 border-b border-dashed border-gray-500 py-2 text-[14px] font-bold">
               <div className="flex justify-between">
                 <span>Total Due:</span>
-                <span>৳{due}</span>
+                <span>৳{totalDue}</span>
               </div>
             </div>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import UnitCostFields, { useUnitCost } from '../../../components/dashboard/UnitCostFields';
 import {
   FiArrowLeft,
   FiBookOpen,
@@ -468,6 +469,10 @@ export default function ExpenseProfiles() {
     description: '',
   });
 
+  const unitCost = useUnitCost((amount) =>
+    setFormState((prev) => ({ ...prev, amount })),
+  );
+
   const [memoEntry, setMemoEntry] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
 
@@ -673,6 +678,7 @@ export default function ExpenseProfiles() {
     employeeId = '',
     entry = null,
   } = {}) {
+    unitCost.reset();
     if (entry) {
       setEditingEntry(entry);
       setFormState({
@@ -747,7 +753,7 @@ export default function ExpenseProfiles() {
           productionType: profMeta.productionType,
           amount: numAmount,
           date: formState.date,
-          note: formState.description.trim(),
+          note: unitCost.withBreakdown(formState.description),
         };
         response = editingEntry
           ? await updateCost(editingEntry.id, payload)
@@ -1458,22 +1464,31 @@ export default function ExpenseProfiles() {
                 </div>
               )}
 
+              {modalProfMeta.costKind === 'book' && (
+                <UnitCostFields
+                  unitCost={unitCost}
+                  labelClassName="mb-1 block text-xs font-semibold text-slate-700"
+                  inputClassName={inputCls}
+                />
+              )}
+
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Amount (৳) *
                 </label>
                 <input
                   type="number"
-                  min="1"
+                  min="0.01"
                   step="any"
                   required
                   value={formState.amount}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    unitCost.reset();
                     setFormState((prev) => ({
                       ...prev,
                       amount: e.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   placeholder="0"
                   className={inputCls}
                 />

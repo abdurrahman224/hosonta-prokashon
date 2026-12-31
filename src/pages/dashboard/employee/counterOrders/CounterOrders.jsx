@@ -9,12 +9,10 @@ import { formatCurrency, toEnglishDigits } from '../../../../utils/format';
 import { getKpiTone } from '../../../../utils/statCardTones';
 import ShopManagement from '../../admin/ShopManagement';
 import CashMemoModal from './CashMemoModal';
+import { getOrderDay } from './invoiceUtils';
 import OrderDetailsModal from './OrderDetailsModal';
 
-const TODAY_DATE = new Date().toISOString().slice(0, 10);
-
-const orderDay = order =>
-  String(order.createdAt || order.date || order.orderDate || '').slice(0, 10);
+const TODAY_DATE = new Date().toLocaleDateString('en-CA');
 
 const shiftDay = (day, delta) => {
   const d = new Date(`${day}T00:00:00Z`);
@@ -136,7 +134,7 @@ export default function CounterOrders() {
     () =>
       hasRange
         ? orders.filter(o => {
-            const day = orderDay(o);
+            const day = getOrderDay(o);
             if (!day) return false;
             if (dateFrom && day < dateFrom) return false;
             if (dateTo && day > dateTo) return false;
@@ -348,6 +346,7 @@ export default function CounterOrders() {
                 : status === 'DUE'
                   ? 'Due'
                   : 'Partial'}
+              {due > 0 && ` · ${formatCurrency(due)}`}
             </span>
           );
         },

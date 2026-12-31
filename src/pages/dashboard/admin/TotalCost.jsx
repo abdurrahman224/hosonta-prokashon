@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import UnitCostFields, { useUnitCost } from '../../../components/dashboard/UnitCostFields';
 import {
   FiBookOpen,
   FiBriefcase,
@@ -1109,6 +1110,7 @@ function CostFormModal({
   );
   const [payeeName, setPayeeName] = useState(initialItem?.payeeName || '');
   const [amount, setAmount] = useState(initialItem?.amount || '');
+  const unitCost = useUnitCost(setAmount);
   const [date, setDate] = useState(defaultDate);
   const [note, setNote] = useState(initialItem?.note || '');
   const [isSaving, setIsSaving] = useState(false);
@@ -1156,7 +1158,7 @@ function CostFormModal({
           productionType: toProductionType(costType),
           amount: numAmount,
           date,
-          note,
+          note: unitCost.withBreakdown(note),
           title: isEditing ? payeeName.trim() || null : payeeName.trim(),
         };
         await (isEditing
@@ -1310,15 +1312,27 @@ function CostFormModal({
             </>
           )}
 
+          {type === 'book' && (
+            <UnitCostFields
+              unitCost={unitCost}
+              labelClassName="mb-1 block font-semibold text-slate-700"
+              inputClassName="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
+            />
+          )}
+
           <div>
               <label className="block font-semibold text-slate-700 mb-1">
                 Amount (৳) *
               </label>
               <input
                 type="number"
-                min="1"
+                min="0.01"
+                step="0.01"
                 value={amount}
-                onChange={e => setAmount(e.target.value)}
+                onChange={e => {
+                  setAmount(e.target.value);
+                  unitCost.reset();
+                }}
                 placeholder="e.g. 15000"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-slate-500"
                 required

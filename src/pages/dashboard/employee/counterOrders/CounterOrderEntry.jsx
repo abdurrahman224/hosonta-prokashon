@@ -151,7 +151,6 @@ export default function CounterOrderEntry() {
   // Commission / discount / payment
   const [commissionInput, setCommissionInput] = useState('35');
   const [orderDiscountInput, setOrderDiscountInput] = useState('');
-  const [previousDueInput, setPreviousDueInput] = useState('');
   const [payments, setPayments] = useState(() => [newPayment('cash')]);
   const [notes, setNotes] = useState('');
 
@@ -318,7 +317,6 @@ export default function CounterOrderEntry() {
       setCommissionInput(String(rate));
     }
     setRetailer(option);
-    setPreviousDueInput('');
     setShopPreviousDue(0);
 
     try {
@@ -350,7 +348,7 @@ export default function CounterOrderEntry() {
 
   /* ----- commission priority: book override > retailer default > global ----- */
   const globalCommission = useMemo(
-    () => clampPct(toNum(commissionInput)),
+    () => round2(clampPct(toNum(commissionInput))),
     [commissionInput],
   );
   const retailerRate = retailer?.commissionRate ?? retailer?.commission;
@@ -363,12 +361,18 @@ export default function CounterOrderEntry() {
         const price = Number(item.price) || 0;
         const qty = Number(item.quantity) || 0;
         const custom = item.commission !== null;
-        const pct = custom ? clampPct(item.commission) : defaultCommission;
+        const pct = custom
+          ? round2(clampPct(item.commission))
+          : defaultCommission;
         const gross = round2(price * qty);
-        const commissionAmt = round2((gross * pct) / 100);
+        // Whole numbers only, so the result matches the server to the poisha
+        const commissionAmt =
+          Math.round(
+            (Math.round(gross * 100) * Math.round(pct * 100)) / 10000,
+          ) / 100;
         const discount = Math.min(
           round2(gross - commissionAmt),
-          Math.max(0, Number(item.discount) || 0),
+          round2(Math.max(0, Number(item.discount) || 0)),
         );
         const lineTotal = round2(gross - commissionAmt - discount);
         const netPrice =
@@ -399,7 +403,7 @@ export default function CounterOrderEntry() {
     const afterItems = round2(gross - commissionAmount - itemDiscount);
     const orderDiscount = Math.min(
       afterItems,
-      Math.max(0, toNum(orderDiscountInput)),
+      round2(Math.max(0, toNum(orderDiscountInput))),
     );
     const netBill = round2(Math.max(0, afterItems - orderDiscount));
     return {
@@ -415,11 +419,8 @@ export default function CounterOrderEntry() {
 
   const { netBill } = totals;
 
-  const previousDueAuto = shopPreviousDue;
-  const previousDue =
-    previousDueInput === ''
-      ? previousDueAuto
-      : Math.max(0, toNum(previousDueInput));
+  // Always the recorded due of earlier orders; money above this bill settles it
+  const previousDue = shopPreviousDue;
 
   const totalPayable = round2(previousDue + netBill);
 
@@ -594,7 +595,6 @@ export default function CounterOrderEntry() {
           orderDate,
           commissionInput,
           orderDiscountInput,
-          previousDueInput,
           notes,
           cartItems,
         }),
@@ -620,7 +620,15 @@ export default function CounterOrderEntry() {
       setOrderDate(d.orderDate || todayLocal());
       setCommissionInput(d.commissionInput ?? '35');
       setOrderDiscountInput(d.orderDiscountInput || '');
-      setPreviousDueInput(d.previousDueInput || '');
+      setShopPreviousDue(0);
+      if (d.selectedShopId) {
+        counterSalesApi
+          .getShopById(d.selectedShopId)
+          .then(res =>
+            setShopPreviousDue(Number(res?.data?.stats?.dueAmount ?? 0)),
+          )
+          .catch(() => toast.error('Could not load the previous due'));
+      }
       setNotes(d.notes || '');
       setCartItems(Array.isArray(d.cartItems) ? d.cartItems : []);
       toast.success('Draft restored');
@@ -652,7 +660,6 @@ export default function CounterOrderEntry() {
     setShopPreviousDue(0);
     setCartItems([]);
     setPayments([newPayment('cash')]);
-    setPreviousDueInput('');
     setOrderDiscountInput('');
     setNotes('');
     setOrderDate(todayLocal());
@@ -681,6 +688,8 @@ export default function CounterOrderEntry() {
       return 'Select a payment method supported by the counter-order API';
     if (payments.some(p => p.method === 'due' && toNum(p.amount) > 0))
       return 'Due is not a payment method; enter 0 for the due row';
+    if (paidAmount > totalPayable)
+      return `Payment is more than the total payable (${formatCurrency(totalPayable)})`;
     return null;
   };
 
@@ -715,9 +724,19 @@ export default function CounterOrderEntry() {
       items: lines.map(l => ({
         bookId: l.bookId,
         quantity: l.qty,
+        ...(l.custom ? { commissionRate: l.pct } : {}),
+        ...(l.discount > 0 ? { discount: l.discount } : {}),
       })),
       commissionRate: defaultCommission,
-      paidAmount: 0,
+      discountAmount: totals.orderDiscount,
+      expectedTotal: netBill,
+      payments: paymentEntries.map(p => ({
+        amount: round2(toNum(p.amount)),
+        method: String(p.method).toUpperCase(),
+        ...(String(p.txnId || '').trim()
+          ? { transactionId: String(p.txnId).trim() }
+          : {}),
+      })),
       paymentMethod,
       ...(notes.trim() ? { note: notes.trim() } : {}),
     };
@@ -730,16 +749,20 @@ export default function CounterOrderEntry() {
       subtotal: totals.gross,
       commissionRate: defaultCommission,
       commissionAmount: totals.commissionAmount,
+      discountAmount: round2(totals.itemDiscount + totals.orderDiscount),
       totalAmount: netBill,
-      paidAmount,
+      paidAmount: Math.min(paidAmount, netBill),
       dueAmount,
+      previousDue,
+      receivedAmount: paidAmount,
+      totalDue,
       paymentMethod,
       servedBy: currentUser?.name || 'Counter Staff',
       items: lines.map(l => ({
         title: l.title,
         price: l.price,
         quantity: l.qty,
-        lineTotal: l.lineTotal,
+        lineTotal: l.gross,
       })),
     };
 
@@ -752,53 +775,17 @@ export default function CounterOrderEntry() {
         );
       }
 
-      let recordedPaidAmount = 0;
-      let paymentError = null;
-      for (const paymentEntry of paymentEntries) {
-        try {
-          await counterSalesApi.addCounterOrderPayment(created.id, {
-            amount: toNum(paymentEntry.amount),
-            method: paymentEntry.method,
-            transactionId: paymentEntry.txnId,
-          });
-          recordedPaidAmount = round2(
-            recordedPaidAmount + toNum(paymentEntry.amount),
-          );
-        } catch (error) {
-          paymentError = error;
-          break;
-        }
-      }
-
       const memoOrder = {
         ...snapshotMemo,
         ...created,
-        paidAmount: recordedPaidAmount,
-        dueAmount: round2(Math.max(0, netBill - recordedPaidAmount)),
-        paymentStatus:
-          recordedPaidAmount >= netBill
-            ? 'paid'
-            : recordedPaidAmount > 0
-              ? 'partial'
-              : 'due',
         shop: created.shop || {
           name: snapshotMemo.shopName,
           phone: snapshotMemo.phone,
           address: snapshotMemo.address,
         },
-        items:
-          Array.isArray(created.items) && created.items.length > 0
-            ? created.items
-            : snapshotMemo.items,
       };
 
-      if (paymentError) {
-        toast.error(
-          `Order ${created.id} was created, but a payment could not be recorded: ${paymentError.message || 'Unknown error'}`,
-        );
-      } else {
-        toast.success('Counter order created successfully!');
-      }
+      toast.success('Counter order created successfully!');
       setCompletedOrder(memoOrder);
       discardDraft();
       resetForm();
@@ -1630,21 +1617,15 @@ export default function CounterOrderEntry() {
                       <div>
                         <label className={labelCls}>Previous due</label>
                         <input
-                          type="number"
-                          min="0"
-                          value={
-                            previousDueInput === ''
-                              ? previousDueAuto || ''
-                              : previousDueInput
-                          }
-                          onChange={e => setPreviousDueInput(e.target.value)}
-                          placeholder="0"
-                          className={`${inputCls} font-medium ${previousDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
+                          type="text"
+                          readOnly
+                          value={previousDue}
+                          className={`${inputCls} bg-gray-50 font-medium ${previousDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
                         />
                         <p className="mt-0.5 text-[11px] text-gray-500">
-                          {previousDueAuto > 0
-                            ? 'Taken from earlier orders; can be changed'
-                            : 'Enter the previous due, if any'}
+                          {previousDue > 0
+                            ? 'Enter a higher amount to pay this due too'
+                            : 'No due on earlier orders'}
                         </p>
                       </div>
                       <div>

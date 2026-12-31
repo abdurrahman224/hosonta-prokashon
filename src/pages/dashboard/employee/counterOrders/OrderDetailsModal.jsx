@@ -3,6 +3,7 @@ import { FiPrinter, FiShoppingBag, FiX } from 'react-icons/fi'
 import toast from 'react-hot-toast'
 import { counterSalesApi } from '../../../../features/dashboard/counterSales/counterSalesApi'
 import { formatCurrency } from '../../../../utils/format'
+import { getOrderDay, getOrderItems } from './invoiceUtils'
 
 const inputCls =
   'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-800 focus:border-primary focus:outline-none'
@@ -21,7 +22,7 @@ export default function OrderDetailsModal({
 
   if (!order) return null
 
-  const items = Array.isArray(order.items) ? order.items : []
+  const items = getOrderItems(order)
   const totalCopies = items.reduce(
     (s, i) => s + Number(i.quantity ?? i.qty ?? 1),
     0,
@@ -41,11 +42,12 @@ export default function OrderDetailsModal({
   const commissionDeduction = Number(
     order.commissionAmount ?? Math.round((subtotal * commission) / 100),
   )
+  const discount = Number(order.discountAmount ?? 0)
   const total = Number(
     order.totalAmount ??
       order.total ??
       order.netAmount ??
-      Math.max(0, subtotal - commissionDeduction),
+      Math.max(0, subtotal - commissionDeduction - discount),
   )
   const paid = Number(order.paidAmount ?? order.amountPaid ?? 0)
   const due = Number(order.dueAmount ?? Math.max(0, total - paid))
@@ -57,8 +59,7 @@ export default function OrderDetailsModal({
     order.shop?.address || order.address || 'Showroom Counter'
   // const repName =
   //   order.repName || order.representative || order.shop?.ownerName || ''
-  const rawDate = order.createdAt || order.date
-  const formattedDate = rawDate ? String(rawDate).slice(0, 10) : '—'
+  const formattedDate = getOrderDay(order) || '—'
 
   const handleAddPayment = async (e) => {
     e.preventDefault()
@@ -161,7 +162,7 @@ export default function OrderDetailsModal({
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {items.map((item, index) => {
-                    const title = item.book?.title || item.title || 'Book'
+                    const title = item.title
                     const price = Number(
                       item.unitPrice ?? item.price ?? item.book?.price ?? 0,
                     )
@@ -205,6 +206,14 @@ export default function OrderDetailsModal({
                 - {formatCurrency(commissionDeduction)}
               </span>
             </div>
+            {discount > 0 && (
+              <div className="flex justify-between text-gray-600">
+                <span>Extra Discount:</span>
+                <span className="font-semibold text-rose-600">
+                  - {formatCurrency(discount)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between border-t border-gray-100 pt-2 text-sm font-bold text-gray-900">
               <span>Net Payable:</span>
               <span className="text-base text-amber-600">
@@ -264,7 +273,8 @@ export default function OrderDetailsModal({
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <input
                   type="number"
-                  min="1"
+                  min="0.01"
+                  max={due}
                   step="0.01"
                   placeholder={`Amount (max ${due})`}
                   value={payAmount}
@@ -280,7 +290,6 @@ export default function OrderDetailsModal({
                   <option value="CASH">Cash</option>
                   <option value="BKASH">bKash</option>
                   <option value="NAGAD">Nagad</option>
-                  <option value="ROCKET">Rocket</option>
                   <option value="BANK">Bank</option>
                 </select>
                 <input

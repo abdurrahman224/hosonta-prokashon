@@ -24,6 +24,7 @@
 // } from 'react-icons/fi';
 // import { Link, useNavigate, useParams } from 'react-router-dom';
 // import toast from 'react-hot-toast';
+import UnitCostFields, { useUnitCost } from '../../../components/dashboard/UnitCostFields';
 // import DatePicker from 'react-datepicker';
 // import 'react-datepicker/dist/react-datepicker.css';
 // import ConfirmModal from '../../../components/dashboard/ConfirmModal';
@@ -1089,6 +1090,7 @@ function StatusUpdateModal({ book, onClose, onUpdated }) {
 function BookCostModal({ book, onClose, onSaved }) {
   const [costType, setCostType] = useState(COST_TYPES[0]);
   const [amount, setAmount] = useState('');
+  const unitCost = useUnitCost(setAmount);
   const [date, setDate] = useState(DEFAULT_BOOK_COST_DATE);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -1110,7 +1112,7 @@ function BookCostModal({ book, onClose, onSaved }) {
         amount: numericAmount,
         date,
         title: title.trim(),
-        note: note.trim(),
+        note: unitCost.withBreakdown(note),
       });
       toast.success('Book cost added.');
       onSaved();
@@ -1163,6 +1165,13 @@ function BookCostModal({ book, onClose, onSaved }) {
               ))}
             </select>
           </label>
+          <div className="sm:col-span-2 sm:order-first">
+            <UnitCostFields
+              unitCost={unitCost}
+              labelClassName="text-xs font-semibold text-slate-700"
+              inputClassName="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal text-slate-900"
+            />
+          </div>
           <label className="text-xs font-semibold text-slate-700">
             Amount *
             <input
@@ -1171,7 +1180,10 @@ function BookCostModal({ book, onClose, onSaved }) {
               step="0.01"
               required
               value={amount}
-              onChange={event => setAmount(event.target.value)}
+              onChange={event => {
+                setAmount(event.target.value);
+                unitCost.reset();
+              }}
               className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm font-normal text-slate-900"
             />
           </label>

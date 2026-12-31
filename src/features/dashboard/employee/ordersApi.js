@@ -10,6 +10,7 @@ export const ordersApi = {
     orderStatus = '',
     deliveryStatus = '',
     paymentStatus = '',
+    fulfillmentType = '',
     search = '',
   } = {}) {
     const params = new URLSearchParams()
@@ -20,6 +21,7 @@ export const ordersApi = {
     if (orderStatus) params.set('orderStatus', String(orderStatus))
     if (deliveryStatus) params.set('deliveryStatus', String(deliveryStatus))
     if (paymentStatus) params.set('paymentStatus', String(paymentStatus))
+    if (fulfillmentType) params.set('fulfillmentType', String(fulfillmentType))
     if (search) params.set('search', String(search).trim())
     return apiRequest(`/admin/orders?${params.toString()}`, { method: 'GET' })
   },

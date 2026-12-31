@@ -1654,6 +1654,7 @@ function Orders() {
 
   const [search, setSearch] = useState('');
   const [quick, setQuick] = useState('all');
+  const [orderTab, setOrderTab] = useState('all'); // 'all' | 'regular' | 'preOrder'
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState({ key: 'date', dir: 'desc' });
   const [page, setPage] = useState(1);
@@ -1669,8 +1670,15 @@ function Orders() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordersRes, statsRes, couriersRes, issuesRes, booksRes, usersRes] =
-        await Promise.allSettled([
+      const [
+        ordersRes,
+        statsRes,
+        couriersRes,
+        issuesRes,
+        booksRes,
+        usersRes,
+        preOrdersRes,
+      ] = await Promise.allSettled([
           ordersApi.getAdminOrders({
             page: 1,
             limit: 100,
@@ -1682,11 +1690,23 @@ function Orders() {
           ordersApi.getOrderIssues({ page: 1, limit: 50 }),
           booksApi.getBooks({ page: 1, limit: 100 }),
           canLoadStaff ? ordersApi.getStaffUsers() : Promise.resolve([]),
+          // Pre-orders wait for weeks, so older ones may not be in the latest 100
+          ordersApi.getAdminOrders({
+            page: 1,
+            limit: 100,
+            channel: 'WEBSITE',
+            fulfillmentType: 'PRE_ORDER',
+          }),
         ]);
 
       if (ordersRes.status === 'fulfilled') {
         const list = Array.isArray(ordersRes.value?.data) ? ordersRes.value.data : [];
-        setRawOrders(list);
+        const preOrders =
+          preOrdersRes.status === 'fulfilled' && Array.isArray(preOrdersRes.value?.data)
+            ? preOrdersRes.value.data
+            : [];
+        const loaded = new Set(list.map((o) => o.id));
+        setRawOrders([...list, ...preOrders.filter((o) => !loaded.has(o.id))]);
       } else {
         toast.error(ordersRes.reason?.message || 'Failed to load orders');
       }
@@ -2020,6 +2040,13 @@ function Orders() {
       r.deliveryStatus !== 'returned',
   };
 
+  const ORDER_TABS = [
+    { id: 'all', label: 'All Orders', test: () => true },
+    { id: 'regular', label: 'Regular Orders', test: (r) => !r.isPreOrder },
+    { id: 'preOrder', label: 'Pre-Orders', test: (r) => r.isPreOrder },
+  ];
+  const inOrderTab = ORDER_TABS.find((t) => t.id === orderTab).test;
+
   const trend = (id, days = 7) => {
     const test = QUICK[id];
     const curFrom = shiftDay(today, -(days - 1));
@@ -2132,7 +2159,7 @@ function Orders() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = rows.filter((r) => {
-      if (!QUICK[quick](r)) return false;
+      if (!inOrderTab(r) || !QUICK[quick](r)) return false;
       if (filters.channel && r.channel !== filters.channel) return false;
       if (filters.orderStatus && r.orderStatus !== filters.orderStatus) return false;
       if (filters.delivery && r.deliveryStatus !== filters.delivery) return false;
@@ -2170,9 +2197,9 @@ function Orders() {
       return sort.dir === 'asc' ? res : -res;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, quick, filters, search, sort, today]);
+  }, [rows, quick, orderTab, filters, search, sort, today]);
 
-  useEffect(() => setPage(1), [quick, filters, search, pageSize]);
+  useEffect(() => setPage(1), [quick, orderTab, filters, search, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -2192,6 +2219,12 @@ function Orders() {
     setSearch('');
     setQuick('all');
     setFilters(EMPTY_FILTERS);
+  };
+
+  // Hidden rows must not stay selected for bulk actions
+  const changeOrderTab = (id) => {
+    setOrderTab(id);
+    setSelected(new Set());
   };
 
   const toggleSort = (key) =>
@@ -2573,14 +2606,23 @@ function Orders() {
                 t && t.prev > 0
                   ? Math.round(((t.cur - t.prev) / t.prev) * 100)
                   : null;
-              const active = quick === card.id;
+              const isPreOrderCard = card.id === 'preOrder';
+              const active = isPreOrderCard
+                ? orderTab === 'preOrder'
+                : quick === card.id;
               return (
                 <button
                   key={card.id}
                   type="button"
-                  onClick={() =>
-                    setQuick(active && card.id !== 'all' ? 'all' : card.id)
-                  }
+                  onClick={() => {
+                    if (isPreOrderCard) {
+                      setQuick('all');
+                      changeOrderTab(active ? 'all' : 'preOrder');
+                      return;
+                    }
+                    if (card.id === 'all') changeOrderTab('all');
+                    setQuick(active && card.id !== 'all' ? 'all' : card.id);
+                  }}
                   aria-pressed={active}
                   className={`flex min-h-[72px] w-full items-center gap-2 rounded-lg border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ${tone.card} ${
                     active
@@ -2631,6 +2673,32 @@ function Orders() {
                 Track orders from placement to delivery, courier dispatch, and payment verification
               </p>
             </div> */}
+
+            <div
+              role="tablist"
+              aria-label="Order type"
+              className="flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:px-5"
+            >
+              {ORDER_TABS.map((tab) => {
+                const active = orderTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => changeOrderTab(tab.id)}
+                    className={`whitespace-nowrap border-b-2 px-3 py-3 text-xs font-bold transition ${
+                      active
+                        ? 'border-primary text-dark'
+                        : 'border-transparent text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label} ({rows.filter(tab.test).length})
+                  </button>
+                );
+              })}
+            </div>
 
             {/* Toolbar */}
             <div className="space-y-3 p-4 sm:p-5">
