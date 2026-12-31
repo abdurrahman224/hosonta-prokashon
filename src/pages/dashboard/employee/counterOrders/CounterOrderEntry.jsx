@@ -1605,7 +1605,7 @@ export default function CounterOrderEntry() {
                         p.amount !== ''
                           ? p.amount
                           : idx === 0 && !p.amountEdited && lines.length > 0
-                            ? String(totals.afterItems)
+                            ? String(netBill)
                             : ''
                       }
                       onChange={e =>

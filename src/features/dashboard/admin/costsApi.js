@@ -113,9 +113,20 @@ export async function getCostsSummary() {
   return payload.data
 }
 
+const PRODUCTION_TYPES = [
+  'PRINTING',
+  'PAPER',
+  'BINDING',
+  'DESIGN',
+  'EDITING',
+  'TRANSPORT',
+  'OTHER',
+  'FULL', // one amount for the whole book
+]
+
 export function createBookCost({ bookId, productionType, amount, date, note, title }) {
   const normalizedType = String(productionType || '').toUpperCase()
-  if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'TRANSPORT', 'OTHER'].includes(normalizedType)) {
+  if (!PRODUCTION_TYPES.includes(normalizedType)) {
     throw new Error('Book production cost type is not supported by the API.')
   }
   return apiRequest('/costs/book', {
@@ -127,6 +138,23 @@ export function createBookCost({ bookId, productionType, amount, date, note, tit
       date: toApiDate(date),
       note,
       ...(String(title || '').trim() ? { title: String(title).trim() } : {}),
+    },
+  })
+}
+
+// Several cost types of one book, saved together or not at all.
+export function createBookCostBreakdown({ bookId, date, items }) {
+  return apiRequest('/costs/book/breakdown', {
+    method: 'POST',
+    body: {
+      bookId,
+      date: toApiDate(date),
+      items: items.map(({ productionType, amount, title, note }) => ({
+        productionType,
+        amount,
+        ...(String(title || '').trim() ? { title: String(title).trim() } : {}),
+        ...(note ? { note } : {}),
+      })),
     },
   })
 }
@@ -173,7 +201,7 @@ export function updateCost(id, updates) {
   const body = { ...updates }
   if (body.productionType) {
     body.productionType = String(body.productionType).toUpperCase()
-    if (!['PRINTING', 'PAPER', 'BINDING', 'DESIGN', 'EDITING', 'TRANSPORT', 'OTHER'].includes(body.productionType)) {
+    if (!PRODUCTION_TYPES.includes(body.productionType)) {
       throw new Error('Book production cost type is not supported by the API.')
     }
   }

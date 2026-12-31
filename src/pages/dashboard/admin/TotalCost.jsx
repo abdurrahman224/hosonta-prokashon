@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import BookCostModal from '../../../components/dashboard/BookCostModal';
 import UnitCostFields, { useUnitCost } from '../../../components/dashboard/UnitCostFields';
 import {
   FiBookOpen,
@@ -21,7 +22,6 @@ import ConfirmModal from '../../../components/dashboard/ConfirmModal';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import {
-  createBookCost,
   createMarketingCost,
   createSalaryCost,
   deleteCost,
@@ -47,10 +47,12 @@ const PRODUCTION_TYPE_LABELS = {
   PRINTING: 'Printing',
   PAPER: 'Paper',
   OTHER: 'Other',
+  FULL: 'Full Cost',
 };
 
 function toProductionType(label) {
   if (label === 'Cover & Design') return 'DESIGN';
+  if (label === 'Full Cost') return 'FULL';
   const normalized = String(label || 'OTHER')
     .trim()
     .toUpperCase()
@@ -1045,11 +1047,22 @@ export default function TotalCost() {
       </section>
 
       {/* Modal: Add / Edit for Cost Categories */}
-      {formModal && (
+      {formModal?.type === 'book' && !formModal.item && (
+        <BookCostModal
+          books={allBooks}
+          initialBookId={formModal.presetBookId}
+          defaultDate={`${selectedMonth}-15`}
+          onClose={() => setFormModal(null)}
+          onSaved={() => {
+            setFormModal(null);
+            triggerRefresh();
+          }}
+        />
+      )}
+      {formModal && (formModal.type !== 'book' || formModal.item) && (
         <CostFormModal
           type={formModal.type}
           initialItem={formModal.item}
-          presetBookId={formModal.presetBookId}
           selectedMonth={selectedMonth}
           books={allBooks}
           employees={allEmployees}
@@ -1078,7 +1091,6 @@ export default function TotalCost() {
 function CostFormModal({
   type,
   initialItem,
-  presetBookId,
   selectedMonth,
   books,
   employees,
@@ -1093,11 +1105,9 @@ function CostFormModal({
   const [bookId, setBookId] = useState(
     initialItem?.bookId
       ? String(initialItem.bookId)
-      : presetBookId
-        ? String(presetBookId)
-        : books[0]?.id
-          ? String(books[0].id)
-          : '',
+      : books[0]?.id
+        ? String(books[0].id)
+        : '',
   );
   const [employeeId, setEmployeeId] = useState(
     initialItem?.employeeId || (employees[0]?.id ? String(employees[0].id) : ''),
@@ -1117,7 +1127,7 @@ function CostFormModal({
 
   // Modal Titles
   const modalTitles = {
-    book: isEditing ? 'Edit Book Production Cost' : 'Add Book Production Cost',
+    book: 'Edit Book Production Cost',
     employee: isEditing ? 'Edit Staff Expense' : 'Add Staff Expense',
     marketing: isEditing ? 'Edit Marketing Expense' : 'Add Marketing Expense',
   };
@@ -1159,11 +1169,9 @@ function CostFormModal({
           amount: numAmount,
           date,
           note: unitCost.withBreakdown(note),
-          title: isEditing ? payeeName.trim() || null : payeeName.trim(),
+          title: payeeName.trim() || null,
         };
-        await (isEditing
-          ? updateCost(initialItem.id, payload)
-          : createBookCost(payload));
+        await updateCost(initialItem.id, payload);
       } else if (type === 'employee') {
         const payload = {
           employeeId: selectedEmployeeId,
