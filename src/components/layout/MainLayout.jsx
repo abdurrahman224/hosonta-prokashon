@@ -1,5 +1,4 @@
 import { Outlet } from 'react-router-dom'
-import { Toaster } from 'react-hot-toast'
 import Footer from './Footer'
 import Navbar from './Navbar'
 import { PageTransition } from '../common/Motion'
@@ -32,19 +31,6 @@ function MainLayout() {
         />
       <Footer />
       {FEATURES.messaging && <LiveChatWidget />}
-      <Toaster
-        position="top-center"
-        toastOptions={{
-          duration: 3500,
-          style: {
-            fontFamily: "'Noto Serif Bengali', 'Hind Siliguri', serif",
-            background: '#0A0A0A',
-            color: '#FAF7F0',
-            border: '1px solid #FDB82E',
-            boxShadow: '0 12px 30px rgba(10, 10, 10, 0.22)',
-          },
-        }}
-      />
     </div>
   )
 }

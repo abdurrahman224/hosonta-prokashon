@@ -1714,7 +1714,7 @@ export default function CounterOrderEntry() {
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={!lines.length || submitting}
+              disabled={submitting}
               className={`${btnPrimary} hidden lg:inline-flex`}
             >
               <FiCheck size={15} />{' '}
@@ -1873,7 +1873,7 @@ export default function CounterOrderEntry() {
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  disabled={!lines.length || submitting}
+                  disabled={submitting}
                   className={`${btnPrimary} w-full`}
                 >
                   <FiCheck size={15} />{' '}
@@ -1913,7 +1913,7 @@ export default function CounterOrderEntry() {
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!lines.length || submitting}
+            disabled={submitting}
             className={btnPrimary}
           >
             <FiCheck size={15} /> {submitting ? 'Saving...' : 'Confirm'}

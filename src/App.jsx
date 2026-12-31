@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { MotionConfig } from 'framer-motion'
+import { Toaster } from 'react-hot-toast'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import RouteProgress from './components/common/RouteProgress'
 import ScrollToTop from './components/common/ScrollToTop'
@@ -31,6 +32,20 @@ function App() {
           <AppRoutes />
         </ErrorBoundary>
       </MotionConfig>
+      {/* One container for every page, dashboard included */}
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          duration: 3500,
+          style: {
+            fontFamily: "'Noto Serif Bengali', 'Hind Siliguri', serif",
+            background: '#0A0A0A',
+            color: '#FAF7F0',
+            border: '1px solid #FDB82E',
+            boxShadow: '0 12px 30px rgba(10, 10, 10, 0.22)',
+          },
+        }}
+      />
     </BrowserRouter>
   )
 }
