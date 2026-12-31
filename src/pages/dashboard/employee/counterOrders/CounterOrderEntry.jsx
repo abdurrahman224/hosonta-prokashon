@@ -52,6 +52,7 @@ const newPayment = (method = 'cash') => ({
   id: paymentSeq++,
   method,
   amount: '',
+  amountEdited: false,
   txnId: '',
 });
 
@@ -1418,12 +1419,7 @@ export default function CounterOrderEntry() {
                                   </span>
                                 </span>
                               </div>
-                              {/* {l.qty >= l.stock && (
-                                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#b54708]">
-                                  <FiAlertTriangle size={10} /> Max stock
-                                  reached
-                                </span>
-                              )} */}
+                             
                             </td>
                             <td className="px-2 py-2 text-right text-xs text-gray-600">
                               ৳{l.price}
@@ -1537,12 +1533,13 @@ export default function CounterOrderEntry() {
                 </div>
               )}
 
-              {/* {lines.length > 0 && (
-                <p className="text-[11px] text-gray-500">
-                  Editing the commission or payable price changes only that
-                  book. Click a row and press <Kbd>Delete</Kbd> to remove it.
-                </p>
-              )} */}
+              {lines.length > 0 && (
+                <div className="flex justify-end gap-3 pr-6 text-xs font-semibold text-gray-800">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(totals.afterItems)}</span>
+                </div>
+              )}
+             
             </div>
           </div>
 
@@ -1569,8 +1566,8 @@ export default function CounterOrderEntry() {
                   key={p.id}
                   className={`grid gap-2 rounded-lg border border-gray-200 p-2.5 ${
                     idx === 0
-                      ? 'sm:grid-cols-[1fr_1fr_1fr_1fr_auto]'
-                      : 'sm:grid-cols-[1fr_1fr_auto]'
+                      ? 'grid-cols-2 md:grid-cols-3 xl:grid-cols-[minmax(90px,1fr)_minmax(90px,1fr)_minmax(110px,1fr)_minmax(110px,1fr)_minmax(130px,1fr)_auto]'
+                      : 'grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'
                   }`}
                 >
                   <div>
@@ -1604,9 +1601,18 @@ export default function CounterOrderEntry() {
                       ref={idx === 0 ? paidInputRef : undefined}
                       type="number"
                       min="0"
-                      value={p.amount}
+                      value={
+                        p.amount !== ''
+                          ? p.amount
+                          : idx === 0 && !p.amountEdited && lines.length > 0
+                            ? String(totals.afterItems)
+                            : ''
+                      }
                       onChange={e =>
-                        patchPayment(p.id, { amount: e.target.value })
+                        patchPayment(p.id, {
+                          amount: e.target.value,
+                          amountEdited: true,
+                        })
                       }
                       placeholder={idx === 0 ? String(netBill) : '0'}
                       className={`${inputCls} font-medium`}
@@ -1626,6 +1632,18 @@ export default function CounterOrderEntry() {
                           {previousDue > 0
                             ? 'Enter a higher amount to pay this due too'
                             : 'No due on earlier orders'}
+                        </p>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Current bill due</label>
+                        <input
+                          type="text"
+                          readOnly
+                          value={totalDue}
+                          className={`${inputCls} bg-gray-50 font-medium ${totalDue > 0 ? 'border-[#fda29b] text-[#d92d20]' : ''}`}
+                        />
+                        <p className="mt-0.5 text-[11px] text-gray-500">
+                          Total remaining after payment
                         </p>
                       </div>
                       <div>
