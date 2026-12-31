@@ -1251,7 +1251,7 @@ export default function CounterOrderEntry() {
                     ))}
                   </div>
                 </div>
-                <div className="ml-auto flex items-center gap-2">
+                {/* <div className="ml-auto flex items-center gap-2">
                   <span className="text-xs font-medium text-gray-600">
                     Extra discount (৳)
                   </span>
@@ -1263,7 +1263,7 @@ export default function CounterOrderEntry() {
                     placeholder="0"
                     className={`${cellInputCls} h-9 w-24 text-center text-sm font-medium`}
                   />
-                </div>
+                </div> */}
               </div>
 
               <div ref={bookBoxRef} className="relative">
@@ -1459,17 +1459,16 @@ export default function CounterOrderEntry() {
                                   min="0"
                                   max="100"
                                   step="0.5"
-                                  value={l.commission ?? ''}
-                                  placeholder={String(defaultCommission)}
+                                  value={l.commission ?? defaultCommission}
                                   onChange={e =>
                                     setItemCommission(l, e.target.value)
                                   }
                                   className={`${cellInputCls} pr-6 text-right ${
                                     l.custom
                                       ? 'border-[#f79009] bg-[#fffaeb] font-semibold text-[#b54708]'
-                                      : 'placeholder:text-gray-500'
+                                      : ''
                                   }`}
-                                  title="Leave blank to use the retailer / general commission"
+                                  title="Uses the selected general commission; change this for a book-specific rate."
                                 />
                                 <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">
                                   %
@@ -1545,7 +1544,7 @@ export default function CounterOrderEntry() {
 
           {/* 3. Payment */}
           <div className={cardCls}>
-            <CardHeader
+            {/* <CardHeader
               title="Payment"
               desc="Leave the amount blank for full payment. Add rows for split payments."
               right={
@@ -1559,7 +1558,7 @@ export default function CounterOrderEntry() {
                   <FiPlus size={13} /> Add payment
                 </button>
               }
-            />
+            /> */}
             <div className="space-y-3 border-t border-gray-100 p-4">
               {payments.map((p, idx) => (
                 <div
