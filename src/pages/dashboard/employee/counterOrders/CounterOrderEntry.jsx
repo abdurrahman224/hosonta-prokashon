@@ -55,6 +55,19 @@ const newPayment = (method = 'cash') => ({
   amountEdited: false,
   txnId: '',
 });
+const getAllCounterBooks = async () => {
+  const limit = 100;
+  const firstPage = await booksApi.getBooks({ page: 1, limit });
+  const books = Array.isArray(firstPage?.data) ? [...firstPage.data] : [];
+  const totalPages = Math.max(1, Number(firstPage?.meta?.totalPages) || 1);
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const response = await booksApi.getBooks({ page, limit });
+    if (Array.isArray(response?.data)) books.push(...response.data);
+  }
+
+  return books;
+};
 
 /* ------------------------------------------------------------------ */
 /* Small UI pieces (outside the page so inputs never remount)          */
@@ -186,12 +199,12 @@ export default function CounterOrderEntry() {
     let active = true;
     Promise.all([
       counterSalesApi.getShopOptions(),
-      booksApi.getBooks({ page: 1, limit: 100 }),
+      getAllCounterBooks(),
     ])
-      .then(([shopsRes, booksRes]) => {
+      .then(([shopsRes, books]) => {
         if (!active) return;
         setShopOptions(Array.isArray(shopsRes?.data) ? shopsRes.data : []);
-        setApiBooks(Array.isArray(booksRes?.data) ? booksRes.data : []);
+        setApiBooks(books);
       })
       .catch(err => {
         if (active) {
@@ -477,7 +490,7 @@ export default function CounterOrderEntry() {
           ),
         )
       : availableBooks;
-    return list.slice(0, 8);
+    return list;
   }, [availableBooks, bookQuery]);
 
   const addBook = book => {
@@ -793,11 +806,8 @@ export default function CounterOrderEntry() {
       setMobileOpen(false);
 
       // Refresh book stock after sale
-      booksApi
-        .getBooks({ page: 1, limit: 100 })
-        .then(booksRes => {
-          if (Array.isArray(booksRes?.data)) setApiBooks(booksRes.data);
-        })
+      getAllCounterBooks()
+        .then(setApiBooks)
         .catch(() => {});
     } catch (err) {
       toast.error(err?.message || 'Could not create the order');
