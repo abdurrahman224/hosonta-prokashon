@@ -15,6 +15,7 @@ import {
 import Pagination from '../../../components/common/Pagination';
 import DataTable from '../../../components/dashboard/DataTable';
 import PageHeader from '../../../components/dashboard/PageHeader';
+import { createBookCost } from '../../../features/dashboard/admin/costsApi';
 import { booksApi } from '../../../features/dashboard/books/booksApi';
 import { stockApi } from '../../../features/dashboard/stock/stockApi';
 import { getKpiTone } from '../../../utils/statCardTones';
@@ -376,7 +377,13 @@ function AdminStockManagement() {
     }
   };
 
-  const handleModalAdjustStock = async ({ type, quantity, direction, note }) => {
+  const handleModalAdjustStock = async ({
+    type,
+    quantity,
+    direction,
+    note,
+    costAmount,
+  }) => {
     const bookId = resolveBookId(selectedItem);
     if (!bookId) {
       toast.error('Book ID not found for this item.');
@@ -389,14 +396,33 @@ function AdminStockManagement() {
         direction,
         note,
       });
-      toast.success('Stock updated successfully.');
-      setSelectedItem(null);
-      await refreshAllStockData();
-      return true;
     } catch (err) {
       toast.error(err?.message || 'Failed to update stock.');
       return false;
     }
+
+    setSelectedItem(null);
+    if (costAmount) {
+      try {
+        await createBookCost({
+          bookId,
+          productionType: 'FULL',
+          amount: Number(costAmount),
+          date: new Date().toLocaleDateString('en-CA'),
+          note,
+        });
+        toast.success('Stock and batch cost added successfully.');
+      } catch (err) {
+        toast.error(
+          `Stock was updated, but its cost was not saved: ${err?.message || 'Unable to add cost.'}`,
+        );
+      }
+    } else {
+      toast.success('Stock updated successfully.');
+    }
+
+    await refreshAllStockData();
+    return true;
   };
 
   const handleUpdateAlertLimit = async (item, nextLimit) => {
@@ -605,9 +631,9 @@ function AdminStockManagement() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => quickAdjustStock(item, 1)}
+                  onClick={() => setSelectedItem(item)}
                   aria-label={`Increase stock for ${item.book?.title || 'book'}`}
-                  title="Increase stock by 1"
+                  title="Add stock and optional batch cost"
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <FiPlus size={12} />
@@ -1304,62 +1330,54 @@ function StockAdjustModal({ item, onClose, onSubmit }) {
   const [mode, setMode] = useState('add');
   const [movementType, setMovementType] = useState('PURCHASE');
   const [amount, setAmount] = useState('1');
+  const [costAmount, setCostAmount] = useState('');
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const current = Number(item.currentStock || 0);
-  const quantityNum = Number(amount);
-  const validQuantity =
+  const quantityNum = amount.trim() ? Number(amount) : Number.NaN;
+  const canPreviewStock =
     Number.isInteger(quantityNum) && quantityNum >= (mode === 'set' ? 0 : 1);
 
-  let delta = 0;
-  if (validQuantity) {
-    if (mode === 'add') delta = quantityNum;
-    if (mode === 'remove') delta = -quantityNum;
-    if (mode === 'set') delta = quantityNum - current;
-  }
+  const delta =
+    mode === 'add'
+      ? quantityNum
+      : mode === 'remove'
+        ? -quantityNum
+        : quantityNum - current;
   const newStock = current + delta;
 
   const typeOptions =
     delta >= 0 && mode !== 'remove' ? MOVEMENT_TYPES_IN : MOVEMENT_TYPES_OUT;
+  const canAddBatchCost = mode === 'add' && movementType === 'PURCHASE';
 
   const changeMode = next => {
     setMode(next);
-    setError('');
     setAmount(next === 'set' ? String(current) : '1');
     setMovementType(next === 'add' ? 'PURCHASE' : 'ADJUSTMENT');
   };
 
   const submit = async () => {
-    if (!validQuantity) {
-      setError(
-        'Enter a whole number' +
-          (mode === 'set' ? ' (0 or more).' : ' greater than 0.'),
-      );
-      return;
-    }
-    if (newStock < 0) {
-      setError(`You can't remove more than the ${current} copies in stock.`);
-      return;
-    }
-    if (delta === 0) {
-      setError('The new stock is the same as the current stock.');
-      return;
-    }
-    if (!note.trim()) {
-      setError('Please provide a note.');
-      return;
-    }
-
+    const direction =
+      mode === 'remove' || (mode === 'set' && quantityNum < current)
+        ? 'out'
+        : 'in';
+    const movementQuantity =
+      mode === 'set' && quantityNum >= 0
+        ? Math.abs(quantityNum - current)
+        : quantityNum;
     setSaving(true);
-    await onSubmit({
-      type: movementType,
-      quantity: Math.abs(delta),
-      direction: delta > 0 ? 'in' : 'out',
-      note: note.trim(),
-    });
-    setSaving(false);
+    try {
+      await onSubmit({
+        type: movementType,
+        quantity: movementQuantity,
+        direction,
+        note,
+        ...(canAddBatchCost && costAmount.trim() ? { costAmount } : {}),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1408,7 +1426,7 @@ function StockAdjustModal({ item, onClose, onSubmit }) {
                     : 'text-blue-600'
               }`}
             >
-              {validQuantity ? newStock : 'N/A'}
+              {canPreviewStock ? newStock : 'N/A'}
             </p>
           </div>
         </div>
@@ -1435,12 +1453,8 @@ function StockAdjustModal({ item, onClose, onSubmit }) {
             {mode === 'set' ? 'New stock count' : 'Quantity'}
             <input
               type="number"
-              min={mode === 'set' ? '0' : '1'}
               value={amount}
-              onChange={event => {
-                setAmount(event.target.value);
-                setError('');
-              }}
+              onChange={event => setAmount(event.target.value)}
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-[#E5A316]"
             />
           </label>
@@ -1461,22 +1475,34 @@ function StockAdjustModal({ item, onClose, onSubmit }) {
           </label>
         </div>
 
+        {canAddBatchCost && (
+          <label className="mt-4 block text-xs font-semibold text-slate-700">
+            Total batch cost (৳, optional)
+            <input
+              type="number"
+              step="any"
+              value={costAmount}
+              onChange={event => setCostAmount(event.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-[#E5A316]"
+              placeholder="Cost for this entire stock batch"
+            />
+            <span className="mt-1 block font-normal text-slate-500">
+              Saved as a full book production cost.
+            </span>
+          </label>
+        )}
+
         <div className="mt-4">
           <p className="text-xs font-semibold text-slate-700">Note</p>
           <textarea
             value={note}
-            onChange={event => {
-              setNote(event.target.value);
-              setError('');
-            }}
+            onChange={event => setNote(event.target.value)}
             rows="2"
             aria-label="Note"
             className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-[#E5A316]"
             placeholder="Write a note for this stock movement..."
           />
         </div>
-
-        {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
 
         <div className="mt-6 flex justify-end gap-3">
           <button

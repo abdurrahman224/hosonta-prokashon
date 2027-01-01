@@ -22,6 +22,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import { formatIsbn, normalizeIsbn } from '../../../utils/isbn';
 import { useAuth } from '../../../features/auth/useAuth';
 import { adminApi } from '../../../features/dashboard/admin/adminApi';
+import { createBookCost } from '../../../features/dashboard/admin/costsApi';
 import { authorApi } from '../../../features/dashboard/author/authorApi';
 import {
   BOOK_AVAILABILITY_OPTIONS,
@@ -262,6 +263,7 @@ export default function AddBook() {
   const [wholesalePrice, setWholesalePrice] = useState('0');
   const [royaltyRate, setRoyaltyRate] = useState('10');
   const [stockQuantity, setStockQuantity] = useState(10);
+  const [initialStockCost, setInitialStockCost] = useState('');
   const [alertLimit, setAlertLimit] = useState(5);
 
   // Images / PDF / schedule
@@ -593,6 +595,20 @@ export default function AddBook() {
       toast.error('Please fill in the required fields highlighted in red');
       return;
     }
+    if (
+      !isAuthor &&
+      !isEditMode &&
+      initialStockCost.trim() &&
+      (!Number.isFinite(Number(initialStockCost)) ||
+        Number(initialStockCost) <= 0)
+    ) {
+      setErrors(prev => ({
+        ...prev,
+        initialStockCost: 'Enter a total cost greater than 0',
+      }));
+      toast.error('Please enter a valid initial stock cost.');
+      return;
+    }
 
     const effectiveCategoryId = subCategoryId || categoryId;
     if (!effectiveCategoryId) {
@@ -729,14 +745,39 @@ export default function AddBook() {
             ? { scheduledAt: scheduleAt.toISOString() }
             : {}),
         };
+        let initialCostError = null;
 
         if (isAuthor) {
           await authorApi.createBookSubmission(authorSubmissionBody);
         } else {
-          await booksApi.createBook(createPayload);
+          const createdBook = await booksApi.createBook(createPayload);
+          if (initialStockCost.trim()) {
+            const createdBookId = createdBook?.data?.id;
+            if (!createdBookId) {
+              initialCostError = new Error(
+                'The book was created, but its ID was not returned.',
+              );
+            } else {
+              try {
+                await createBookCost({
+                  bookId: createdBookId,
+                  productionType: 'FULL',
+                  amount: Number(initialStockCost),
+                  date: new Date().toLocaleDateString('en-CA'),
+                  note: `Initial stock: ${createPayload.stock} copies`,
+                });
+              } catch (err) {
+                initialCostError = err;
+              }
+            }
+          }
         }
 
-        if (finalStatus === 'PENDING') {
+        if (initialCostError) {
+          toast.error(
+            `Book and stock were saved, but the cost was not: ${initialCostError?.message || 'Unable to add cost.'}`,
+          );
+        } else if (finalStatus === 'PENDING') {
           toast.success('Book submitted for editorial review!');
         } else if (finalStatus === 'PUBLISHED' && isPreOrder) {
           toast.success(
@@ -1328,6 +1369,34 @@ export default function AddBook() {
               </button>
             </div>
           </div>
+
+          {!isAuthor && !isEditMode && (
+            <div>
+              <label className={labelCls}>Initial Stock Total Cost (৳)</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={initialStockCost}
+                onChange={event => {
+                  setInitialStockCost(event.target.value);
+                  if (errors.initialStockCost) {
+                    setErrors(prev => ({ ...prev, initialStockCost: null }));
+                  }
+                }}
+                placeholder="Optional total cost for initial stock"
+                className={`${inputCls} ${errors.initialStockCost ? 'border-red-500' : ''}`}
+              />
+              {errors.initialStockCost && (
+                <span className="mt-1 block text-xs text-red-500">
+                  {errors.initialStockCost}
+                </span>
+              )}
+              <span className="mt-1 block text-xs font-normal text-dark/60">
+                Entire batch total, not per-copy cost.
+              </span>
+            </div>
+          )}
 
           <div>
             <label className={labelCls}>Low Stock Alert</label>

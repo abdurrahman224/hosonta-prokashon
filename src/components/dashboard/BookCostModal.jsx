@@ -14,7 +14,7 @@ const TABS = [
   {
     id: 'separate',
     label: 'Separate Costs',
-    // hint: 'Fill in only the types you need. They are saved together.',
+   
   },
 ]
 
@@ -189,7 +189,7 @@ export default function BookCostModal({
         aria-labelledby="book-cost-title"
         className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 ">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white py-2">
           <h2
             id="book-cost-title"
             className="font-heading text-base font-bold text-slate-900"
@@ -221,7 +221,7 @@ export default function BookCostModal({
                 onClick={() => setTab(id)}
                 className={`rounded-md px-3 py-2 text-sm font-semibold transition ${
                   tab === id
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-[#E5A316] text-black shadow-sm'
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
@@ -233,7 +233,6 @@ export default function BookCostModal({
             {TABS.find(({ id }) => id === tab).hint}
           </p>
         </div>
-
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={labelCls}>Book *</span>
@@ -284,8 +283,8 @@ export default function BookCostModal({
                   step="0.01"
                   value={amount}
                   onChange={event => {
-                    setAmount(event.target.value)
-                    unitCost.reset()
+                    setAmount(event.target.value);
+                    unitCost.reset();
                   }}
                   placeholder="e.g. 50000"
                   className={inputCls}
@@ -329,7 +328,7 @@ export default function BookCostModal({
             </div>
             <ul className="divide-y divide-slate-100 sm:divide-y-0">
               {TYPES.map(([type, label]) => {
-                const row = rowOf(type)
+                const row = rowOf(type);
                 return (
                   <li
                     key={type}
@@ -380,7 +379,7 @@ export default function BookCostModal({
                       className={`${inputCls} col-span-2 sm:col-span-1`}
                     />
                   </li>
-                )
+                );
               })}
             </ul>
             <p className="mt-2 flex justify-between border-t border-slate-200 pt-3 text-sm font-bold text-slate-900">
@@ -401,7 +400,7 @@ export default function BookCostModal({
           />
         </label>
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-slate-100 bg-white pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -420,5 +419,5 @@ export default function BookCostModal({
         </div>
       </form>
     </div>
-  )
+  );
 }

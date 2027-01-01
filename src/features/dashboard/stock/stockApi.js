@@ -17,12 +17,15 @@ export const stockApi = {
     bookId,
     { type = 'PURCHASE', quantity, direction = 'in', note = '' },
   ) {
+    const movementType = String(type || 'PURCHASE').toUpperCase()
     return apiRequest(`/stock/${encodeURIComponent(bookId)}/movements`, {
       method: 'POST',
       body: {
-        type: String(type || 'PURCHASE').toUpperCase(),
+        type: movementType,
         quantity: Number(quantity),
-        direction: String(direction || 'in').toLowerCase(),
+        ...(movementType === 'ADJUSTMENT'
+          ? { direction: String(direction || 'in').toLowerCase() }
+          : {}),
         ...(String(note || '').trim() ? { note: String(note).trim() } : {}),
       },
     })
