@@ -95,6 +95,14 @@ const EXPENSE_PROFILES_META = [
     productionType: 'OTHER',
   },
   {
+    id: 'prof-full-cost',
+    slug: 'full-cost',
+    name: 'Full Cost',
+    color: 'amber',
+    costKind: 'book',
+    productionType: 'FULL', // one amount for the whole book
+  },
+  {
     id: 'prof-salary',
     slug: 'staff-salary',
     name: 'Staff & Salary',

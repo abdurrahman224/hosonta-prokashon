@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { BrowserRouter } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { BrowserRouter, useLocation } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { MotionConfig } from 'framer-motion'
 import { Toaster } from 'react-hot-toast'
@@ -8,6 +8,26 @@ import RouteProgress from './components/common/RouteProgress'
 import ScrollToTop from './components/common/ScrollToTop'
 import { logoutSuccess } from './features/auth/authSlice'
 import AppRoutes from './routes/AppRoutes'
+import { track } from './pixel'
+
+function PixelPageView() {
+  const location = useLocation()
+  const trackedPath = useRef('')
+
+  useEffect(() => {
+    if (trackedPath.current === location.pathname) return
+    trackedPath.current = location.pathname
+    if (
+      location.pathname === '/dashboard' ||
+      location.pathname.startsWith('/dashboard/')
+    ) {
+      return
+    }
+    track('PageView')
+  }, [location.pathname])
+
+  return null
+}
 
 function App() {
   const dispatch = useDispatch()
@@ -25,6 +45,7 @@ function App() {
         v7_relativeSplatPath: true,
       }}
     >
+      <PixelPageView />
       <MotionConfig reducedMotion="user">
         <ScrollToTop />
         <RouteProgress />

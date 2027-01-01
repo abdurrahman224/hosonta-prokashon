@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   FiArrowLeft,
   FiBookOpen,
@@ -23,6 +23,7 @@ import { getAccessToken } from '../../services/apiClient'
 import useFormat from '../../hooks/useFormat'
 import { getBookPricing } from '../../utils/bookHelpers'
 import { getBookPath } from '../../utils/bookSlug'
+import { track } from '../../pixel'
 
 function BookPackageDetails() {
   const { slug } = useParams()
@@ -47,6 +48,7 @@ function BookPackageDetails() {
   const { addBundleToCart } = useCart()
   const { currentUser, can } = useAuth()
   const { formatCurrency, formatNumber } = useFormat()
+  const trackedBundleId = useRef('')
 
   useEffect(() => {
     if (!slug) return undefined
@@ -77,6 +79,18 @@ function BookPackageDetails() {
 
   const isLoading = Boolean(slug) && packageState.loadedSlug !== slug
   const bundle = packageState.loadedSlug === slug ? packageState.bundle : null
+
+  useEffect(() => {
+    if (!bundle?.id || trackedBundleId.current === String(bundle.id)) return
+    trackedBundleId.current = String(bundle.id)
+    track('ViewContent', {
+      content_ids: [`bundle-${bundle.id}`],
+      content_type: 'product',
+      currency: 'BDT',
+      value: Number(bundle.bundlePrice),
+    })
+  }, [bundle])
+
   const refreshReviews = useCallback(async (targetBundle) => {
     if (!targetBundle?.id) return
     setReviewState((current) => ({

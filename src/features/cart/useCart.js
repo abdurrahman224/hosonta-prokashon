@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { getBookPricing } from '../../utils/bookHelpers'
 import { selectBooks } from '../data/dataSlice'
+import { track } from '../../pixel'
 import {
   cartCleared,
   cartItemAdded,
@@ -44,6 +45,12 @@ export function useCart() {
           },
         }),
       )
+      track('AddToCart', {
+        content_ids: [String(book.id)],
+        content_type: 'product',
+        currency: 'BDT',
+        value: Number(getBookPricing(availableBook).sellingPrice) * Number(quantity),
+      })
       return { success: true }
     },
     [books, cartItems, dispatch],
@@ -64,6 +71,12 @@ export function useCart() {
         }
       }
       dispatch(bundleCartItemAdded({ bundle, quantity }))
+      track('AddToCart', {
+        content_ids: [`bundle-${bundle.id}`],
+        content_type: 'product',
+        currency: 'BDT',
+        value: Number(bundle.bundlePrice) * Number(quantity),
+      })
       return { success: true }
     },
     [cartItems, dispatch],

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FiArrowLeft,
   FiBookOpen,
@@ -30,6 +30,7 @@ import ReviewList, {
   ReviewListSkeleton,
 } from '../../components/reviews/ReviewList';
 import useFormat from '../../hooks/useFormat';
+import { track } from '../../pixel';
 
 const TYPING_PROMPT = 'বইটি একটু পড়ুন';
 
@@ -119,6 +120,7 @@ function BookDetails() {
   const { addToCart } = useCart();
   const { formatCurrency, formatNumber } = useFormat();
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const trackedBookId = useRef('');
 
   useEffect(() => {
     if (!slug) return undefined;
@@ -187,6 +189,17 @@ function BookDetails() {
   const isLoading = Boolean(slug) && apiState.loadedSlug !== slug;
   const isReviewLoading = Boolean(slug) && reviewsLoadedSlug !== slug;
   const book = apiState.loadedSlug === slug ? apiState.book : null;
+
+  useEffect(() => {
+    if (!book?.id || trackedBookId.current === String(book.id)) return;
+    trackedBookId.current = String(book.id);
+    track('ViewContent', {
+      content_ids: [String(book.id)],
+      content_type: 'product',
+      currency: 'BDT',
+      value: Number(getBookPricing(book).sellingPrice),
+    });
+  }, [book]);
 
   useEffect(() => {
     if (!book?.id) return undefined;

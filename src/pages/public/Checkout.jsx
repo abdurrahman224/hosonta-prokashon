@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { FiCheck, FiMapPin, FiShoppingBag } from 'react-icons/fi'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { storefrontApi } from '../../features/storefront/storefrontApi'
 import { getAccessToken } from '../../services/apiClient'
 import LoadingSpinner from '../../components/common/LoadingSpinner'
 import { isCustomerRole } from '../../utils/roles'
+import { track } from '../../pixel'
 
 const paymentOptions = [
   { value: 'cod', label: 'ক্যাশ অন ডেলিভারি' },
@@ -54,6 +55,20 @@ function Checkout() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deliveryCharges, setDeliveryCharges] = useState(null)
   const [settingsError, setSettingsError] = useState('')
+  const trackedCheckout = useRef(false)
+
+  useEffect(() => {
+    if (!items.length || trackedCheckout.current) return
+    trackedCheckout.current = true
+    track('InitiateCheckout', {
+      content_ids: items.map((item) =>
+        item.kind === 'bundle' ? `bundle-${item.id}` : String(item.id),
+      ),
+      content_type: 'product',
+      currency: 'BDT',
+      value: Number(cartTotal),
+    })
+  }, [cartTotal, items])
 
   useEffect(() => {
     let active = true
@@ -220,6 +235,23 @@ function Checkout() {
       const createdOrder = res?.data || {
         id: res?.data?.id || `ORD-${Date.now()}`,
         total,
+      }
+      if (res?.data?.id) {
+        const orderTotal = Number(res.data.total)
+        if (Number.isFinite(orderTotal)) {
+          track(
+            'Purchase',
+            {
+              content_ids: items.map((item) =>
+                item.kind === 'bundle' ? `bundle-${item.id}` : String(item.id),
+              ),
+              content_type: 'product',
+              currency: 'BDT',
+              value: orderTotal,
+            },
+            String(res.data.id),
+          )
+        }
       }
       clearCart()
       navigate(`/order-success/${createdOrder.id}`, { state: { order: createdOrder } })
