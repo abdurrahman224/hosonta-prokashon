@@ -289,7 +289,7 @@ export function normalizeMyReview(raw) {
 
 export const userApi = {
   // Orders
-  async createOrder({ paymentMethod = 'COD', addressId, items = [], note = '' }) {
+  async createOrder({ paymentMethod = 'COD', addressId, items = [], bundles = [], note = '' }) {
     const normalizedPaymentMethod = String(paymentMethod || 'COD').toUpperCase()
     if (!['COD', 'BKASH', 'NAGAD'].includes(normalizedPaymentMethod)) {
       throw new Error('Order payment method is not supported by the API.')
@@ -303,6 +303,10 @@ export const userApi = {
         items: items.map((item) => ({
           bookId: String(item.bookId),
           quantity: Number(item.quantity || 1),
+        })),
+        bundles: bundles.map((bundle) => ({
+          bundleId: String(bundle.bundleId),
+          quantity: Number(bundle.quantity || 1),
         })),
         ...(trimmedNote ? { note: trimmedNote } : {}),
       },
