@@ -536,18 +536,18 @@ function canOrderMove(row, to) {
 
 const PRINT_CSS = `<style>
 @page{size:A4 portrait;margin:12mm}
-body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,Helvetica,sans-serif;color:#111;margin:0;padding:18mm 14mm;font-size:12px}
+body{font-family:'Noto Sans Bengali','Hind Siliguri',Arial,Helvetica,sans-serif;color:#111;margin:0;padding:18mm 14mm;font-size:16px}
 h1,h2,h3{margin:0}
 .sheet{max-width:180mm;margin:auto}
 .pub{text-align:center;padding-bottom:6px}
-.pub h1{font-size:30px;line-height:1;font-weight:900;letter-spacing:-1px}
-.pub p{margin:5px 0 0;font-size:11px}
-.invoice-title{border-bottom:1.5px solid #111;text-align:center;padding:10px 0 7px;font-size:15px;font-weight:800}
+.pub h1{font-size:34px;line-height:1;font-weight:900;letter-spacing:-1px}
+.pub p{margin:5px 0 0;font-size:15px}
+.invoice-title{border-bottom:1.5px solid #111;text-align:center;padding:10px 0 7px;font-size:19px;font-weight:800}
 .order-meta{display:flex;justify-content:space-between;gap:18px;padding:10px 0 12px}
-.shop-lines{max-width:55%;line-height:1.55}.shop-lines p{margin:0;font-weight:700}.shop-lines b{font-size:12px;font-weight:800}
+.shop-lines{max-width:55%;line-height:1.55}.shop-lines p{margin:0;font-weight:700}.shop-lines b{font-size:16px;font-weight:800}
 .date{text-align:right;white-space:nowrap;font-weight:700}
 table{width:100%;border-collapse:collapse}
-th,td{border-bottom:1px dotted #777;padding:7px 5px;text-align:left;font-size:12px}
+th,td{border-bottom:1px dotted #777;padding:7px 5px;text-align:left;font-size:16px}
 th{font-weight:800}
 thead tr:last-child th{border-bottom:1px solid #111}
 tbody tr:last-child td{border-bottom:1px solid #111}
@@ -557,12 +557,12 @@ tbody tr:last-child td{border-bottom:1px solid #111}
 .summary div{display:flex;justify-content:flex-end;gap:18px;padding:3px 0}
 .summary div span:first-child{width:100px;text-align:right}
 .summary div span:last-child{text-align:right;min-width:68px}
-.summary .grand{border-bottom:1px dashed #777;font-weight:800;font-size:14px;padding:7px 0}
+.summary .grand{border-bottom:1px dashed #777;font-weight:800;font-size:18px;padding:7px 0}
 .foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;border-bottom:1px dotted #777;padding:10px 0}
 .foot div{text-align:center}.foot div:first-child{text-align:left}.foot div:last-child{text-align:right}
-.foot span{display:block;font-size:11px}.foot b{display:block;font-size:12px;margin-top:3px}
-.note{text-align:center;font-size:11px;margin:12px 0 0}
-.brand{position:fixed;bottom:14mm;left:14mm;right:14mm;display:flex;justify-content:space-between;color:#777;font-size:10px}
+.foot span{display:block;font-size:15px}.foot b{display:block;font-size:16px;margin-top:3px}
+.note{text-align:center;font-size:15px;margin:12px 0 0}
+.brand{position:fixed;bottom:14mm;left:14mm;right:14mm;display:flex;justify-content:space-between;color:#777;font-size:14px}
 .page{page-break-after:always;padding-bottom:20px}
 .page:last-child{page-break-after:auto}
 .box{border:2px solid #111;padding:14px;margin-bottom:16px;max-width:420px}

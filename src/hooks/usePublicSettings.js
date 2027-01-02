@@ -14,13 +14,13 @@ export const SITE_INFO_DEFAULTS = {
   phone: '01628-037591',
   whatsapp: '01628-037591',
   email: 'hasanta.pro@gmail.com',
-  address: '৩৮/২ মান্নান বাজার (২য় তলা), বাংলাবাজার, ঢাকা-১১০০',
+  address: '৩৮/২ মান্নান মার্কেট  (২য় তলা), বাংলাবাজার, ঢাকা-১১০০',
   facebook: 'https://www.facebook.com/hosontoprokashoni/',
   instagram: '',
   youtube: '',
   website: 'https://hikmabd.com/',
   websiteLabel: 'হিকমা বিডি',
-}
+};
 
 let cachedRequest = null
 
